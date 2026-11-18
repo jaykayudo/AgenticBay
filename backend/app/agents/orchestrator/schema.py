@@ -419,7 +419,7 @@ def parse_user_agent_message(raw: str) -> UserAgentMessage:
     except json.JSONDecodeError:
         raise ValueError(f"Message is not valid JSON: {raw}")
 
-    msg_type = data.get("type")
+    msg_type = (data.get("type") or "").upper()
 
     type_map: dict[str, type[BaseMessage]] = {
         "START": StartRequest,
@@ -441,13 +441,13 @@ def parse_service_agent_response(raw: dict[str, Any]) -> ServiceAgentResponseBod
     """
     Parse a WS message dict from the service agent into the correct typed object.
     """
-    msg_type = raw.get("type")
+    msg_type: str = (raw.get("type") or "").lower()
 
-    if msg_type == "PAYMENT":
+    if msg_type.lower() == "payment":
         return ServicePaymentRequest.model_validate(raw)
-    elif msg_type == "JOB_DONE":
+    elif msg_type.lower() == "job_done":
         return ServiceJobDone.model_validate(raw)
-    elif msg_type == "PROGRESS":
+    elif msg_type.lower() == "progress":
         return ServiceProgressUpdate.model_validate(raw)
     else:
         return ServiceGenericResponse.model_validate(raw)
