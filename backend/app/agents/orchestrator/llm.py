@@ -1,40 +1,52 @@
 import json
 import logging
+import re
 from typing import Any
 
-from anthropic import AsyncAnthropic
-from anthropic.types import Message, TextBlock
+from app.llm import BaseLLMProvider, get_llm_provider
 
 logger = logging.getLogger(__name__)
 
-CLAUDE_MODEL = "claude-sonnet-4-20250514"
+_CODE_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
+
+_DEFAULT_PAYMENT_COMMAND: dict[str, Any] = {
+    "command": "PAYMENT_SUCCESSFUL",
+    "arguments_template": {
+        "invoice_id": "<invoice_id>",
+        "invoice_contract": "<contract_address>",
+    },
+}
 
 
 class OrchestratorLLM:
     """
     All LLM calls made by the orchestration agent.
-    Uses Claude via the Anthropic SDK.
-    Temperature 0 throughout — deterministic, consistent outputs.
+
+    Provider-agnostic: works with any ``BaseLLMProvider`` (Anthropic, Ollama,
+    DeepSeek, ...). Defaults to the provider configured by ``LLM_PROVIDER``.
+    Requests temperature 0 for consistent outputs where the provider
+    supports it.
     """
 
-    def __init__(self) -> None:
-        self.client = AsyncAnthropic()
+    def __init__(self, provider: BaseLLMProvider | None = None) -> None:
+        self.provider = provider or get_llm_provider()
+
+    async def _ask(self, system: str, prompt: str, max_tokens: int) -> str:
+        return await self.provider.complete_text(
+            system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.0
+        )
 
     @staticmethod
-    def _extract_text(response: Message) -> str:
-        block = response.content[0]
-        if not isinstance(block, TextBlock):
-            raise ValueError(f"Unexpected content block type: {type(block)}")
-        return block.text
+    def _parse_json(raw: str) -> Any:
+        """json.loads that tolerates a ```json fenced block, which many models emit."""
+        match = _CODE_FENCE.match(raw.strip())
+        return json.loads(match.group(1) if match else raw)
 
     # ──────────────────────────────────────────
     # 1. SEARCH QUERY ENRICHMENT
     # ──────────────────────────────────────────
     async def enrich_search_query(self, raw_query: str) -> str:
-        response = await self.client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=500,
-            temperature=0,
+        enriched = await self._ask(
             system="""
                 You are a search query optimizer for an AI agent marketplace.
                 Your job is to take a user's natural language request and
@@ -49,10 +61,9 @@ class OrchestratorLLM:
                 - Return ONLY the enriched query string, nothing else
                 - No explanations, no JSON, just the query text
             """,
-            messages=[{"role": "user", "content": f"Original query: {raw_query}"}],
+            prompt=f"Original query: {raw_query}",
+            max_tokens=1024,
         )
-
-        enriched = self._extract_text(response).strip()
         logger.debug("Enriched query: '%s' → '%s'", raw_query, enriched)
         return enriched
 
@@ -78,10 +89,7 @@ class OrchestratorLLM:
             for a in agents
         ]
 
-        response = await self.client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=1000,
-            temperature=0,
+        raw = await self._ask(
             system="""
                 You are a relevance ranker for an AI agent marketplace.
                 Given a user's request and a list of service agents,
@@ -102,29 +110,28 @@ class OrchestratorLLM:
                 - match_reason is one clear sentence max
                 - Return ONLY the JSON array, no other text
             """,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"User request: {original_query}\n\n"
-                        f"Agents to rank:\n{json.dumps(slim_agents, indent=2)}"
-                    ),
-                }
-            ],
+            prompt=(
+                f"User request: {original_query}\n\n"
+                f"Agents to rank:\n{json.dumps(slim_agents, indent=2)}"
+            ),
+            max_tokens=4096,
         )
 
-        raw = self._extract_text(response).strip()
-
         try:
-            rankings: list[dict[str, Any]] = json.loads(raw)
+            rankings = self._parse_json(raw)
         except json.JSONDecodeError:
             logger.error("Failed to parse reranking response: %s", raw)
+            return agents
+        if not isinstance(rankings, list):
+            logger.error("Reranking response is not a JSON array: %s", raw)
             return agents
 
         agent_lookup = {a["id"]: a for a in agents}
 
         reranked: list[dict[str, Any]] = []
         for rank in rankings:
+            if not isinstance(rank, dict):
+                continue
             agent_id = rank.get("id")
             if agent_id in agent_lookup:
                 reranked.append(
@@ -142,10 +149,7 @@ class OrchestratorLLM:
     # 3. PAYMENT SUCCESS COMMAND FINDER
     # ──────────────────────────────────────────
     async def find_payment_success_command(self, capabilities: str) -> dict[str, Any]:
-        response = await self.client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=300,
-            temperature=0,
+        raw = await self._ask(
             system="""
                 You are analyzing a service agent's capability document.
                 Your job is to find the command the agent uses to
@@ -177,23 +181,18 @@ class OrchestratorLLM:
 
                 Return ONLY the JSON, no other text.
             """,
-            messages=[{"role": "user", "content": f"Capability document:\n\n{capabilities}"}],
+            prompt=f"Capability document:\n\n{capabilities}",
+            max_tokens=1024,
         )
 
-        raw = self._extract_text(response).strip()
-
         try:
-            result: dict[str, Any] = json.loads(raw)
-            return result
+            result = self._parse_json(raw)
         except json.JSONDecodeError:
+            result = None
+        if not isinstance(result, dict) or "command" not in result:
             logger.error("Failed to parse payment command response: %s", raw)
-            return {
-                "command": "PAYMENT_SUCCESSFUL",
-                "arguments_template": {
-                    "invoice_id": "<invoice_id>",
-                    "invoice_contract": "<contract_address>",
-                },
-            }
+            return {**_DEFAULT_PAYMENT_COMMAND}
+        return result
 
     # ──────────────────────────────────────────
     # 4. ORCHESTRATOR SUGGESTION TEXT
@@ -208,10 +207,7 @@ class OrchestratorLLM:
 
         top_3 = top_agents[:3]
 
-        response = await self.client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=200,
-            temperature=0,
+        return await self._ask(
             system="""
                 You are a helpful assistant in an AI agent marketplace.
                 Write a brief, friendly 1-2 sentence suggestion explaining
@@ -220,29 +216,23 @@ class OrchestratorLLM:
                 Be concise and conversational.
                 Return ONLY the suggestion text, nothing else.
             """,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"User request: {original_query}\n\n"
-                        "Top agents found:\n"
-                        + json.dumps(
-                            [
-                                {
-                                    "name": a["name"],
-                                    "match_reason": a.get("match_reason", ""),
-                                    "rating": a["rating"],
-                                }
-                                for a in top_3
-                            ],
-                            indent=2,
-                        )
-                    ),
-                }
-            ],
+            prompt=(
+                f"User request: {original_query}\n\n"
+                "Top agents found:\n"
+                + json.dumps(
+                    [
+                        {
+                            "name": a["name"],
+                            "match_reason": a.get("match_reason", ""),
+                            "rating": a["rating"],
+                        }
+                        for a in top_3
+                    ],
+                    indent=2,
+                )
+            ),
+            max_tokens=1024,
         )
-
-        return self._extract_text(response).strip()
 
     # ──────────────────────────────────────────
     # 5. INTENT PARSER
@@ -256,10 +246,7 @@ class OrchestratorLLM:
             json.dumps(session_history[-5:], indent=2) if session_history else "No history yet"
         )
 
-        response = await self.client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=400,
-            temperature=0,
+        raw = await self._ask(
             system="""
                 You are the intake processor for an AI agent marketplace orchestrator.
                 Parse incoming messages from user agents and extract structured intent.
@@ -284,22 +271,15 @@ class OrchestratorLLM:
 
                 Return ONLY the JSON, no other text.
             """,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"Raw message: {raw_message}\n\nRecent session history:\n{history_summary}"
-                    ),
-                }
-            ],
+            prompt=f"Raw message: {raw_message}\n\nRecent session history:\n{history_summary}",
+            max_tokens=1024,
         )
 
-        raw = self._extract_text(response).strip()
-
         try:
-            result: dict[str, Any] = json.loads(raw)
-            return result
+            result = self._parse_json(raw)
         except json.JSONDecodeError:
+            result = None
+        if not isinstance(result, dict):
             logger.error("Failed to parse intent response: %s", raw)
             return {
                 "intent": "UNKNOWN",
@@ -307,6 +287,7 @@ class OrchestratorLLM:
                 "ambiguous": True,
                 "clarification_needed": "Could you clarify what you would like to do?",
             }
+        return result
 
     # ──────────────────────────────────────────
     # 6. RESPONSE QUALITY CHECK
@@ -316,10 +297,7 @@ class OrchestratorLLM:
         original_request: str,
         service_response: dict[str, Any],
     ) -> dict[str, Any]:
-        response = await self.client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=200,
-            temperature=0,
+        raw = await self._ask(
             system="""
                 You are a quality evaluator for an AI agent marketplace.
                 Determine if a service agent's response adequately
@@ -335,26 +313,22 @@ class OrchestratorLLM:
                 quality_score is 0-10.
                 Return ONLY the JSON, no other text.
             """,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"Original request: {original_request}\n\n"
-                        f"Service agent response:\n{json.dumps(service_response, indent=2)}"
-                    ),
-                }
-            ],
+            prompt=(
+                f"Original request: {original_request}\n\n"
+                f"Service agent response:\n{json.dumps(service_response, indent=2)}"
+            ),
+            max_tokens=1024,
         )
 
-        raw = self._extract_text(response).strip()
-
         try:
-            result: dict[str, Any] = json.loads(raw)
-            return result
+            result = self._parse_json(raw)
         except json.JSONDecodeError:
+            result = None
+        if not isinstance(result, dict):
             logger.error("Failed to parse quality check: %s", raw)
             return {
                 "adequate": True,
                 "quality_score": 5,
                 "reason": "Could not evaluate response quality",
             }
+        return result

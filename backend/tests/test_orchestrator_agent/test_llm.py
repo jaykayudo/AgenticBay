@@ -1,23 +1,27 @@
 """
 Unit tests for OrchestratorLLM.
 
-All tests bypass __init__ and replace self.client with an AsyncMock so no
-real Anthropic API calls are ever made.
+OrchestratorLLM is built with a FakeProvider (a BaseLLMProvider that returns
+scripted text and records each request), so no real LLM API is ever called.
 
 Covers:
-  enrich_search_query  — strips whitespace, forwards raw query to LLM
+  enrich_search_query  — strips whitespace, forwards raw query, requests temperature 0
   rerank_agents        — empty list, sorting by score, JSON parse fallback, merges match_reason
   find_payment_success_command — happy path, JSON parse fallback → default command
+  JSON parsing         — tolerates ```json fenced output from non-Claude models
+  provider wiring      — defaults to the configured provider
 """
 
 from __future__ import annotations
 
 import json
-from unittest.mock import AsyncMock, MagicMock
+from collections.abc import Sequence
+from typing import Any
 
 import pytest
 
 from app.agents.orchestrator.llm import OrchestratorLLM
+from app.llm import BaseLLMProvider, LLMMessage, LLMResponse
 
 pytestmark = [pytest.mark.asyncio]
 
@@ -25,22 +29,39 @@ pytestmark = [pytest.mark.asyncio]
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
-def _make_llm() -> OrchestratorLLM:
-    """Construct OrchestratorLLM without __init__ and inject a mock client."""
-    llm = OrchestratorLLM.__new__(OrchestratorLLM)
-    llm.client = AsyncMock()
-    return llm
+class FakeProvider(BaseLLMProvider):
+    provider_name = "fake"
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__("fake-model")
+        self.text = text
+        self.calls: list[dict[str, Any]] = []
+
+    async def complete(
+        self,
+        *,
+        system: str,
+        messages: Sequence[LLMMessage],
+        max_tokens: int,
+        temperature: float | None = None,
+    ) -> LLMResponse:
+        self.calls.append(
+            {
+                "system": system,
+                "messages": list(messages),
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+            }
+        )
+        return LLMResponse(text=self.text, model=self.model)
+
+    async def aclose(self) -> None:
+        pass
 
 
-def _llm_response(text: str) -> MagicMock:
-    """Return a mock Anthropic Message whose first content block is a TextBlock."""
-    from anthropic.types import TextBlock
-
-    block = MagicMock(spec=TextBlock)
-    block.text = text
-    resp = MagicMock()
-    resp.content = [block]
-    return resp
+def _make_llm(text: str = "") -> tuple[OrchestratorLLM, FakeProvider]:
+    provider = FakeProvider(text)
+    return OrchestratorLLM(provider=provider), provider
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -49,10 +70,7 @@ def _llm_response(text: str) -> MagicMock:
 
 
 async def test_enrich_search_query_returns_stripped_text() -> None:
-    llm = _make_llm()
-    llm.client.messages.create = AsyncMock(
-        return_value=_llm_response("  AI text summarization NLP service  ")
-    )
+    llm, _ = _make_llm("  AI text summarization NLP service  ")
 
     result = await llm.enrich_search_query("summarize text")
 
@@ -60,33 +78,29 @@ async def test_enrich_search_query_returns_stripped_text() -> None:
 
 
 async def test_enrich_search_query_calls_llm_once() -> None:
-    llm = _make_llm()
-    llm.client.messages.create = AsyncMock(return_value=_llm_response("enriched"))
+    llm, provider = _make_llm("enriched")
 
     await llm.enrich_search_query("my query")
 
-    llm.client.messages.create.assert_called_once()
+    assert len(provider.calls) == 1
 
 
 async def test_enrich_search_query_includes_raw_query_in_message() -> None:
-    llm = _make_llm()
-    llm.client.messages.create = AsyncMock(return_value=_llm_response("enriched"))
+    llm, provider = _make_llm("enriched")
 
     await llm.enrich_search_query("my special raw query")
 
-    call_kwargs = llm.client.messages.create.call_args.kwargs
-    content = call_kwargs["messages"][0]["content"]
-    assert "my special raw query" in content
+    message = provider.calls[0]["messages"][0]
+    assert message.role == "user"
+    assert "my special raw query" in message.content
 
 
-async def test_enrich_search_query_uses_temperature_zero() -> None:
-    llm = _make_llm()
-    llm.client.messages.create = AsyncMock(return_value=_llm_response("q"))
+async def test_enrich_search_query_requests_temperature_zero() -> None:
+    llm, provider = _make_llm("q")
 
     await llm.enrich_search_query("q")
 
-    call_kwargs = llm.client.messages.create.call_args.kwargs
-    assert call_kwargs.get("temperature") == 0
+    assert provider.calls[0]["temperature"] == 0
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -95,17 +109,15 @@ async def test_enrich_search_query_uses_temperature_zero() -> None:
 
 
 async def test_rerank_agents_empty_list_returns_empty_without_llm_call() -> None:
-    llm = _make_llm()
+    llm, provider = _make_llm()
 
     result = await llm.rerank_agents(original_query="find agent", agents=[])
 
     assert result == []
-    llm.client.messages.create.assert_not_called()
+    assert provider.calls == []
 
 
 async def test_rerank_agents_sorts_by_relevance_score_descending() -> None:
-    llm = _make_llm()
-
     agents = [
         {"id": "a1", "name": "Low", "description": "d", "rating": 4.0, "pricing": {}},
         {"id": "a2", "name": "High", "description": "d", "rating": 4.5, "pricing": {}},
@@ -116,21 +128,17 @@ async def test_rerank_agents_sorts_by_relevance_score_descending() -> None:
         {"id": "a2", "relevance_score": 0.9, "match_reason": "best"},
         {"id": "a3", "relevance_score": 0.6, "match_reason": "mid"},
     ]
-    llm.client.messages.create = AsyncMock(return_value=_llm_response(json.dumps(rankings)))
+    llm, _ = _make_llm(json.dumps(rankings))
 
     result = await llm.rerank_agents("query", agents)
 
-    assert result[0]["id"] == "a2"
-    assert result[1]["id"] == "a3"
-    assert result[2]["id"] == "a1"
+    assert [a["id"] for a in result] == ["a2", "a3", "a1"]
 
 
 async def test_rerank_agents_merges_match_reason_into_agent() -> None:
-    llm = _make_llm()
-
     agents = [{"id": "a1", "name": "X", "description": "d", "rating": 4.0, "pricing": {}}]
     rankings = [{"id": "a1", "relevance_score": 0.8, "match_reason": "perfect fit for data work"}]
-    llm.client.messages.create = AsyncMock(return_value=_llm_response(json.dumps(rankings)))
+    llm, _ = _make_llm(json.dumps(rankings))
 
     result = await llm.rerank_agents("query", agents)
 
@@ -139,21 +147,34 @@ async def test_rerank_agents_merges_match_reason_into_agent() -> None:
 
 
 async def test_rerank_agents_returns_original_list_on_json_parse_error() -> None:
-    llm = _make_llm()
-
     agents = [{"id": "a1", "name": "X", "description": "d", "rating": 4.0, "pricing": {}}]
-    llm.client.messages.create = AsyncMock(
-        return_value=_llm_response("this is definitely not JSON at all")
-    )
+    llm, _ = _make_llm("this is definitely not JSON at all")
 
     result = await llm.rerank_agents("query", agents)
 
     assert result == agents
 
 
-async def test_rerank_agents_preserves_all_original_agent_fields() -> None:
-    llm = _make_llm()
+async def test_rerank_agents_returns_original_list_when_json_is_not_an_array() -> None:
+    agents = [{"id": "a1", "name": "X", "description": "d", "rating": 4.0, "pricing": {}}]
+    llm, _ = _make_llm(json.dumps({"id": "a1", "relevance_score": 0.9}))
 
+    result = await llm.rerank_agents("query", agents)
+
+    assert result == agents
+
+
+async def test_rerank_agents_accepts_code_fenced_json() -> None:
+    agents = [{"id": "a1", "name": "X", "description": "d", "rating": 4.0, "pricing": {}}]
+    rankings = [{"id": "a1", "relevance_score": 0.7, "match_reason": "ok"}]
+    llm, _ = _make_llm(f"```json\n{json.dumps(rankings)}\n```")
+
+    result = await llm.rerank_agents("query", agents)
+
+    assert result[0]["relevance_score"] == 0.7
+
+
+async def test_rerank_agents_preserves_all_original_agent_fields() -> None:
     agents = [
         {
             "id": "a1",
@@ -165,7 +186,7 @@ async def test_rerank_agents_preserves_all_original_agent_fields() -> None:
         }
     ]
     rankings = [{"id": "a1", "relevance_score": 0.9, "match_reason": "good"}]
-    llm.client.messages.create = AsyncMock(return_value=_llm_response(json.dumps(rankings)))
+    llm, _ = _make_llm(json.dumps(rankings))
 
     result = await llm.rerank_agents("query", agents)
 
@@ -176,14 +197,12 @@ async def test_rerank_agents_preserves_all_original_agent_fields() -> None:
 
 async def test_rerank_agents_skips_ids_not_in_original_list() -> None:
     """LLM may hallucinate extra agent IDs — they must be silently ignored."""
-    llm = _make_llm()
-
     agents = [{"id": "real-id", "name": "X", "description": "d", "rating": 4.0, "pricing": {}}]
     rankings = [
         {"id": "real-id", "relevance_score": 0.8, "match_reason": "ok"},
         {"id": "hallucinated-id", "relevance_score": 1.0, "match_reason": "fake"},
     ]
-    llm.client.messages.create = AsyncMock(return_value=_llm_response(json.dumps(rankings)))
+    llm, _ = _make_llm(json.dumps(rankings))
 
     result = await llm.rerank_agents("query", agents)
 
@@ -197,12 +216,11 @@ async def test_rerank_agents_skips_ids_not_in_original_list() -> None:
 
 
 async def test_find_payment_success_command_returns_parsed_command() -> None:
-    llm = _make_llm()
     expected = {
         "command": "CONFIRM_PAYMENT",
         "arguments_template": {"invoice_id": "<invoice_id>"},
     }
-    llm.client.messages.create = AsyncMock(return_value=_llm_response(json.dumps(expected)))
+    llm, _ = _make_llm(json.dumps(expected))
 
     result = await llm.find_payment_success_command("capability document text")
 
@@ -211,21 +229,16 @@ async def test_find_payment_success_command_returns_parsed_command() -> None:
 
 
 async def test_find_payment_success_command_passes_capabilities_to_llm() -> None:
-    llm = _make_llm()
     caps = "PAYMENT_SUCCESSFUL command: send invoice_id and contract address"
-    llm.client.messages.create = AsyncMock(
-        return_value=_llm_response(json.dumps({"command": "X", "arguments_template": {}}))
-    )
+    llm, provider = _make_llm(json.dumps({"command": "X", "arguments_template": {}}))
 
     await llm.find_payment_success_command(caps)
 
-    call_kwargs = llm.client.messages.create.call_args.kwargs
-    assert caps in call_kwargs["messages"][0]["content"]
+    assert caps in provider.calls[0]["messages"][0].content
 
 
 async def test_find_payment_success_command_defaults_on_json_parse_error() -> None:
-    llm = _make_llm()
-    llm.client.messages.create = AsyncMock(return_value=_llm_response("this is not valid JSON!!!"))
+    llm, _ = _make_llm("this is not valid JSON!!!")
 
     result = await llm.find_payment_success_command("caps doc")
 
@@ -233,10 +246,31 @@ async def test_find_payment_success_command_defaults_on_json_parse_error() -> No
     assert "invoice_id" in result["arguments_template"]
 
 
+async def test_find_payment_success_command_defaults_when_command_missing() -> None:
+    llm, _ = _make_llm(json.dumps({"arguments_template": {}}))
+
+    result = await llm.find_payment_success_command("caps doc")
+
+    assert result["command"] == "PAYMENT_SUCCESSFUL"
+
+
 async def test_find_payment_success_command_default_has_invoice_contract() -> None:
-    llm = _make_llm()
-    llm.client.messages.create = AsyncMock(return_value=_llm_response("bad output"))
+    llm, _ = _make_llm("bad output")
 
     result = await llm.find_payment_success_command("caps")
 
     assert "invoice_contract" in result["arguments_template"]
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# provider wiring
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+async def test_defaults_to_configured_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeProvider()
+    monkeypatch.setattr("app.agents.orchestrator.llm.get_llm_provider", lambda: fake)
+
+    llm = OrchestratorLLM()
+
+    assert llm.provider is fake

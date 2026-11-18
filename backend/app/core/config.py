@@ -80,6 +80,20 @@ class Settings(BaseSettings):
     # Orchestrator
     ORCHESTRATOR_WS_URL: str = "ws://localhost:8000"
 
+    # LLM provider used by the orchestrator: anthropic | ollama | deepseek
+    LLM_PROVIDER: str = "anthropic"
+    LLM_REQUEST_TIMEOUT_SECONDS: float = 120.0
+    # Empty → the Anthropic SDK resolves credentials from the environment
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
+    # low | medium | high | xhigh | max; empty to omit (needed for older models)
+    ANTHROPIC_EFFORT: str = "low"
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "llama3.1"
+    DEEPSEEK_API_KEY: str = ""
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-chat"
+
     # Circle Wallets API
     CIRCLE_API_KEY: str = ""
     CIRCLE_BASE_URL: str = "https://api-sandbox.circle.com"
