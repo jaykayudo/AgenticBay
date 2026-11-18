@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     EMAIL_FROM_ADDRESS: str = "noreply@agentic.bay"
 
+    # Agent profile images — public base URL that uploaded images are served from
+    AGENT_PROFILE_IMAGE_BASE_URL: str = "https://cdn.agenticbay.local/agents"
+
     # Orchestrator
     ORCHESTRATOR_WS_URL: str = "ws://localhost:8000"
     # How long an orchestrator job session stays in Redis

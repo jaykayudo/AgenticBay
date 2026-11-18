@@ -65,7 +65,7 @@ class ProfileImageStorage:
             return None
         if not image_data.startswith("data:image/"):
             raise AgentImageUploadError("Profile image data must be a data:image/* payload.")
-        cdn_base_url = "https://cdn.agenticbay.local/agents"
+        cdn_base_url = settings.AGENT_PROFILE_IMAGE_BASE_URL.rstrip("/")
         return f"{cdn_base_url}/{agent_slug}/profile-image"
 
 
