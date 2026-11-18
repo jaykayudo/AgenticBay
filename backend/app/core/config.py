@@ -79,6 +79,8 @@ class Settings(BaseSettings):
 
     # Orchestrator
     ORCHESTRATOR_WS_URL: str = "ws://localhost:8000"
+    # How long an orchestrator job session stays in Redis
+    ORCHESTRATOR_SESSION_TTL_SECONDS: int = 60 * 60 * 24
 
     # LLM provider used by the orchestrator: anthropic | ollama | deepseek
     LLM_PROVIDER: str = "anthropic"
