@@ -17,6 +17,9 @@ from app.models.api_keys import ApiKey, ApiKeyAuditAction, ApiKeyEnvironment, Ap
 from app.models.users import UserStatus
 from app.repositories.api_key_repo import ApiKeyRepository
 from app.repositories.user_repo import UserRepository
+from app.auth.providers.email_otp import EmailDelivery, EmailMessage
+from app.core.config import settings
+from app.services.email_service import ResendEmailDelivery
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +67,7 @@ def _generate_raw_key(environment: ApiKeyEnvironment) -> tuple[str, str]:
     """Return (raw_key, key_prefix). key_prefix is the first 16 chars."""
     env_tag = "live" if environment == ApiKeyEnvironment.PRODUCTION else "test"
     random_part = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
-    raw_key = f"mk_{env_tag}_{random_part}"
+    raw_key = f"ag_{env_tag}_{random_part}"
     key_prefix = raw_key[:16]
     return raw_key, key_prefix
 
@@ -424,10 +427,6 @@ class ApiKeyService:
             user = await UserRepository(self.db).get_by_id(user_id)
             if user is None:
                 return
-
-            from app.auth.providers.email_otp import EmailDelivery, EmailMessage
-            from app.core.config import settings
-            from app.services.email_service import ResendEmailDelivery
 
             delivery = ResendEmailDelivery() if settings.RESEND_API_KEY else EmailDelivery()
             await delivery.send(

@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 # session_id → active agent instance
+# TODO: replace with external store (REDIS) to support multiple server instance.
 _active_agents: dict[str, MarketplaceUserAgent] = {}
 
 

@@ -15,7 +15,7 @@ class SessionMemory:
     """
     Redis-backed conversation history for the LLM across turns.
     Key: user_agent_memory:{session_id}
-    Value: JSON array of Anthropic message dicts.
+    Value: JSON array of LLM message dicts.
     """
 
     def __init__(self, session_id: str) -> None:

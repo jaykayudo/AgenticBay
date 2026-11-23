@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from app.agents.user_agent.agent import MarketplaceUserAgent
 
 logger = logging.getLogger(__name__)
-
+# TODO: all handlers should inherit from an abstraction that requires implemntation of the handle method.
 _HANDLER_MAP = {
     "SEARCH_AGENT": SearchHandler,
     "CONNECT": ConnectHandler,
