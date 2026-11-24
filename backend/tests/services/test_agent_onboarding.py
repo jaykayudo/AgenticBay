@@ -98,9 +98,7 @@ async def test_failed_verification_keeps_the_draft(db_session: AsyncSession) -> 
     agent = await make_agent(db_session, owner.id, status=AgentStatus.DRAFT)
 
     with pytest.raises(AgentValidationError):
-        await service(db_session, FakeValidator(error="no dial-back")).verify_agent(
-            owner, agent.id
-        )
+        await service(db_session, FakeValidator(error="no dial-back")).verify_agent(owner, agent.id)
 
     assert agent.status == AgentStatus.DRAFT
 

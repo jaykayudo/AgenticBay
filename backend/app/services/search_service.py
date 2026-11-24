@@ -1,16 +1,19 @@
 from __future__ import annotations
 
-import time
+import logging
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
 
+from redis.exceptions import RedisError
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.agents.orchestrator.vector_search import VectorSearch
+from app.core.config import settings
+from app.core.redis import RedisCache
 from app.models.agents import Agent, AgentAction, AgentStatus
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
@@ -18,11 +21,13 @@ from app.models.reviews import Review, ReviewStatus
 
 MarketplaceSort = Literal["relevance", "rating", "price_asc", "price_desc", "jobs"]
 
-CACHE_TTL_SECONDS = 300
-
 
 class MarketplaceSearchError(Exception):
     """Raised when marketplace search cannot be completed."""
+
+
+logger = logging.getLogger(__name__)
+SEARCH_CACHE_PREFIX = "search"
 
 
 @dataclass(frozen=True)
@@ -54,29 +59,6 @@ class MarketplaceSearchResult:
     results: list[MarketplaceSearchHit]
 
 
-class TTLCache:
-    def __init__(self, ttl_seconds: int = CACHE_TTL_SECONDS) -> None:
-        self.ttl_seconds = ttl_seconds
-        self._values: dict[str, tuple[float, Any]] = {}
-
-    def get(self, key: str) -> Any | None:
-        cached = self._values.get(key)
-        if cached is None:
-            return None
-        expires_at, value = cached
-        if expires_at <= time.monotonic():
-            self._values.pop(key, None)
-            return None
-        return value
-
-    def set(self, key: str, value: Any) -> Any:
-        self._values[key] = (time.monotonic() + self.ttl_seconds, value)
-        return value
-
-
-marketplace_cache = TTLCache()
-
-
 def speed_limit_seconds(speed: str | None) -> int | None:
     limits = {
         "instant": 15 * 60,
@@ -89,9 +71,32 @@ def speed_limit_seconds(speed: str | None) -> int | None:
 
 
 class SearchService:
-    def __init__(self, db: AsyncSession, *, vector_search: VectorSearch | None = None) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        *,
+        vector_search: VectorSearch | None = None,
+        cache: RedisCache | None = None,
+    ) -> None:
         self.db = db
         self.vector_search = vector_search or VectorSearch()
+        # Shared across web instances (D-35); a Redis outage falls back to the database.
+        self.cache = cache or RedisCache(
+            prefix=SEARCH_CACHE_PREFIX, default_ttl=settings.SEARCH_CACHE_TTL_SECONDS
+        )
+
+    async def _cache_get(self, key: str) -> Any | None:
+        try:
+            return await self.cache.get(key)
+        except RedisError:
+            logger.warning("Search cache read failed for %s; using the database", key)
+            return None
+
+    async def _cache_set(self, key: str, value: Any) -> None:
+        try:
+            await self.cache.set(key, value)
+        except RedisError:
+            logger.warning("Search cache write failed for %s", key)
 
     async def list_agents(
         self,
@@ -192,7 +197,7 @@ class SearchService:
         )
 
     async def categories(self) -> list[dict[str, Any]]:
-        cached = marketplace_cache.get("categories")
+        cached = await self._cache_get("categories")
         if cached is not None:
             return list(cached)
 
@@ -208,13 +213,17 @@ class SearchService:
             {"category": category, "agentCount": count}
             for category, count in sorted(counts.items(), key=lambda item: item[0])
         ]
-        return list(marketplace_cache.set("categories", categories_payload))
+        await self._cache_set("categories", categories_payload)
+        return categories_payload
 
     async def featured(self, *, limit: int = 6) -> list[Agent]:
+        # Cache the ranking (ids), never ORM objects; agents are loaded in this session.
         cache_key = f"featured:{limit}"
-        cached = marketplace_cache.get(cache_key)
-        if cached is not None:
-            return list(cached)
+        cached_ids = await self._cache_get(cache_key)
+        if cached_ids is not None:
+            return await self._load_active_agents_in_order(
+                [uuid.UUID(agent_id) for agent_id in cached_ids]
+            )
 
         result = await self.db.execute(
             select(Agent)
@@ -224,10 +233,22 @@ class SearchService:
             .options(selectinload(Agent.actions))
         )
         agents = list(result.scalars().unique().all())
-        return list(marketplace_cache.set(cache_key, agents))
+        await self._cache_set(cache_key, [str(agent.id) for agent in agents])
+        return agents
+
+    async def _load_active_agents_in_order(self, agent_ids: list[uuid.UUID]) -> list[Agent]:
+        if not agent_ids:
+            return []
+        result = await self.db.execute(
+            select(Agent)
+            .where(Agent.id.in_(agent_ids), Agent.status == AgentStatus.ACTIVE)
+            .options(selectinload(Agent.actions))
+        )
+        by_id = {agent.id: agent for agent in result.scalars().unique().all()}
+        return [by_id[agent_id] for agent_id in agent_ids if agent_id in by_id]
 
     async def stats(self) -> dict[str, Any]:
-        cached = marketplace_cache.get("stats")
+        cached = await self._cache_get("stats")
         if cached is not None:
             return dict(cached)
 
@@ -252,7 +273,8 @@ class SearchService:
             "totalVolume": float(total_volume or 0),
             "totalJobs": int(total_jobs or 0),
         }
-        return dict(marketplace_cache.set("stats", payload))
+        await self._cache_set("stats", payload)
+        return payload
 
     async def enrich_query(self, query: str) -> str:
         # Deterministic enrichment placeholder for the LLM step. The return shape is stable for

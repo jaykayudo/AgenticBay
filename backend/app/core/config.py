@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     GOOGLE_AUTH_URL: str | None = None
     FACEBOOK_AUTH_URL: str | None = None
 
+    # Marketplace search: Redis cache for categories, featured agents and stats
+    SEARCH_CACHE_TTL_SECONDS: int = 300
+
     # API keys
     API_KEY_MAX_ACTIVE: int = 5
     API_KEY_MAX_PER_DAY: int = 10
