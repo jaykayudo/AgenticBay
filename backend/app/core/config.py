@@ -69,6 +69,12 @@ class Settings(BaseSettings):
     GOOGLE_AUTH_URL: str | None = None
     FACEBOOK_AUTH_URL: str | None = None
 
+    # API keys
+    API_KEY_MAX_ACTIVE: int = 5
+    API_KEY_MAX_PER_DAY: int = 10
+    # How long a validated key lookup stays cached in Redis
+    API_KEY_CACHE_TTL_SECONDS: int = 60
+
     # Email OTP auth
     EMAIL_OTP_EXPIRE_SECONDS: int = 60 * 10
     EMAIL_OTP_MAX_ATTEMPTS: int = 5

@@ -25,9 +25,6 @@ from app.services.email_service import ResendEmailDelivery
 logger = logging.getLogger(__name__)
 
 ALL_PERMISSIONS: list[str] = [p.value for p in ApiKeyPermission]
-MAX_ACTIVE_KEYS = 5
-MAX_KEYS_PER_DAY = 10
-CACHE_TTL = 60  # seconds
 _CACHE_PREFIX = "apikey_cache"
 _RATE_PREFIX = "apikey_rate"
 
@@ -99,16 +96,16 @@ class ApiKeyService:
         user_agent: str | None = None,
     ) -> CreatedApiKey:
         active_count = await self.repo.get_active_count(user_id)
-        if active_count >= MAX_ACTIVE_KEYS:
+        if active_count >= settings.API_KEY_MAX_ACTIVE:
             raise ApiKeyLimitError(
-                f"You can have at most {MAX_ACTIVE_KEYS} active API keys. "
+                f"You can have at most {settings.API_KEY_MAX_ACTIVE} active API keys. "
                 "Revoke an existing key to create a new one."
             )
 
         daily_count = await self.repo.get_created_today_count(user_id)
-        if daily_count >= MAX_KEYS_PER_DAY:
+        if daily_count >= settings.API_KEY_MAX_PER_DAY:
             raise ApiKeyLimitError(
-                f"You can create at most {MAX_KEYS_PER_DAY} API keys per day.",
+                f"You can create at most {settings.API_KEY_MAX_PER_DAY} API keys per day.",
                 retry_after=_seconds_until_midnight(),
             )
 
@@ -154,7 +151,7 @@ class ApiKeyService:
     async def validate_and_get_user(self, raw_key: str) -> tuple[str | None, uuid.UUID | None]:
         """
         Returns (user_id_str, key_id) on success, (None, None) on failure.
-        Caches positive results in Redis for CACHE_TTL seconds.
+        Caches positive results in Redis for settings.API_KEY_CACHE_TTL_SECONDS.
         """
         key_prefix = raw_key[:16]
         cache_key = f"{_CACHE_PREFIX}:{key_prefix}"
@@ -174,7 +171,7 @@ class ApiKeyService:
 
         try:
             redis = await get_redis()
-            await redis.set(cache_key, f"{api_key.user_id}:{api_key.id}", ex=CACHE_TTL)
+            await redis.set(cache_key, f"{api_key.user_id}:{api_key.id}", ex=settings.API_KEY_CACHE_TTL_SECONDS)
         except Exception:
             pass
 

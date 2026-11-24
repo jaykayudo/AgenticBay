@@ -10,11 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
 from app.api.deps import get_session
+from app.core.config import settings
 from app.models.api_keys import ApiKey, ApiKeyEnvironment, ApiKeyPermission
 from app.models.users import User
 from app.services.api_key_service import (
     ALL_PERMISSIONS,
-    MAX_ACTIVE_KEYS,
     ApiKeyLimitError,
     ApiKeyNotFoundError,
     ApiKeyService,
@@ -165,7 +165,7 @@ async def create_api_key(
 
 @router.get("/limits/current")
 async def get_api_key_limits() -> dict[str, int]:
-    return {"max_active_keys": MAX_ACTIVE_KEYS}
+    return {"max_active_keys": settings.API_KEY_MAX_ACTIVE}
 
 
 @router.get("/{key_id}", response_model=ApiKeyRead)

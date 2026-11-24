@@ -5,11 +5,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.security import verify_password
 from app.models.api_keys import ApiKeyAuditAction, ApiKeyEnvironment, ApiKeyPermission
 from app.repositories.api_key_repo import ApiKeyRepository
 from app.services import api_key_service as service_module
-from app.services.api_key_service import MAX_ACTIVE_KEYS, ApiKeyLimitError, ApiKeyService
+from app.services.api_key_service import ApiKeyLimitError, ApiKeyService
 from tests.conftest import make_user
 
 
@@ -123,7 +124,7 @@ async def test_generate_key_enforces_active_key_limit(db_session: AsyncSession) 
     user = await make_user(db_session)
     service = ApiKeyService(db_session)
 
-    for index in range(MAX_ACTIVE_KEYS):
+    for index in range(settings.API_KEY_MAX_ACTIVE):
         await service.generate_key(
             user.id,
             name=f"Key {index}",
