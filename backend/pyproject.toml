@@ -34,6 +34,9 @@ dependencies = [
     "circle-developer-controlled-wallets>=9.3.3",
     "celery[redis]>=5.4",
     "flower>=2.0",
+    "argon2-cffi>=23.1",
+    "pyotp>=2.9",
+    "pywebpush>=2.0",
 ]
 
 [project.optional-dependencies]
