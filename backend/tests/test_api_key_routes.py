@@ -57,7 +57,7 @@ async def test_create_and_list_api_keys(db_session: AsyncSession) -> None:
 
     assert created.status_code == 201
     created_body = created.json()
-    assert created_body["key"].startswith("mk_live_")
+    assert created_body["key"].startswith("ag_live_")
     assert created_body["key_prefix"] == created_body["key"][:16]
     assert "key_hash" not in created_body
 

@@ -18,6 +18,8 @@ import pytest
 
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.wallets import EscrowWallet, EscrowWalletStatus
+from app.services.invoice_service import InvoiceService
+from app.services.payment_gateway import TransferResult
 
 pytestmark = [pytest.mark.asyncio]
 
@@ -67,15 +69,13 @@ def _session_factory(mock_session: Any) -> Any:
 
 @pytest.fixture
 def svc():
-    """InvoiceService with Circle and escrow mocked at the instance level."""
+    """InvoiceService with the payment gateway and escrow mocked at the instance level."""
     with (
-        patch("app.services.invoice_service.CircleClient"),
+        patch("app.services.invoice_service.get_payment_gateway"),
         patch("app.services.invoice_service.EscrowWalletService"),
     ):
-        from app.services.invoice_service import InvoiceService
-
         instance = InvoiceService()
-        instance.circle = AsyncMock()
+        instance.gateway = AsyncMock()
         instance.escrow = AsyncMock()
         yield instance
 
@@ -268,14 +268,14 @@ async def test_disburse_session_invoices_calls_two_transfers(svc: Any) -> None:
         marketplace_fee=Decimal("5.000000"),
     )
 
-    agent_tx = {"id": "agent-tx-1", "txHash": "0xAGENT"}
-    fee_tx = {"id": "fee-tx-1", "txHash": "0xFEE"}
+    agent_tx = TransferResult(transfer_id="agent-tx-1", state="COMPLETE", tx_hash="0xAGENT")
+    fee_tx = TransferResult(transfer_id="fee-tx-1", state="COMPLETE", tx_hash="0xFEE")
 
     mock_session = AsyncMock()
     mock_session.commit = AsyncMock()
 
-    svc.circle.create_transfer = AsyncMock(side_effect=[agent_tx, fee_tx])
-    svc.circle.wait_for_transfer_completion = AsyncMock(side_effect=[agent_tx, fee_tx])
+    svc.gateway.create_transfer = AsyncMock(side_effect=[agent_tx, fee_tx])
+    svc.gateway.wait_for_transfer = AsyncMock(side_effect=[agent_tx, fee_tx])
     svc.escrow.release_wallet = AsyncMock(return_value=True)
 
     with (
@@ -291,7 +291,7 @@ async def test_disburse_session_invoices_calls_two_transfers(svc: Any) -> None:
 
     assert len(results) == 1
     assert results[0]["success"] is True
-    assert svc.circle.create_transfer.call_count == 2
+    assert svc.gateway.create_transfer.call_count == 2
 
 
 async def test_disburse_session_invoices_returns_failure_on_transfer_error(svc: Any) -> None:
@@ -301,7 +301,7 @@ async def test_disburse_session_invoices_returns_failure_on_transfer_error(svc: 
     mock_session = AsyncMock()
     mock_session.commit = AsyncMock()
 
-    svc.circle.create_transfer = AsyncMock(side_effect=RuntimeError("Circle API down"))
+    svc.gateway.create_transfer = AsyncMock(side_effect=RuntimeError("Circle API down"))
 
     with (
         patch("app.services.invoice_service.AsyncSessionLocal", _session_factory(mock_session)),

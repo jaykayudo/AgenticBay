@@ -60,7 +60,7 @@ async def test_generate_key_returns_raw_key_once_and_stores_hash(
         expires_in_days=30,
     )
 
-    assert created.raw_key.startswith("mk_live_")
+    assert created.raw_key.startswith("ag_live_")
     assert len(created.raw_key) >= 50
     assert created.api_key.key_prefix == created.raw_key[:16]
     assert created.api_key.key_hash != created.raw_key
