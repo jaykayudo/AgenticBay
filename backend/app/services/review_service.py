@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.admin import AdminUser
 from app.models.agents import Agent, AgentStatus
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
@@ -59,7 +60,7 @@ class ReviewService:
             raise AgentReviewNotFoundError("Agent not found.")
         return agent
 
-    async def approve_agent(self, agent_id: uuid.UUID, admin: User) -> Agent:
+    async def approve_agent(self, agent_id: uuid.UUID, admin: AdminUser) -> Agent:
         """Approve a PENDING agent: ensure its payout wallet, make it ACTIVE and searchable, and
         notify the owner.
         """
@@ -82,7 +83,7 @@ class ReviewService:
         )
         return await self.review_detail(agent.id)
 
-    async def reject_agent(self, agent_id: uuid.UUID, admin: User, reason: str) -> Agent:
+    async def reject_agent(self, agent_id: uuid.UUID, admin: AdminUser, reason: str) -> Agent:
         """Reject a PENDING agent with a reason, hide it from search, and notify the owner."""
         del admin
         agent = await self.review_detail(agent_id)

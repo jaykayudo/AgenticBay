@@ -41,7 +41,7 @@ def _sqlite_visit_JSONB(self, type_, **kw) -> str:  # type: ignore[no-untyped-de
 
 
 SQLiteTypeCompiler.visit_JSONB = _sqlite_visit_JSONB  # type: ignore[attr-defined]
-from sqlalchemy import event  # noqa: E402
+from sqlalchemy import event, text  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncSession,
     async_sessionmaker,
@@ -92,6 +92,24 @@ async def db_session() -> AsyncSession:
     async with factory() as session:
         yield session
     await engine.dispose()
+
+
+@pytest.fixture
+async def agent_embeddings(db_session: AsyncSession) -> AsyncSession:
+    """The search index table (raw SQL in migration 0001), in SQLite form."""
+    await db_session.execute(
+        text(
+            """
+            CREATE TABLE agent_embeddings (
+                agent_id TEXT PRIMARY KEY, name TEXT, description TEXT, category TEXT,
+                tags TEXT, rating REAL, pricing TEXT, status TEXT NOT NULL DEFAULT 'ACTIVE',
+                embedding TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+    )
+    return db_session
 
 
 # ──────────────────────────────────────────────────────────────────────────────

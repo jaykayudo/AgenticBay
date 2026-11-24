@@ -19,12 +19,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.admin import audit
+from app.admin.deps import AdminContext, require_admin
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
-from app.api.routes.admin import get_admin_user
 from app.api.routes.agents import get_active_user
 from app.auth.jwt import AccessTokenPayload
 from app.core.config import settings
+from app.models.admin import AdminRole
 from app.models.notifications import Notification, NotificationType
 from app.models.push_subscriptions import PushSubscription
 from app.models.users import User
@@ -268,13 +270,21 @@ async def delete_notification(
 @router.post("/send", status_code=status.HTTP_202_ACCEPTED, response_model=QueuedResponse)
 async def send_internal_notification(
     payload: SendNotificationRequest,
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)),
     db: AsyncSession = Depends(get_session),
 ) -> QueuedResponse:
-    """Queue a free-text in-app message to one user (delivered by the worker)."""
-    del admin
+    """Queue a free-text in-app message to one user (OPS or SUPERADMIN)."""
     NotificationSender(db).admin_message(
         payload.user_id, title=payload.title, body=payload.body, data=payload.data
+    )
+    audit.record(
+        db,
+        actor_id=admin.admin.id,
+        action="notification.send",
+        target_type="user",
+        target_id=payload.user_id,
+        after={"title": payload.title},
+        ip=admin.ip,
     )
     return QueuedResponse(queued=True)
 

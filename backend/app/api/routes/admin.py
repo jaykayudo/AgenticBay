@@ -10,8 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.admin import audit
+from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
-from app.api.routes.agents import AgentRead, get_active_user, serialize_agent
+from app.api.routes.agents import AgentRead, serialize_agent
+from app.models.admin import AdminRole
 from app.models.agents import Agent
 from app.models.jobs import Job, JobStatus
 from app.models.users import User, UserRole, UserStatus
@@ -76,10 +79,33 @@ class AdminStatsResponse(APIModel):
     volume_usdc: float = Field(alias="volumeUsdc")
 
 
-async def get_admin_user(current_user: User = Depends(get_active_user)) -> User:
-    if current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
-    return current_user
+# D-60: every role reads; OPS and SUPERADMIN act on agents and users.
+any_admin = require_admin()
+ops_or_superadmin = require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)
+
+
+async def _agent_state(db: AsyncSession, agent_id: UUID) -> dict[str, str] | None:
+    agent = await db.get(Agent, agent_id)
+    return {"status": agent.status.value} if agent else None
+
+
+def _audit_agent(
+    db: AsyncSession,
+    admin: AdminContext,
+    action: str,
+    agent: Agent,
+    before: dict[str, str] | None,
+) -> None:
+    audit.record(
+        db,
+        actor_id=admin.admin.id,
+        action=action,
+        target_type="agent",
+        target_id=agent.id,
+        before=before,
+        after={"status": agent.status.value, "review_notes": agent.review_notes},
+        ip=admin.ip,
+    )
 
 
 def serialize_user(user: User) -> UserRead:
@@ -122,7 +148,7 @@ def serialize_job(job: Job) -> JobAdminRead:
 
 @router.get("/agents/pending", response_model=list[AgentRead])
 async def list_pending_agents(
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> list[AgentRead]:
     del admin
@@ -133,11 +159,13 @@ async def list_pending_agents(
 @router.patch("/agents/{agent_id}/approve", response_model=AgentRead)
 async def approve_agent(
     agent_id: UUID,
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(ops_or_superadmin),
     db: AsyncSession = Depends(get_session),
 ) -> AgentRead:
     try:
-        agent = await ReviewService(db).approve_agent(agent_id, admin)
+        before = await _agent_state(db, agent_id)
+        agent = await ReviewService(db).approve_agent(agent_id, admin.admin)
+        _audit_agent(db, admin, "agent.approve", agent, before)
         return serialize_agent(agent)
     except AgentReviewNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -149,11 +177,13 @@ async def approve_agent(
 async def reject_agent(
     agent_id: UUID,
     payload: RejectAgentRequest,
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(ops_or_superadmin),
     db: AsyncSession = Depends(get_session),
 ) -> AgentRead:
     try:
-        agent = await ReviewService(db).reject_agent(agent_id, admin, payload.reason)
+        before = await _agent_state(db, agent_id)
+        agent = await ReviewService(db).reject_agent(agent_id, admin.admin, payload.reason)
+        _audit_agent(db, admin, "agent.reject", agent, before)
         return serialize_agent(agent)
     except AgentReviewNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -164,7 +194,7 @@ async def reject_agent(
 @router.get("/agents/{agent_id}/review", response_model=AgentReviewDetail)
 async def get_agent_review_detail(
     agent_id: UUID,
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> AgentReviewDetail:
     del admin
@@ -181,7 +211,7 @@ async def list_admin_users(
     status_filter: UserStatus | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> list[UserRead]:
     del admin
@@ -198,17 +228,28 @@ async def list_admin_users(
 async def update_user_status(
     user_id: UUID,
     payload: UserStatusRequest,
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(ops_or_superadmin),
     db: AsyncSession = Depends(get_session),
 ) -> UserRead:
-    del admin
     if payload.status not in {UserStatus.SUSPENDED, UserStatus.BANNED}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Admin status control only supports SUSPENDED or BANNED.",
         )
     try:
+        previous = await db.get(User, user_id)
+        before = {"status": previous.status.value} if previous else None
         user = await ReviewService(db).set_user_status(user_id, payload.status)
+        audit.record(
+            db,
+            actor_id=admin.admin.id,
+            action="user.set_status",
+            target_type="user",
+            target_id=user.id,
+            before=before,
+            after={"status": user.status.value},
+            ip=admin.ip,
+        )
         return serialize_user(user)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -221,7 +262,7 @@ async def list_admin_jobs(
     agent_id: UUID | None = Query(default=None, alias="agentId"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> list[JobAdminRead]:
     del admin
@@ -238,7 +279,7 @@ async def list_admin_jobs(
 
 @router.get("/stats", response_model=AdminStatsResponse)
 async def get_admin_stats(
-    admin: User = Depends(get_admin_user),
+    admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> AdminStatsResponse:
     del admin

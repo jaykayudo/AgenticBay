@@ -21,7 +21,6 @@ class UserRole(enum.StrEnum):
     BUYER = "BUYER"
     AGENT_OWNER = "AGENT_OWNER"
     BOTH = "BOTH"
-    ADMIN = "ADMIN"
 
 
 class UserStatus(enum.StrEnum):
