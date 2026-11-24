@@ -203,7 +203,7 @@ async def test_connect_fetches_capabilities_from_agent_base_url() -> None:
     with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
-    orch._fetch_capabilities.assert_called_once_with("https://specific.agent.io")
+    orch._fetch_capabilities.assert_called_once_with("https://specific.agent.io", "orch-key-abc123")
 
 
 async def test_connect_sends_correct_token_in_handshake() -> None:

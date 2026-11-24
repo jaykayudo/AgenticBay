@@ -74,7 +74,7 @@ async def test_fetch_capabilities_returns_message_on_200() -> None:
     session = _mock_http_session(200, {"message": "I can do analysis and summarisation"})
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        result = await orch._fetch_capabilities("https://agent.example.com")
+        result = await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     assert result == "I can do analysis and summarisation"
 
@@ -84,11 +84,21 @@ async def test_fetch_capabilities_calls_correct_url() -> None:
     session = _mock_http_session(200, {"message": "caps"})
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        await orch._fetch_capabilities("https://agent.example.com")
+        await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     session.get.assert_called_once()
     called_url = session.get.call_args[0][0]
     assert called_url == "https://agent.example.com/capabilities"
+
+
+async def test_fetch_capabilities_sends_orchestrator_key_header() -> None:
+    orch = build_orchestrator()
+    session = _mock_http_session(200, {"message": "caps"})
+
+    with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
+        await orch._fetch_capabilities("https://agent.example.com", "orch-key")
+
+    assert session.get.call_args.kwargs["headers"] == {"X-Orchestrator-Key": "orch-key"}
 
 
 async def test_fetch_capabilities_strips_trailing_slash_from_endpoint() -> None:
@@ -96,7 +106,7 @@ async def test_fetch_capabilities_strips_trailing_slash_from_endpoint() -> None:
     session = _mock_http_session(200, {"message": "caps"})
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        await orch._fetch_capabilities("https://agent.example.com/")
+        await orch._fetch_capabilities("https://agent.example.com/", "orch-key")
 
     called_url = session.get.call_args[0][0]
     assert called_url == "https://agent.example.com/capabilities"
@@ -107,7 +117,7 @@ async def test_fetch_capabilities_returns_none_on_404() -> None:
     session = _mock_http_session(404)
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        result = await orch._fetch_capabilities("https://agent.example.com")
+        result = await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     assert result is None
 
@@ -117,7 +127,7 @@ async def test_fetch_capabilities_returns_none_on_500() -> None:
     session = _mock_http_session(500)
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        result = await orch._fetch_capabilities("https://agent.example.com")
+        result = await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     assert result is None
 
@@ -127,7 +137,7 @@ async def test_fetch_capabilities_returns_none_when_message_key_missing() -> Non
     session = _mock_http_session(200, {"status": "ok"})  # no "message" key
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        result = await orch._fetch_capabilities("https://agent.example.com")
+        result = await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     assert result is None
 
@@ -137,7 +147,7 @@ async def test_fetch_capabilities_returns_none_on_network_exception() -> None:
     session = _network_error_session(ConnectionError("timeout"))
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        result = await orch._fetch_capabilities("https://agent.example.com")
+        result = await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     assert result is None
 
@@ -148,7 +158,7 @@ async def test_fetch_capabilities_converts_message_to_string() -> None:
     session = _mock_http_session(200, {"message": 12345})
 
     with patch("app.agents.orchestrator.agent.aiohttp.ClientSession", return_value=session):
-        result = await orch._fetch_capabilities("https://agent.example.com")
+        result = await orch._fetch_capabilities("https://agent.example.com", "orch-key")
 
     assert result == "12345"
 

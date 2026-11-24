@@ -255,7 +255,7 @@ class OrchestratorAgent:
             )
             return
 
-        capabilities = await self._fetch_capabilities(agent.base_url)
+        capabilities = await self._fetch_capabilities(agent.base_url, agent.orchestrator_api_key)
         if not capabilities:
             await send(
                 ErrorResponse(
@@ -583,11 +583,13 @@ class OrchestratorAgent:
     # ──────────────────────────────────────────
     # FETCH CAPABILITIES (HTTP GET /capabilities)
     # ──────────────────────────────────────────
-    async def _fetch_capabilities(self, endpoint: str) -> str | None:
+    async def _fetch_capabilities(self, endpoint: str, orchestrator_key: str) -> str | None:
         url = f"{endpoint.rstrip('/')}/capabilities"
         try:
             async with aiohttp.ClientSession(timeout=self.http_timeout) as session:
-                async with session.get(url) as resp:
+                async with session.get(
+                    url, headers={"X-Orchestrator-Key": orchestrator_key}
+                ) as resp:
                     if resp.status == 200:
                         data: dict[str, Any] = await resp.json()
                         msg = data.get("message")
