@@ -8,6 +8,7 @@ from app.models.deployment import DeploymentMeta
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job, JobStatus
 from app.models.notifications import Notification, NotificationType
+from app.models.outbox import OutboxEvent
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
 from app.models.reviews import Review, ReviewStatus
 from app.models.sessions import (
@@ -31,6 +32,7 @@ from app.models.wallets import (
 __all__ = [
     # Platform
     "DeploymentMeta",
+    "OutboxEvent",
     "PlatformSetting",
     "PlatformSettingHistory",
     "TaskRun",

@@ -92,6 +92,11 @@ class Settings(BaseSettings):
     TASK_ESCROW_RECONCILE_SECONDS: int = 1800
     TASK_AGENTS_HEALTH_SECONDS: int = 60
 
+    # Transactional outbox: dispatch right after a commit that wrote events (tests turn it
+    # off), plus a beat sweep every OUTBOX_SWEEP_SECONDS for retries and anything missed.
+    OUTBOX_DISPATCH_ON_COMMIT: bool = True
+    OUTBOX_SWEEP_SECONDS: int = 15
+
     # Platform settings (D-46): how long a value stays in the Redis cache after a read
     PLATFORM_SETTINGS_CACHE_SECONDS: int = 300
 

@@ -28,6 +28,7 @@ def _at(task: str, schedule: crontab) -> dict[str, Any]:
 def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
     """Every periodic task, keyed by task name."""
     entries = [
+        _every("outbox.dispatch", config.OUTBOX_SWEEP_SECONDS),
         _every("invoices.expire", config.TASK_INVOICES_EXPIRE_SECONDS),
         _every("wallets.sync_balances", config.TASK_WALLETS_SYNC_SECONDS),
         _every("escrow.reconcile_locked", config.TASK_ESCROW_RECONCILE_SECONDS),
@@ -35,5 +36,6 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
         _at("api_keys.expire", crontab(hour=3, minute=0)),
         _at("audit.cleanup", crontab(day_of_week="sun", hour=4, minute=0)),
         _at("task_runs.prune", crontab(hour=3, minute=30)),
+        _at("outbox.cleanup", crontab(hour=3, minute=45)),
     ]
     return {entry["task"]: entry for entry in entries}

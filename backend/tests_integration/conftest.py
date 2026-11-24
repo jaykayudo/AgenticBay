@@ -54,6 +54,7 @@ def _configure_environment() -> None:
             "REDIS_URL": test_redis,
             "USE_CONSOLE_DELIVERY": "true",
             "RESEND_API_KEY": "",
+            "OUTBOX_DISPATCH_ON_COMMIT": "false",  # tests call the dispatcher directly
         }
     )
     os.environ.setdefault("SECRET_KEY", "integration-secret-key-not-for-production")

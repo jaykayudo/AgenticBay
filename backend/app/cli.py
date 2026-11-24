@@ -5,6 +5,8 @@ settings list                 Every platform setting: value, default, descriptio
 settings get KEY              One setting's current value (JSON).
 settings set KEY JSON [--reason TEXT]
                               Validate and store a value; recorded in history.
+outbox failed                 Outbox events that were given up (failed_at set).
+outbox retry EVENT_ID         Put a failed event back to pending, due now.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import argparse
 import asyncio
 import json
 import sys
+import uuid
 from collections.abc import Coroutine
 from typing import Any
 
@@ -22,6 +25,7 @@ from app.core.platform_settings import (
     UnknownSettingError,
     platform_settings,
 )
+from app.outbox.dispatcher import list_failed, retry_failed
 from app.services.agent_index_service import RESYNC_ALL_STATUSES
 
 
@@ -71,6 +75,28 @@ async def settings_set(key: str, raw_value: str, reason: str | None) -> int:
     return 0
 
 
+async def outbox_failed() -> int:
+    """Print every failed outbox event."""
+    events = await list_failed()
+    for item in events:
+        print(
+            f"{item.id}  {item.event_type}  {item.aggregate_type}:{item.aggregate_id}  "
+            f"attempts={item.attempts}  failed_at={item.failed_at:%Y-%m-%d %H:%M:%S}"
+        )
+        print(f"    {item.last_error}")
+    print(f"{len(events)} failed event(s)")
+    return 0
+
+
+async def outbox_retry(event_id: str) -> int:
+    """Reset one failed event so the dispatcher runs it again."""
+    if await retry_failed(uuid.UUID(event_id)):
+        print(f"{event_id} is pending again")
+        return 0
+    print(f"{event_id} is not a failed outbox event", file=sys.stderr)
+    return 1
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
@@ -89,12 +115,18 @@ def _parser() -> argparse.ArgumentParser:
         "value", help='JSON, for example 500 or \'{"STELLAR": {"USDC": "1000000"}}\''
     )
     set_cmd.add_argument("--reason")
+    outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
+    outbox_cmd.add_parser("failed")
+    retry_cmd = outbox_cmd.add_parser("retry")
+    retry_cmd.add_argument("event_id")
     return parser
 
 
 def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
     if args.command == "reindex-status":
         return reindex_status()
+    if args.command == "outbox":
+        return outbox_failed() if args.action == "failed" else outbox_retry(args.event_id)
     if args.action == "list":
         return settings_list()
     if args.action == "get":

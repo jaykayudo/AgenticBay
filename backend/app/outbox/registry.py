@@ -1,0 +1,35 @@
+"""Handlers by event type. Later phases register theirs (for example `invoice.paid`)."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.outbox import OutboxEvent
+
+OutboxHandler = Callable[[AsyncSession, OutboxEvent], Awaitable[None]]
+
+_handlers: dict[str, OutboxHandler] = {}
+
+
+def outbox_handler(event_type: str) -> Callable[[OutboxHandler], OutboxHandler]:
+    """Register the handler for `event_type` (one per type).
+
+    The handler gets the dispatcher's session: its writes commit together with
+    `processed_at`, and roll back if it raises. It must be idempotent, and should
+    queue slow I/O as its own Celery task rather than do it inline.
+    """
+
+    def register(handler: OutboxHandler) -> OutboxHandler:
+        if event_type in _handlers:
+            raise ValueError(f"an outbox handler for {event_type} is already registered")
+        _handlers[event_type] = handler
+        return handler
+
+    return register
+
+
+def handler_for(event_type: str) -> OutboxHandler | None:
+    """The registered handler, or None."""
+    return _handlers.get(event_type)
