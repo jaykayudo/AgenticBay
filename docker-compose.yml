@@ -112,13 +112,13 @@ services:
       retries: 3
       start_period: 10s
 
-  research-agent:
+  research:
     profiles:
       - agents
     build:
       context: ./examples/service-agents/research
       dockerfile: Dockerfile
-    container_name: agentic_bay_research_agent
+    container_name: agentic_bay_research
     restart: unless-stopped
     env_file:
       - path: ./examples/service-agents/research/.env

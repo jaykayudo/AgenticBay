@@ -158,7 +158,8 @@ agentic_bay/
 │   │   │   └── ws/             # WebSocket client classes
 │   │   └── store/              # Zustand stores
 │   └── package.json
-├── agents/                     # Example service agent implementations
+├── agent_sdk/                  # Service-agent SDK CLI (scaffold, deploy)
+├── examples/service-agents/    # Example service agents (document-summarizer, research, web-scraper)
 ├── docker-compose.yml
 ├── Makefile
 └── README.md

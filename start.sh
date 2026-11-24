@@ -248,7 +248,7 @@ echo ""
 # ─── 10. Start example service agents (optional) ──────────────────────────────
 if [[ "$WITH_AGENTS" == "true" ]]; then
   step "Starting example service agents"
-  docker compose --profile agents up -d document-summarizer research-agent web-scraper
+  docker compose --profile agents up -d document-summarizer research web-scraper
   success "Service agents started"
   warn "Fill in ORCHESTRATOR_API_KEY and other credentials in:"
   warn "  examples/service-agents/document-summarizer/.env"
@@ -273,7 +273,7 @@ if [[ "$WITH_AGENTS" == "true" ]]; then
   echo ""
   echo -e "  ${BOLD}Service agents:${NC}"
   echo -e "    document-summarizer  http://localhost:5001/health"
-  echo -e "    research-agent       http://localhost:5002/health"
+  echo -e "    research             http://localhost:5002/health"
   echo -e "    web-scraper          http://localhost:5003/health"
 fi
 echo ""
