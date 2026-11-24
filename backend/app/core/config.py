@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     GOOGLE_AUTH_URL: str | None = None
     FACEBOOK_AUTH_URL: str | None = None
 
+    # Beat schedule (D-27): how often each periodic task runs, in seconds
+    TASK_INVOICES_EXPIRE_SECONDS: int = 300
+    TASK_WALLETS_SYNC_SECONDS: int = 600
+    TASK_ESCROW_RECONCILE_SECONDS: int = 1800
+    TASK_AGENTS_HEALTH_SECONDS: int = 60
+
     # Marketplace search: Redis cache for categories, featured agents and stats
     SEARCH_CACHE_TTL_SECONDS: int = 300
 

@@ -23,7 +23,15 @@ QUEUE_DEFAULT = "default"
 QUEUE_SETTLEMENT = "settlement"  # on-chain transfers (Phase 8); own queue so payouts never wait
 QUEUE_NOTIFICATIONS = "notifications"  # email and push (Phase 3)
 
-celery_app = Celery("agentic_bay", broker=settings.REDIS_URL)
+# Every module that defines tasks. Each worker process imports these itself, so tasks
+# register even when processes are spawned rather than forked (macOS).
+TASK_MODULES = [
+    "app.tasks.agent_health_tasks",
+    "app.tasks.api_key_tasks",
+    "app.tasks.invoice_tasks",
+]
+
+celery_app = Celery("agentic_bay", broker=settings.REDIS_URL, include=TASK_MODULES)
 celery_app.conf.update(
     task_default_queue=QUEUE_DEFAULT,
     task_queues=(Queue(QUEUE_DEFAULT), Queue(QUEUE_SETTLEMENT), Queue(QUEUE_NOTIFICATIONS)),

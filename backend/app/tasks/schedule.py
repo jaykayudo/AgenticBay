@@ -1,0 +1,38 @@
+"""The beat schedule (D-27), defined in code with intervals from settings.
+
+Run exactly one beat per deployment. Tasks are idempotent and lock against
+overlap anyway (`@tracked_task`), so a second beat would only add SKIPPED runs.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from celery.schedules import crontab
+
+from app.core.config import Settings
+from app.tasks.tracking import TaskTrigger
+
+_BEAT = {"_trigger": TaskTrigger.BEAT.value}
+
+
+def _every(task: str, seconds: int) -> dict[str, Any]:
+    return {"task": task, "schedule": timedelta(seconds=seconds), "kwargs": _BEAT}
+
+
+def _at(task: str, schedule: crontab) -> dict[str, Any]:
+    return {"task": task, "schedule": schedule, "kwargs": _BEAT}
+
+
+def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
+    """Every periodic task, keyed by task name."""
+    entries = [
+        _every("invoices.expire", config.TASK_INVOICES_EXPIRE_SECONDS),
+        _every("wallets.sync_balances", config.TASK_WALLETS_SYNC_SECONDS),
+        _every("escrow.reconcile_locked", config.TASK_ESCROW_RECONCILE_SECONDS),
+        _every("agents.health_check", config.TASK_AGENTS_HEALTH_SECONDS),
+        _at("api_keys.expire", crontab(hour=3, minute=0)),
+        _at("audit.cleanup", crontab(day_of_week="sun", hour=4, minute=0)),
+    ]
+    return {entry["task"]: entry for entry in entries}

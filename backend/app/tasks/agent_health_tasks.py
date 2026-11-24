@@ -15,30 +15,22 @@ from app.services.health_client import (
     AgentHealthClient,
 )
 from app.services.notification_service import NotificationService
+from app.tasks.tracking import tracked_task
 
 logger = logging.getLogger(__name__)
 
-_HEALTH_CHECK_INTERVAL = 60  # seconds between full sweeps
 _CONCURRENCY_LIMIT = 20  # max simultaneous health checks
 
 
-async def health_check_all_agents_task() -> None:
-    """Runs every 60 seconds — checks all ACTIVE agents and auto-suspends chronic failures."""
-    while True:
-        try:
-            await _run_health_sweep()
-        except Exception:
-            logger.exception("health_check_all_agents_task: unhandled error in sweep")
-        await asyncio.sleep(_HEALTH_CHECK_INTERVAL)
-
-
-async def _run_health_sweep() -> None:
+@tracked_task("agents.health_check", lock_seconds=300)
+async def health_check_all_agents() -> dict[str, int]:
+    """Check every ACTIVE agent's /health; warn owners and auto-suspend chronic failures."""
     async with AsyncSessionLocal() as db:
         repo = AgentRepository(db)
         agents = await repo.get_all_active_for_health_check()
 
     if not agents:
-        return
+        return {"checked": 0}
 
     logger.info("Health sweep: checking %d active agent(s)", len(agents))
     semaphore = asyncio.Semaphore(_CONCURRENCY_LIMIT)
@@ -48,6 +40,7 @@ async def _run_health_sweep() -> None:
             await _check_and_persist(agent_id, base_url, owner_id)
 
     await asyncio.gather(*[check_one(a, b, o) for a, b, o in agents])
+    return {"checked": len(agents)}
 
 
 async def _check_and_persist(

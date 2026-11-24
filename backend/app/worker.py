@@ -1,7 +1,7 @@
 """Celery worker and beat entrypoint: `celery -A app.worker worker|beat`.
 
-Sets the worker-only database mode, imports every task module so tasks register,
-and runs the startup checks (email delivery, deployment mode) before any work.
+Sets the worker-only database mode, installs the beat schedule (task modules are
+imported through `celery_app`'s include list), and runs the startup checks (email delivery, deployment mode) before any work.
 """
 
 from __future__ import annotations
@@ -17,9 +17,13 @@ import logging  # noqa: E402
 from celery.signals import beat_init, worker_init, worker_process_init  # noqa: E402
 
 from app.core.celery_app import celery_app, process_event_loop, run_async  # noqa: E402
+from app.core.config import settings  # noqa: E402
 from app.core.startup import StartupCheckError, run_startup_checks  # noqa: E402
+from app.tasks.schedule import build_beat_schedule  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+celery_app.conf.beat_schedule = build_beat_schedule(settings)
 
 __all__ = ["celery_app"]
 
