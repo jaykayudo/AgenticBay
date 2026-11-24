@@ -36,6 +36,10 @@ def downgrade() -> None:
 
     bind = op.get_bind()
     op.execute("DROP TABLE IF EXISTS agent_embeddings")
+    # Tables no longer in the models but recreated by later downgrades (0002, 0004);
+    # drop them first or drop_all fails on their foreign keys.
+    op.execute("DROP TABLE IF EXISTS agent_spending")
+    op.execute("DROP TABLE IF EXISTS registered_agents")
     Base.metadata.drop_all(bind=bind, checkfirst=True)
 
 
