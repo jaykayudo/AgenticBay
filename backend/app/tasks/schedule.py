@@ -34,5 +34,6 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
         _every("agents.health_check", config.TASK_AGENTS_HEALTH_SECONDS),
         _at("api_keys.expire", crontab(hour=3, minute=0)),
         _at("audit.cleanup", crontab(day_of_week="sun", hour=4, minute=0)),
+        _at("task_runs.prune", crontab(hour=3, minute=30)),
     ]
     return {entry["task"]: entry for entry in entries}

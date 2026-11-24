@@ -29,6 +29,7 @@ TASK_MODULES = [
     "app.tasks.agent_health_tasks",
     "app.tasks.api_key_tasks",
     "app.tasks.invoice_tasks",
+    "app.tasks.maintenance_tasks",
 ]
 
 celery_app = Celery("agentic_bay", broker=settings.REDIS_URL, include=TASK_MODULES)

@@ -1,0 +1,246 @@
+"""DB-backed platform settings (D-46): business values admins change at runtime.
+
+Keys are declared here with a pydantic schema and a default. A key with no row in
+`platform_settings` uses its default. Reads go through a Redis cache; writes
+validate, record history, commit and clear the cache.
+
+Env settings (`app.core.config`) are for infrastructure; these are for business
+rules (fees, windows, limits). Admin endpoints arrive in Phases 3 and 12; until
+then use `uv run python -m app.cli settings get|set|list`.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from dataclasses import dataclass
+from typing import Annotated, Any, Generic, TypeVar
+
+from pydantic import Field, TypeAdapter, ValidationError
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.redis import get_redis
+from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+_CACHE_PREFIX = "platform_setting"
+
+PositiveInt = Annotated[int, Field(ge=1)]
+NonNegativeInt = Annotated[int, Field(ge=0)]
+BasisPoints = Annotated[int, Field(ge=0, le=10_000)]
+# Money in base units as a decimal string (D-07), for example "1000000" = 1 USDC.
+BaseUnits = Annotated[str, Field(pattern=r"^\d+$")]
+# {chain: {token: base units}}, for example {"STELLAR": {"USDC": "1000000"}} (C-3).
+AmountMap = dict[str, dict[str, BaseUnits]]
+
+
+class SettingValidationError(ValueError):
+    """The value does not match the key's schema."""
+
+
+class UnknownSettingError(KeyError):
+    """No setting is declared under this key."""
+
+
+@dataclass(frozen=True)
+class Setting(Generic[T]):
+    """One declared setting: its key, schema, default and meaning."""
+
+    key: str
+    adapter: TypeAdapter[T]
+    default: T
+    description: str
+    schema_version: int = 1
+
+    def validate(self, value: Any) -> T:
+        """Validate (and coerce) a value against the schema."""
+        try:
+            return self.adapter.validate_python(value)
+        except ValidationError as exc:
+            raise SettingValidationError(f"{self.key}: {exc}") from exc
+
+
+class SettingsRegistry:
+    """Declarations plus cached reads and audited writes."""
+
+    def __init__(self) -> None:
+        self._settings: dict[str, Setting[Any]] = {}
+
+    def define(
+        self, key: str, schema: Any, default: T, description: str, *, schema_version: int = 1
+    ) -> Setting[T]:
+        """Declare a key. The default must satisfy the schema."""
+        if key in self._settings:
+            raise ValueError(f"setting {key} is already defined")
+        setting: Setting[T] = Setting(
+            key, TypeAdapter(schema), default, description, schema_version
+        )
+        setting.validate(default)
+        self._settings[key] = setting
+        return setting
+
+    def declared(self) -> list[Setting[Any]]:
+        """Every declared setting, sorted by key."""
+        return [self._settings[key] for key in sorted(self._settings)]
+
+    def lookup(self, key: str) -> Setting[Any]:
+        """The declaration for `key`, or UnknownSettingError."""
+        try:
+            return self._settings[key]
+        except KeyError:
+            raise UnknownSettingError(key) from None
+
+    async def get(self, db: AsyncSession, setting: Setting[T]) -> T:
+        """The current value: cache, then the database row, then the default."""
+        cache_key = f"{_CACHE_PREFIX}:{setting.key}"
+        try:
+            cached = await (await get_redis()).get(cache_key)
+        except RedisError:
+            logger.warning("Settings cache read failed for %s", setting.key)
+            cached = None
+        if cached is not None:
+            return setting.validate(json.loads(cached)["v"])
+
+        row = await db.get(PlatformSetting, setting.key)
+        value = setting.default if row is None else setting.validate(row.value)
+        try:
+            await (await get_redis()).set(
+                cache_key, json.dumps({"v": value}), ex=settings.PLATFORM_SETTINGS_CACHE_SECONDS
+            )
+        except RedisError:
+            logger.warning("Settings cache write failed for %s", setting.key)
+        return value
+
+    async def set(
+        self,
+        db: AsyncSession,
+        setting: Setting[T],
+        value: Any,
+        *,
+        by: uuid.UUID | None = None,
+        reason: str | None = None,
+    ) -> T:
+        """Validate and store a new value, record it in history, commit, clear the cache."""
+        validated = setting.validate(value)
+        row = await db.scalar(
+            select(PlatformSetting).where(PlatformSetting.key == setting.key).with_for_update()
+        )
+        old_value = row.value if row is not None else None
+        if row is None:
+            db.add(
+                PlatformSetting(
+                    key=setting.key,
+                    value=validated,
+                    schema_version=setting.schema_version,
+                    updated_by=by,
+                )
+            )
+        else:
+            row.value = validated
+            row.schema_version = setting.schema_version
+            row.updated_by = by
+        db.add(
+            PlatformSettingHistory(
+                key=setting.key,
+                old_value=old_value,
+                new_value=validated,
+                changed_by=by,
+                reason=reason,
+            )
+        )
+        await db.commit()
+        await self.invalidate(setting)
+        return validated
+
+    async def invalidate(self, setting: Setting[Any]) -> None:
+        """Drop the cached value so the next read sees the database."""
+        try:
+            await (await get_redis()).delete(f"{_CACHE_PREFIX}:{setting.key}")
+        except RedisError:
+            logger.warning("Settings cache clear failed for %s", setting.key)
+
+    async def overrides(self, db: AsyncSession) -> dict[str, Any]:
+        """Keys that have a stored value, with that value."""
+        rows = await db.scalars(select(PlatformSetting))
+        return {row.key: row.value for row in rows}
+
+
+platform_settings = SettingsRegistry()
+define = platform_settings.define
+
+# ── Declared settings (Phase 2 seeds; "used from" is the phase that reads them) ──
+
+TASK_RUNS_RETENTION_DAYS = define(
+    "task_runs.retention_days", PositiveInt, 30, "Days task_runs rows are kept (used from 2)."
+)
+SESSIONS_INACTIVITY_HOURS = define(
+    "sessions.inactivity_hours", PositiveInt, 24, "Idle hours before a session closes (5)."
+)
+JOBS_ACCEPTANCE_WINDOW_HOURS = define(
+    "jobs.acceptance_window_hours",
+    PositiveInt,
+    24,
+    "Hours a user has to accept or dispute a delivered job before it auto-accepts (5).",
+)
+JOBS_DEFAULT_MAX_DURATION_MINUTES = define(
+    "jobs.default_max_duration_minutes",
+    PositiveInt,
+    120,
+    "Job time limit when the action doesn't set max_duration_minutes (5).",
+)
+INVOICES_EXPIRY_MINUTES = define(
+    "invoices.expiry_minutes", PositiveInt, 120, "Minutes an unpaid invoice stays payable (7)."
+)
+INVOICE_MIN_AMOUNT: Setting[AmountMap] = define(
+    "invoice.min_amount",
+    AmountMap,
+    {},
+    "Smallest invoice total per chain and token, in base units (C-3, used from 7).",
+)
+DEPOSIT_DUST_THRESHOLD: Setting[AmountMap] = define(
+    "deposit.dust_threshold",
+    AmountMap,
+    {},
+    "Underpayment tolerated per chain and token, in base units; missing or 0 = exact (7).",
+)
+FEES_PLATFORM_FEE_BPS = define(
+    "fees.platform_fee_bps", BasisPoints, 500, "Platform fee in basis points; 500 = 5 % (7)."
+)
+REFUNDS_HOLD_HOURS = define(
+    "refunds.hold_hours",
+    PositiveInt,
+    24,
+    "Hours a refund with no destination is held before it becomes unclaimed (9).",
+)
+DISPUTES_REMINDER_HOURS = define(
+    "disputes.reminder_hours",
+    PositiveInt,
+    24,
+    "Hours an open dispute waits before FINANCE and SUPERADMIN are reminded, and again "
+    "every this many hours until it is resolved (5).",
+)
+WALLETS_BALANCE_POLL_MINUTES = define(
+    "wallets.balance_poll_minutes", PositiveInt, 5, "Minutes between on-chain balance polls (8)."
+)
+ESCROW_COOLDOWN_DAYS = define(
+    "escrow.cooldown_days",
+    NonNegativeInt,
+    7,
+    "Days a released escrow address rests before reuse (6).",
+)
+OUTBOX_MAX_ATTEMPTS = define(
+    "outbox.max_attempts",
+    PositiveInt,
+    10,
+    "Handler attempts before an outbox event is marked failed and admins are alerted (2).",
+)
+OUTBOX_RETENTION_DAYS = define(
+    "outbox.retention_days", PositiveInt, 30, "Days processed outbox events are kept (2)."
+)

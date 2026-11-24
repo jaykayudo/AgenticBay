@@ -1,19 +1,27 @@
 """Operator commands: `uv run python -m app.cli <command>`.
 
-Commands:
-  reindex-status   Copy every agent's status into the search index (agent_embeddings).
-                   Run once after deploying the index status sync (GAP-AGT-01).
+reindex-status                Copy every agent's status into the search index.
+settings list                 Every platform setting: value, default, description.
+settings get KEY              One setting's current value (JSON).
+settings set KEY JSON [--reason TEXT]
+                              Validate and store a value; recorded in history.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
-from collections.abc import Callable, Coroutine
+from collections.abc import Coroutine
 from typing import Any
 
 from app.core.database import AsyncSessionLocal
+from app.core.platform_settings import (
+    SettingValidationError,
+    UnknownSettingError,
+    platform_settings,
+)
 from app.services.agent_index_service import RESYNC_ALL_STATUSES
 
 
@@ -27,21 +35,83 @@ async def reindex_status() -> int:
     return 0
 
 
-COMMANDS: dict[str, Callable[[], Coroutine[Any, Any, int]]] = {
-    "reindex-status": reindex_status,
-}
+async def settings_list() -> int:
+    """Print every declared setting with its current value and default."""
+    async with AsyncSessionLocal() as db:
+        overrides = await platform_settings.overrides(db)
+    for setting in platform_settings.declared():
+        stored = setting.key in overrides
+        value = overrides[setting.key] if stored else setting.default
+        source = "set" if stored else "default"
+        print(
+            f"{setting.key} = {json.dumps(value)}  ({source}; default {json.dumps(setting.default)})"
+        )
+        print(f"    {setting.description}")
+    return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Parse the command line and run the chosen command; returns the exit code."""
+async def settings_get(key: str) -> int:
+    """Print one setting's current value as JSON."""
+    setting = platform_settings.lookup(key)
+    async with AsyncSessionLocal() as db:
+        print(json.dumps(await platform_settings.get(db, setting)))
+    return 0
+
+
+async def settings_set(key: str, raw_value: str, reason: str | None) -> int:
+    """Validate a JSON value and store it with history."""
+    setting = platform_settings.lookup(key)
+    try:
+        value = json.loads(raw_value)
+    except json.JSONDecodeError:
+        value = raw_value  # allow bare strings
+    async with AsyncSessionLocal() as db:
+        stored = await platform_settings.set(db, setting, value, reason=reason)
+    print(f"{key} = {json.dumps(stored)}")
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("command", choices=sorted(COMMANDS))
-    args = parser.parse_args(argv)
-    return asyncio.run(COMMANDS[args.command]())
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("reindex-status")
+    settings_cmd = commands.add_parser("settings").add_subparsers(dest="action", required=True)
+    settings_cmd.add_parser("list")
+    get_cmd = settings_cmd.add_parser("get")
+    get_cmd.add_argument("key")
+    set_cmd = settings_cmd.add_parser("set")
+    set_cmd.add_argument("key")
+    set_cmd.add_argument(
+        "value", help='JSON, for example 500 or \'{"STELLAR": {"USDC": "1000000"}}\''
+    )
+    set_cmd.add_argument("--reason")
+    return parser
+
+
+def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
+    if args.command == "reindex-status":
+        return reindex_status()
+    if args.action == "list":
+        return settings_list()
+    if args.action == "get":
+        return settings_get(args.key)
+    return settings_set(args.key, args.value, args.reason)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse the command line and run the chosen command; returns the exit code."""
+    args = _parser().parse_args(argv)
+    try:
+        return asyncio.run(_command(args))
+    except UnknownSettingError as exc:
+        print(f"unknown setting: {exc.args[0]}", file=sys.stderr)
+    except SettingValidationError as exc:
+        print(f"invalid value: {exc}", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     TASK_ESCROW_RECONCILE_SECONDS: int = 1800
     TASK_AGENTS_HEALTH_SECONDS: int = 60
 
+    # Platform settings (D-46): how long a value stays in the Redis cache after a read
+    PLATFORM_SETTINGS_CACHE_SECONDS: int = 300
+
     # Marketplace search: Redis cache for categories, featured agents and stats
     SEARCH_CACHE_TTL_SECONDS: int = 300
 

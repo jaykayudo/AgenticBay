@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, select
@@ -11,6 +12,7 @@ from app.core.celery_app import run_async
 from app.core.database import AsyncSessionLocal
 from app.core.redis import get_redis
 from app.models.task_runs import TaskRun
+from app.tasks.maintenance_tasks import prune_task_runs
 from app.tasks.tracking import TaskSkipped, run_tracked, tracked_task
 
 
@@ -93,3 +95,17 @@ def test_celery_task_runs_on_the_process_loop_and_records_the_trigger() -> None:
 
     triggers = sorted(run.trigger for run in run_async(runs("test.celery_wrapper")))
     assert triggers == ["EVENT", "MANUAL"]
+
+
+async def test_prune_deletes_rows_older_than_the_retention() -> None:
+    old = datetime.now(UTC) - timedelta(days=31)
+    async with AsyncSessionLocal() as db:
+        db.add(TaskRun(task_name="test.old", trigger="BEAT", status="SUCCESS", started_at=old))
+        db.add(TaskRun(task_name="test.recent", trigger="BEAT", status="SUCCESS"))
+        await db.commit()
+
+    result = await prune_task_runs.run_async_fn()
+
+    assert result["retention_days"] == 30 and result["deleted"] >= 1
+    assert await runs("test.old") == []
+    assert len(await runs("test.recent")) == 1
