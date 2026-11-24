@@ -1,10 +1,18 @@
-.PHONY: help up down build restart logs ps \
+.PHONY: help up down build restart logs ps db-create db-adopt-legacy migrate \
         backend-shell backend-logs backend-lint backend-format backend-test backend-migrate backend-migrate-create \
         web-shell web-logs web-lint web-format web-type-check \
         up-local-db db-shell db-reset redis-cli \
         install install-backend install-web
 
 COMPOSE = docker compose
+# Network mode for mode-aware targets (D-59): local | demo | testnet. Each has its own
+# database (agentic_bay_<mode>) and Redis DB index; backend/.env.<mode> is layered on .env.
+MODE ?= local
+REDIS_DB_local = 0
+REDIS_DB_demo = 1
+REDIS_DB_testnet = 2
+REDIS_DB = $(REDIS_DB_$(MODE))
+MODE_ENV = MODE=$(MODE) REDIS_DB=$(REDIS_DB)
 COMPOSE_LOCAL_DB = $(COMPOSE) --profile local-db
 BACKEND = $(COMPOSE) exec backend
 WEB     = $(COMPOSE) exec web
@@ -17,8 +25,8 @@ help: ## Show this help message
 
 # ── Docker Compose ────────────────────────────────────────────────────────────
 
-up: ## Start all services
-	$(COMPOSE) up -d
+up: ## Start all services for MODE (default local): make up MODE=demo
+	$(MODE_ENV) $(COMPOSE) up -d
 
 up-local-db: ## Start the optional local Postgres container
 	$(COMPOSE_LOCAL_DB) up -d postgres
@@ -113,13 +121,24 @@ web-type-check: ## Run TypeScript type check on web
 
 # ── Database ──────────────────────────────────────────────────────────────────
 
-db-shell: ## Open a psql shell in the optional local postgres container
-	$(COMPOSE_LOCAL_DB) exec postgres psql -U postgres -d agentic_bay
+db-shell: ## Open a psql shell on the MODE database
+	$(COMPOSE_LOCAL_DB) exec postgres psql -U postgres -d agentic_bay_$(MODE)
 
-db-reset: ## Drop and recreate the database (destructive!)
-	$(COMPOSE_LOCAL_DB) exec postgres psql -U postgres -c "DROP DATABASE IF EXISTS agentic_bay;"
-	$(COMPOSE_LOCAL_DB) exec postgres psql -U postgres -c "CREATE DATABASE agentic_bay;"
-	$(MAKE) backend-migrate
+db-create: ## Create the database for MODE if missing: make db-create MODE=demo
+	@$(COMPOSE_LOCAL_DB) exec -T postgres psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='agentic_bay_$(MODE)'" | grep -q 1 \
+		&& echo "agentic_bay_$(MODE) exists" \
+		|| $(COMPOSE_LOCAL_DB) exec -T postgres psql -U postgres -c "CREATE DATABASE agentic_bay_$(MODE);"
+
+db-adopt-legacy: ## One-off: rename the old dev database agentic_bay to agentic_bay_local
+	$(COMPOSE_LOCAL_DB) exec -T postgres psql -U postgres -c "ALTER DATABASE agentic_bay RENAME TO agentic_bay_local;"
+
+migrate: ## Run migrations for MODE from the host (uses backend/.env + backend/.env.MODE)
+	cd backend && ENV_MODE=$(MODE) uv run alembic upgrade head
+
+db-reset: ## Drop and recreate the MODE database (destructive!)
+	$(COMPOSE_LOCAL_DB) exec postgres psql -U postgres -c "DROP DATABASE IF EXISTS agentic_bay_$(MODE);"
+	$(COMPOSE_LOCAL_DB) exec postgres psql -U postgres -c "CREATE DATABASE agentic_bay_$(MODE);"
+	$(MAKE) migrate MODE=$(MODE)
 
 redis-cli: ## Open a redis-cli shell
 	$(COMPOSE) exec redis redis-cli

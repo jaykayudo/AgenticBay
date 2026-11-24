@@ -1,4 +1,5 @@
 import json
+import os
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -9,9 +10,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.modes import NetworkMode
 
 
+def _env_files() -> tuple[str, ...]:
+    """`.env`, then `.env.<ENV_MODE>` on top when ENV_MODE is set (e.g. `demo`).
+
+    The shared file holds secrets; the mode file holds that mode's database,
+    Redis index and NETWORK_MODE. Real environment variables override both.
+    """
+    mode = os.environ.get("ENV_MODE", "").strip().lower()
+    return (".env", f".env.{mode}") if mode else (".env",)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_env_files(),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",

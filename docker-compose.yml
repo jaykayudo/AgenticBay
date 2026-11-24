@@ -10,11 +10,13 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: agentic_bay
+      POSTGRES_DB: agentic_bay_local
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Creates the other per-mode databases on first start (D-59)
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
@@ -46,11 +48,15 @@ services:
     restart: unless-stopped
     env_file:
       - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
     environment:
-      # These override whatever is in backend/.env for docker-internal networking
-      REDIS_URL: redis://redis:6379/0
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay}
-      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay}
+      # MODE (local | demo | testnet) picks the database and Redis index; `make up MODE=demo`.
+      # These override backend/.env for docker-internal networking.
+      ENV_MODE: ${MODE:-local}
+      REDIS_URL: redis://redis:6379/${REDIS_DB:-0}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
+      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
     ports:
       - "8000:8000"
     depends_on:
