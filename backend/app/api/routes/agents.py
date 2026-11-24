@@ -27,6 +27,7 @@ from app.services.agent_service import (
     AgentOwnershipError,
     AgentService,
     AgentServiceError,
+    AgentStateError,
     AgentWalletProvisionError,
 )
 from app.services.agent_validator import AgentValidationError
@@ -63,7 +64,8 @@ class AgentRead(APIModel):
     tags: list[Any]
     wallet_address: str | None = Field(alias="walletAddress")
     circle_wallet_id: str | None = Field(alias="circleWalletId")
-    orchestrator_api_key: str = Field(alias="orchestratorApiKey")
+    # Only the owner sees the key (owner routes); public and admin reads omit it.
+    orchestrator_api_key: str | None = Field(default=None, alias="orchestratorApiKey")
     embedding_id: str | None = Field(alias="embeddingId")
     capabilities_cache: dict[str, Any] | None = Field(alias="capabilitiesCache")
     pricing_summary: dict[str, Any] = Field(alias="pricingSummary")
@@ -81,12 +83,17 @@ class AgentRead(APIModel):
     actions: list[AgentActionRead] = Field(default_factory=list)
 
 
-class AgentValidationResponse(APIModel):
+class AgentHealthRead(APIModel):
+    status: str
+    ready: bool
+    agent_version: str | None = Field(alias="agentVersion")
+    response_time_ms: float = Field(alias="responseTimeMs")
+
+
+class AgentPrecheckResponse(APIModel):
     ok: bool
     base_url: str = Field(alias="baseUrl")
-    test_session_id: str = Field(alias="testSessionId")
-    capabilities: dict[str, Any]
-    invoke_response: Any = Field(alias="invokeResponse")
+    health: AgentHealthRead
 
 
 class AgentWalletResponse(APIModel):
@@ -118,7 +125,7 @@ async def get_active_user(
     return user
 
 
-def serialize_agent(agent: Agent) -> AgentRead:
+def serialize_agent(agent: Agent, *, include_orchestrator_key: bool = False) -> AgentRead:
     return AgentRead(
         id=agent.id,
         ownerId=agent.owner_id,
@@ -133,7 +140,7 @@ def serialize_agent(agent: Agent) -> AgentRead:
         tags=agent.tags,
         walletAddress=agent.wallet_address,
         circleWalletId=agent.circle_wallet_id,
-        orchestratorApiKey=agent.orchestrator_api_key,
+        orchestratorApiKey=agent.orchestrator_api_key if include_orchestrator_key else None,
         embeddingId=agent.embedding_id,
         capabilitiesCache=agent.capabilities_cache,
         pricingSummary=agent.pricing_summary,
@@ -167,7 +174,7 @@ def map_service_error(exc: Exception) -> HTTPException:
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, AgentOwnershipError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    if isinstance(exc, AgentConflictError):
+    if isinstance(exc, (AgentConflictError, AgentStateError)):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     if isinstance(exc, AgentValidationError):
         return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
@@ -186,7 +193,7 @@ async def list_my_agents(
     db: AsyncSession = Depends(get_session),
 ) -> list[AgentRead]:
     agents = await AgentService(db).list_owner_agents(current_user)
-    return [serialize_agent(agent) for agent in agents]
+    return [serialize_agent(agent, include_orchestrator_key=True) for agent in agents]
 
 
 @router.post("", response_model=AgentRead, status_code=status.HTTP_201_CREATED)
@@ -197,27 +204,45 @@ async def submit_agent(
 ) -> AgentRead:
     try:
         agent = await AgentService(db).submit_agent(current_user, payload)
-        return serialize_agent(agent)
+        return serialize_agent(agent, include_orchestrator_key=True)
     except Exception as exc:
         raise map_service_error(exc) from exc
 
 
-@router.post("/validate", response_model=AgentValidationResponse)
+@router.post("/validate", response_model=AgentPrecheckResponse)
 async def validate_agent(
     payload: AgentValidateRequest,
     current_user: User = Depends(get_active_user),
     db: AsyncSession = Depends(get_session),
-) -> AgentValidationResponse:
+) -> AgentPrecheckResponse:
+    """Key-less pre-submission check: GET /health only."""
     del current_user
     try:
         result = await AgentService(db).validate_base_url(str(payload.base_url))
-        return AgentValidationResponse(
+        return AgentPrecheckResponse(
             ok=True,
             baseUrl=result.base_url,
-            testSessionId=result.test_session_id,
-            capabilities=result.capabilities,
-            invokeResponse=result.invoke_response,
+            health=AgentHealthRead(
+                status=result.health.status,
+                ready=result.health.ready,
+                agentVersion=result.health.agent_version,
+                responseTimeMs=result.health.response_time_ms,
+            ),
         )
+    except Exception as exc:
+        raise map_service_error(exc) from exc
+
+
+@router.post("/{agent_id}/verify", response_model=AgentRead)
+async def verify_agent(
+    agent_id: UUID,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> AgentRead:
+    """Full onboarding check with the listing's key. DRAFT → PENDING (admin review)."""
+    try:
+        agent = await AgentService(db).verify_agent(current_user, agent_id)
+        return serialize_agent(agent, include_orchestrator_key=True)
     except Exception as exc:
         raise map_service_error(exc) from exc
 
@@ -243,7 +268,7 @@ async def update_agent(
 ) -> AgentRead:
     try:
         agent = await AgentService(db).update_agent(current_user, agent_id, payload)
-        return serialize_agent(agent)
+        return serialize_agent(agent, include_orchestrator_key=True)
     except Exception as exc:
         raise map_service_error(exc) from exc
 
@@ -270,7 +295,7 @@ async def update_agent_status(
 ) -> AgentRead:
     try:
         agent = await AgentService(db).set_status(current_user, agent_id, payload.status)
-        return serialize_agent(agent)
+        return serialize_agent(agent, include_orchestrator_key=True)
     except Exception as exc:
         raise map_service_error(exc) from exc
 

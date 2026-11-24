@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.users import User
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
-from app.services.agent_validator import AgentValidationResult, AgentValidator, normalize_base_url
+from app.services.agent_validator import AgentPrecheckResult, AgentValidator, normalize_base_url
 from app.services.circle_client import CircleClient
 from app.services.vector_service import VectorService
 
@@ -42,6 +42,10 @@ class AgentWalletProvisionError(AgentServiceError):
 
 class AgentImageUploadError(AgentServiceError):
     """Raised when profile image upload fails."""
+
+
+class AgentStateError(AgentServiceError):
+    """Raised when an operation is not allowed in the agent's current status."""
 
 
 @dataclass(frozen=True)
@@ -130,15 +134,19 @@ class AgentService:
             raise AgentNotFoundError("Agent not found.")
         return agent
 
-    async def validate_base_url(self, base_url: str) -> AgentValidationResult:
-        return await self.validator.validate(base_url)
+    async def validate_base_url(self, base_url: str) -> AgentPrecheckResult:
+        """Key-less pre-submission check (GET /health only)."""
+        return await self.validator.precheck(base_url)
 
     async def submit_agent(self, owner: User, payload: AgentSubmitRequest) -> Agent:
+        """Register a listing as DRAFT. Its orchestrator key is issued here.
+
+        The owner sets the key in the agent, then calls `verify_agent`.
+        """
         base_url = normalize_base_url(str(payload.base_url))
         slug = payload.slug or build_slug(payload.name)
         await self._ensure_unique_listing(slug=slug, base_url=base_url)
 
-        validation = await self.validator.validate(base_url)
         wallet = await self.wallet_service.create_wallet(agent_name=payload.name)
         profile_image_url = await self.image_storage.upload(
             agent_slug=slug,
@@ -155,12 +163,12 @@ class AgentService:
             hosting_type=AgentHostingType.EXTERNALLY_HOSTED,
             base_url=base_url,
             source_code_url=str(payload.source_code_url) if payload.source_code_url else None,
-            status=AgentStatus.PENDING,
+            status=AgentStatus.DRAFT,
             categories=payload.categories,
             tags=payload.tags,
             circle_wallet_id=wallet.circle_wallet_id,
             wallet_address=wallet.wallet_address,
-            capabilities_cache=validation.capabilities,
+            capabilities_cache=None,
             pricing_summary=payload.pricing_summary,
         )
 
@@ -200,9 +208,15 @@ class AgentService:
 
         updates = payload.model_dump(exclude_unset=True)
         if "base_url" in updates:
-            agent.base_url = normalize_base_url(str(updates["base_url"]))
-            validation = await self.validator.validate(agent.base_url)
-            agent.capabilities_cache = validation.capabilities
+            new_base_url = normalize_base_url(str(updates["base_url"]))
+            if agent.status != AgentStatus.DRAFT:
+                # A verified agent must pass the full check at its new address first.
+                verification = await self.validator.verify(
+                    new_base_url, agent.orchestrator_api_key
+                )
+                agent.capabilities_cache = verification.capabilities
+                agent.agent_version = verification.health.agent_version
+            agent.base_url = new_base_url
         if "name" in updates:
             agent.name = updates["name"]
         if "description" in updates:
@@ -240,11 +254,36 @@ class AgentService:
         await self.db.delete(agent)
         await self.db.flush()
 
-    async def set_status(self, owner: User, agent_id: uuid.UUID, status: AgentStatus) -> Agent:
+    async def verify_agent(self, owner: User, agent_id: uuid.UUID) -> Agent:
+        """Run the full onboarding check with the listing's key; DRAFT → PENDING on success."""
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
-        if status not in {AgentStatus.ACTIVE, AgentStatus.PAUSED}:
-            raise AgentServiceError("Only ACTIVE or PAUSED status updates are allowed.")
+        if agent.status != AgentStatus.DRAFT:
+            raise AgentStateError("Only DRAFT agents can be verified.")
+
+        verification = await self.validator.verify(agent.base_url, agent.orchestrator_api_key)
+        agent.capabilities_cache = verification.capabilities
+        agent.agent_version = verification.health.agent_version
+        agent.status = AgentStatus.PENDING
+        await self.db.flush()
+        verified_agent = await self._get_agent_with_actions(agent.id)
+        if verified_agent is None:
+            raise AgentNotFoundError("Agent was verified but could not be reloaded.")
+        return verified_agent
+
+    async def set_status(self, owner: User, agent_id: uuid.UUID, status: AgentStatus) -> Agent:
+        """Owners may only pause a live agent and resume a paused one."""
+        agent = await self.get_agent(agent_id)
+        self._ensure_owner(agent, owner)
+        allowed = {
+            (AgentStatus.ACTIVE, AgentStatus.PAUSED),
+            (AgentStatus.PAUSED, AgentStatus.ACTIVE),
+        }
+        if (agent.status, status) not in allowed:
+            raise AgentStateError(
+                f"Owners can only pause an ACTIVE agent or resume a PAUSED one "
+                f"(agent is {agent.status.value})."
+            )
         agent.status = status
         await self.db.flush()
         updated_agent = await self._get_agent_with_actions(agent.id)

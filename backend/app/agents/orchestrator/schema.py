@@ -232,6 +232,9 @@ class ServiceConnectRequest(BaseModel):
     token: str  # JWT — used as ?token= on /ws/service/{session_id}
     orchestrator_ws_url: str  # base WS URL, e.g. "wss://api.example.com"
     orchestrator_key: str  # per-agent key — used as ?key= on /ws/service/{session_id}
+    # True for the onboarding probe: dial back, expect the orchestrator to close the
+    # socket at once, and keep no state. Agents may ignore it.
+    probe: bool = False
 
 
 # ══════════════

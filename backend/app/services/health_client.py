@@ -32,12 +32,22 @@ class AgentHealthClient:
 
     # ── Live check ────────────────────────────────────────────────────────────
 
-    async def check(self, base_url: str) -> HealthCheckResult:
+    async def check(
+        self, base_url: str, *, client: httpx.AsyncClient | None = None
+    ) -> HealthCheckResult:
+        """GET /health and classify the answer. Never raises for agent-side failures.
+
+        Pass `client` to reuse a connection pool (the onboarding probe does); the
+        3-second spec timeout applies either way.
+        """
         url = f"{base_url.rstrip('/')}/health"
         start = time.monotonic()
         try:
-            async with httpx.AsyncClient(timeout=HEALTH_CHECK_TIMEOUT) as client:
-                response = await client.get(url)
+            if client is None:
+                async with httpx.AsyncClient(timeout=HEALTH_CHECK_TIMEOUT) as own_client:
+                    response = await own_client.get(url)
+            else:
+                response = await client.get(url, timeout=HEALTH_CHECK_TIMEOUT)
             elapsed = (time.monotonic() - start) * 1000
         except httpx.TimeoutException:
             return HealthCheckResult(

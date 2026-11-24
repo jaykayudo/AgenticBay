@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from app.services.agent_probe import CapabilitiesCheckResult, ConnectCheckResult
 from app.services.agent_validator import AgentValidationError, AgentValidator
 from app.services.health_client import AgentHealthClient, HealthCheckResult
 
@@ -157,74 +158,117 @@ async def test_health_client_invalid_status_value() -> None:
     assert "flying" in (result.reason or "")
 
 
-# ── AgentValidator integration tests ─────────────────────────────────────────
+# ── AgentValidator tests ──────────────────────────────────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_validator_fails_fast_on_unhealthy_agent() -> None:
-    """Validator raises immediately if /health fails; /capabilities is never called."""
-    validator = AgentValidator()
-    unhealthy = HealthCheckResult(
-        healthy=False,
-        ready=False,
-        status="unreachable",
-        reason="Connection refused",
-        agent_version=None,
-        active_sessions=None,
-        response_time_ms=3000.0,
-    )
-
-    with patch.object(validator._health_client, "check", return_value=unhealthy):
-        with pytest.raises(AgentValidationError) as exc_info:
-            await validator.validate("http://agent.local")
-
-    assert "health" in str(exc_info.value).lower()
-
-
-@pytest.mark.asyncio
-async def test_validator_fails_on_ready_false() -> None:
-    validator = AgentValidator()
-    not_ready = HealthCheckResult(
-        healthy=True,
-        ready=False,
-        status="ok",
-        reason=None,
-        agent_version=None,
-        active_sessions=None,
-        response_time_ms=50.0,
-    )
-
-    with patch.object(validator._health_client, "check", return_value=not_ready):
-        with pytest.raises(AgentValidationError) as exc_info:
-            await validator.validate("http://agent.local")
-
-    assert "ready=false" in str(exc_info.value).lower()
-
-
-@pytest.mark.asyncio
-async def test_validator_includes_health_in_result() -> None:
-    """Successful validation result contains the HealthCheckResult."""
-    validator = AgentValidator()
-    healthy = HealthCheckResult(
-        healthy=True,
-        ready=True,
-        status="ok",
-        reason=None,
-        agent_version="2.0.0",
-        active_sessions=1,
+def _health(*, healthy: bool = True, ready: bool = True, reason: str | None = None):
+    return HealthCheckResult(
+        healthy=healthy,
+        ready=ready,
+        status="ok" if healthy else "unreachable",
+        reason=reason,
+        agent_version="2.0.0" if healthy else None,
+        active_sessions=1 if healthy else None,
         response_time_ms=42.0,
     )
 
-    cap_payload = {"message": "I can summarize documents."}
-    invoke_payload = {"ok": True}
 
-    with (
-        patch.object(validator._health_client, "check", return_value=healthy),
-        patch.object(validator, "_validate_capabilities", return_value=cap_payload),
-        patch.object(validator, "_validate_invoke", return_value=invoke_payload),
-    ):
-        result = await validator.validate("http://agent.local")
+class _FakeProbe:
+    """Stands in for AgentProbeClient; records which checks ran."""
 
+    def __init__(self, health, capabilities=None, connect=None) -> None:
+        self.health = health
+        self.capabilities = capabilities or CapabilitiesCheckResult(
+            True, {"message": "I can summarize documents."}, None, 200
+        )
+        self.connect = connect or ConnectCheckResult(True, True, True, None, "probe-1", 12.0)
+        self.calls: list[str] = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return None
+
+    async def check_health(self):
+        self.calls.append("health")
+        return self.health
+
+    async def fetch_capabilities(self):
+        self.calls.append("capabilities")
+        return self.capabilities
+
+    async def check_connect(self):
+        self.calls.append("connect")
+        return self.connect
+
+
+def _validator_with(probe: _FakeProbe) -> AgentValidator:
+    validator = AgentValidator()
+    validator._probe = lambda base_url, key: probe  # type: ignore[method-assign]
+    return validator
+
+
+@pytest.mark.asyncio
+async def test_verify_fails_fast_on_unhealthy_agent() -> None:
+    probe = _FakeProbe(_health(healthy=False, ready=False, reason="Connection refused"))
+
+    with pytest.raises(AgentValidationError, match="health"):
+        await _validator_with(probe).verify("http://agent.local", "key")
+
+    assert probe.calls == ["health"]
+
+
+@pytest.mark.asyncio
+async def test_verify_fails_on_ready_false() -> None:
+    probe = _FakeProbe(_health(ready=False))
+
+    with pytest.raises(AgentValidationError, match="ready=false"):
+        await _validator_with(probe).verify("http://agent.local", "key")
+
+
+@pytest.mark.asyncio
+async def test_verify_stops_when_capabilities_rejects_the_key() -> None:
+    probe = _FakeProbe(
+        _health(),
+        capabilities=CapabilitiesCheckResult(False, None, "rejected the orchestrator key", 401),
+    )
+
+    with pytest.raises(AgentValidationError, match="orchestrator key"):
+        await _validator_with(probe).verify("http://agent.local", "key")
+
+    assert probe.calls == ["health", "capabilities"]
+
+
+@pytest.mark.asyncio
+async def test_verify_fails_when_agent_does_not_dial_back() -> None:
+    probe = _FakeProbe(
+        _health(),
+        connect=ConnectCheckResult(False, True, False, "did not open the WebSocket", "p", None),
+    )
+
+    with pytest.raises(AgentValidationError, match="WebSocket"):
+        await _validator_with(probe).verify("http://agent.local", "key")
+
+
+@pytest.mark.asyncio
+async def test_verify_returns_health_capabilities_and_connect() -> None:
+    probe = _FakeProbe(_health())
+
+    result = await _validator_with(probe).verify("http://agent.local/", "key")
+
+    assert probe.calls == ["health", "capabilities", "connect"]
+    assert result.base_url == "http://agent.local"
     assert result.health.agent_version == "2.0.0"
-    assert result.health.healthy is True
-    assert result.capabilities == cap_payload
+    assert result.capabilities == {"message": "I can summarize documents."}
+    assert result.connect.dialed_back is True
+
+
+@pytest.mark.asyncio
+async def test_precheck_only_checks_health() -> None:
+    probe = _FakeProbe(_health())
+
+    result = await _validator_with(probe).precheck("http://agent.local")
+
+    assert probe.calls == ["health"]
+    assert result.health.ready is True

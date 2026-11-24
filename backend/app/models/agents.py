@@ -23,7 +23,8 @@ class AgentHostingType(enum.StrEnum):
 
 
 class AgentStatus(enum.StrEnum):
-    PENDING = "PENDING"
+    DRAFT = "DRAFT"  # registered; waiting for the owner to configure the key and verify
+    PENDING = "PENDING"  # verified; waiting for admin review
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
     SUSPENDED = "SUSPENDED"

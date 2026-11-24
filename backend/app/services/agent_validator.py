@@ -1,25 +1,42 @@
+"""Onboarding checks for service agents.
+
+Onboarding is register-then-verify:
+
+1. `precheck(base_url)`, before submission: key-less, GET /health only.
+2. The owner registers the listing (DRAFT) and receives the orchestrator key,
+   then sets it in the agent as ORCHESTRATOR_API_KEY.
+3. `verify(base_url, key)`: health, then capabilities with the key, then a
+   POST /connect dry run whose WebSocket dial-back must arrive. Only a verified
+   agent moves to PENDING (admin review).
+
+Each step runs only if the previous one passed, through one `AgentProbeClient`.
+"""
+
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
-
-from app.services.health_client import AgentHealthClient, HealthCheckResult
+from app.services.agent_probe import AgentProbeClient, ConnectCheckResult
+from app.services.health_client import HealthCheckResult
 
 
 class AgentValidationError(Exception):
-    """Raised when a submitted service agent does not satisfy onboarding checks."""
+    """Raised when a service agent does not satisfy onboarding checks."""
 
 
 @dataclass(frozen=True)
-class AgentValidationResult:
+class AgentPrecheckResult:
     base_url: str
-    test_session_id: str
+    health: HealthCheckResult
+
+
+@dataclass(frozen=True)
+class AgentVerificationResult:
+    base_url: str
+    health: HealthCheckResult
     capabilities: dict[str, Any]
-    invoke_response: Any
-    health: HealthCheckResult  # included so marketplace can store version etc.
+    connect: ConnectCheckResult
 
 
 def normalize_base_url(base_url: str) -> str:
@@ -27,89 +44,62 @@ def normalize_base_url(base_url: str) -> str:
 
 
 class AgentValidator:
-    def __init__(self, *, timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float = 10.0,
+        dial_back_timeout_seconds: float = 10.0,
+    ) -> None:
         self.timeout_seconds = timeout_seconds
-        self._health_client = AgentHealthClient()
+        self.dial_back_timeout_seconds = dial_back_timeout_seconds
 
-    async def validate(self, base_url: str) -> AgentValidationResult:
-        normalized_base_url = normalize_base_url(base_url)
-        test_session_id = f"validation-{uuid.uuid4()}"
-
-        # /health is checked first — if it fails, skip everything else
-        health = await self._validate_health(normalized_base_url)
-        capabilities = await self._validate_capabilities(normalized_base_url)
-        invoke_response = await self._validate_invoke(normalized_base_url, test_session_id)
-
-        return AgentValidationResult(
-            base_url=normalized_base_url,
-            test_session_id=test_session_id,
-            capabilities=capabilities,
-            invoke_response=invoke_response,
-            health=health,
+    def _probe(self, base_url: str, orchestrator_key: str | None) -> AgentProbeClient:
+        return AgentProbeClient(
+            base_url,
+            orchestrator_key=orchestrator_key,
+            timeout_seconds=self.timeout_seconds,
+            dial_back_timeout_seconds=self.dial_back_timeout_seconds,
         )
 
-    async def _validate_health(self, base_url: str) -> HealthCheckResult:
-        result = await self._health_client.check(base_url)
+    async def precheck(self, base_url: str) -> AgentPrecheckResult:
+        """Key-less pre-submission check: the agent is up and ready."""
+        normalized = normalize_base_url(base_url)
+        async with self._probe(normalized, None) as probe:
+            health = self._require_healthy(await probe.check_health())
+        return AgentPrecheckResult(base_url=normalized, health=health)
 
+    async def verify(self, base_url: str, orchestrator_key: str) -> AgentVerificationResult:
+        """Full check with the listing's orchestrator key, as the runtime talks to the agent."""
+        normalized = normalize_base_url(base_url)
+        async with self._probe(normalized, orchestrator_key) as probe:
+            health = self._require_healthy(await probe.check_health())
+
+            capabilities = await probe.fetch_capabilities()
+            if not capabilities.ok or capabilities.capabilities is None:
+                raise AgentValidationError(capabilities.reason or "GET /capabilities failed.")
+
+            connect = await probe.check_connect()
+            if not connect.ok:
+                raise AgentValidationError(connect.reason or "POST /connect failed.")
+
+        return AgentVerificationResult(
+            base_url=normalized,
+            health=health,
+            capabilities=capabilities.capabilities,
+            connect=connect,
+        )
+
+    @staticmethod
+    def _require_healthy(result: HealthCheckResult) -> HealthCheckResult:
         if not result.healthy:
             raise AgentValidationError(
                 f"GET /health failed: {result.reason or result.status}. "
                 "The agent must respond to GET /health within 3 seconds with "
                 '{"status": "ok"|"degraded", "ready": true}.'
             )
-
         if not result.ready:
             raise AgentValidationError(
                 "GET /health returned ready=false. "
                 "The agent must report ready=true before it can be onboarded."
             )
-
         return result
-
-    async def _validate_capabilities(self, base_url: str) -> dict[str, Any]:
-        url = f"{base_url}/capabilities"
-        try:
-            async with httpx.AsyncClient(
-                timeout=self.timeout_seconds, follow_redirects=True
-            ) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                payload = response.json()
-        except httpx.TimeoutException as exc:
-            raise AgentValidationError(f"GET {url} timed out.") from exc
-        except httpx.HTTPStatusError as exc:
-            raise AgentValidationError(
-                f"GET {url} returned HTTP {exc.response.status_code}."
-            ) from exc
-        except (httpx.HTTPError, ValueError) as exc:
-            raise AgentValidationError(f"GET {url} did not return valid JSON.") from exc
-
-        if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
-            raise AgentValidationError('GET /capabilities must return {"message": "<string>"}.')
-
-        return payload
-
-    async def _validate_invoke(self, base_url: str, test_session_id: str) -> Any:
-        url = f"{base_url}/invoke/{test_session_id}"
-        body = {
-            "command": "validation_check",
-            "arguments": {
-                "message": "AgenticBay onboarding validation",
-            },
-        }
-
-        try:
-            async with httpx.AsyncClient(
-                timeout=self.timeout_seconds, follow_redirects=True
-            ) as client:
-                response = await client.post(url, json=body)
-                response.raise_for_status()
-                return response.json()
-        except httpx.TimeoutException as exc:
-            raise AgentValidationError(f"POST {url} timed out.") from exc
-        except httpx.HTTPStatusError as exc:
-            raise AgentValidationError(
-                f"POST {url} returned HTTP {exc.response.status_code}."
-            ) from exc
-        except (httpx.HTTPError, ValueError) as exc:
-            raise AgentValidationError(f"POST {url} did not return valid JSON.") from exc

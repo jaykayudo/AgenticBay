@@ -8,6 +8,7 @@ from jose.exceptions import ExpiredSignatureError, JWTError
 
 from app.agents.orchestrator.agent import OrchestratorAgent
 from app.core.config import settings
+from app.services.agent_probe import is_probe_session, record_probe_dial_back
 from app.websocket.manager import session_connection_manager
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,15 @@ async def service_websocket(websocket: WebSocket, session_id: str) -> None:
 
     if not _verify_session_token(session_id, token):
         await websocket.close(code=4001)
+        return
+
+    if is_probe_session(session_id):
+        # Onboarding dial-back: record it, then close. Nothing else happens on this socket.
+        if not await record_probe_dial_back(session_id, key):
+            await websocket.close(code=4003)
+            return
+        await websocket.accept()
+        await websocket.close(code=1000)
         return
 
     if not await _verify_orchestrator_key(session_id, key):
