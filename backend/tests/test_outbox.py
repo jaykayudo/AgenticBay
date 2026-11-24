@@ -13,6 +13,7 @@ from app.models.outbox import OutboxEvent
 from app.outbox import OutboxWriter, outbox_handler
 from app.outbox import writer as writer_module
 from app.outbox.dispatcher import backoff_seconds
+from app.outbox.registry import HANDLER_MODULES, handler_for, load_handlers
 
 
 def test_backoff_doubles_from_five_seconds_up_to_an_hour() -> None:
@@ -99,3 +100,9 @@ def test_one_handler_per_event_type() -> None:
 
         @outbox_handler(event_type)
         async def second(db: AsyncSession, event: OutboxEvent) -> None: ...
+
+
+def test_dispatcher_loads_every_handler_module() -> None:
+    load_handlers()
+    assert "app.notifications.handlers" in HANDLER_MODULES
+    assert handler_for("notification.requested") is not None

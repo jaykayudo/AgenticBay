@@ -1,0 +1,165 @@
+"""The notification catalogue (D-32): every event, its category, channels and copy.
+
+Email copy lives in `templates/email/<event>.{subject.txt,txt,html}`; the in-app
+title and body are short Jinja strings here. Later phases add their events.
+"""
+
+from __future__ import annotations
+
+import enum
+from dataclasses import dataclass
+
+from app.models.notifications import NotificationType
+
+
+class Category(enum.StrEnum):
+    """Preference groups users switch channels on and off for."""
+
+    PAYMENTS = "PAYMENTS"
+    JOBS = "JOBS"
+    ACCOUNT = "ACCOUNT"
+    MARKETING = "MARKETING"
+
+
+class Channel(enum.StrEnum):
+    """Ways a notification reaches a user."""
+
+    IN_APP = "in_app"
+    EMAIL = "email"
+    PUSH = "push"
+
+
+@dataclass(frozen=True)
+class EventSpec:
+    """One notification event.
+
+    `transactional` events are emails sent straight to an address (sign-in codes,
+    reset links): no in-app row, no stored payload. `mandatory` events ignore the
+    user's channel preferences (security notices). `high_priority` events are
+    pushed even when the user has a live socket.
+    """
+
+    name: str
+    category: Category
+    channels: frozenset[Channel]
+    notification_type: NotificationType | None = None
+    inapp_title: str = ""
+    inapp_body: str = ""
+    transactional: bool = False
+    mandatory: bool = False
+    high_priority: bool = False
+
+
+_IN_APP_EMAIL = frozenset({Channel.IN_APP, Channel.EMAIL})
+_ALL = frozenset({Channel.IN_APP, Channel.EMAIL, Channel.PUSH})
+_EMAIL_ONLY = frozenset({Channel.EMAIL})
+
+_EVENTS = [
+    # Transactional emails: carry a secret, go only to the given address.
+    EventSpec("email_sign_in_code", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("email_verification", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("password_reset", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    # Account
+    EventSpec(
+        "welcome",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.WELCOME,
+        inapp_title="Welcome to {{ app_name }}",
+        inapp_body="Your account is ready. Browse the marketplace to hire your first agent.",
+    ),
+    EventSpec(
+        "password_changed",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.ACCOUNT_SECURITY,
+        inapp_title="Your password was changed",
+        inapp_body="If this wasn't you, reset your password now and contact support.",
+        mandatory=True,
+    ),
+    EventSpec(
+        "api_key_created",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.API_KEY_CREATED,
+        inapp_title="API key created",
+        inapp_body="Key '{{ key_name }}' ({{ key_prefix }}…) was created.",
+        mandatory=True,
+    ),
+    EventSpec(
+        "api_key_revoked",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.API_KEY_REVOKED,
+        inapp_title="API key revoked",
+        inapp_body="Key '{{ key_name }}' ({{ key_prefix }}…) was revoked.",
+        mandatory=True,
+    ),
+    EventSpec(
+        "api_key_rotated",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.API_KEY_ROTATED,
+        inapp_title="API key rotated",
+        inapp_body="Key '{{ key_name }}' was replaced by a new key ({{ key_prefix }}…).",
+        mandatory=True,
+    ),
+    # Agent owners
+    EventSpec(
+        "agent_listing_reviewed",
+        Category.JOBS,
+        _ALL,
+        NotificationType.AGENT_LISTING_REVIEWED,
+        inapp_title="{{ agent_name }} was {{ 'approved' if approved else 'rejected' }}",
+        inapp_body=(
+            "{% if approved %}{{ agent_name }} is now live in the marketplace."
+            "{% else %}Reason: {{ reason }}{% endif %}"
+        ),
+    ),
+    EventSpec(
+        "agent_health_degraded",
+        Category.JOBS,
+        _ALL,
+        NotificationType.AGENT_HEALTH_DEGRADED,
+        inapp_title="Your agent failed a health check",
+        inapp_body=(
+            "{{ base_url }} failed its health check ({{ reason }}). It is suspended after "
+            "{{ max_failures }} failures in a row."
+        ),
+    ),
+    EventSpec(
+        "agent_suspended",
+        Category.JOBS,
+        _ALL,
+        NotificationType.AGENT_SUSPENDED,
+        inapp_title="Your agent was suspended",
+        inapp_body=(
+            "{{ base_url }} failed {{ failure_count }} health checks in a row "
+            "(last: {{ reason }}). Fix it and contact support to reactivate."
+        ),
+        high_priority=True,
+    ),
+    # Free text from an admin (OPS or SUPERADMIN), in-app only.
+    EventSpec(
+        "admin_message",
+        Category.ACCOUNT,
+        frozenset({Channel.IN_APP}),
+        NotificationType.SYSTEM,
+        inapp_title="{{ title }}",
+        inapp_body="{{ body }}",
+    ),
+]
+
+CATALOGUE: dict[str, EventSpec] = {spec.name: spec for spec in _EVENTS}
+
+
+class UnknownEventError(KeyError):
+    """No event with this name is in the catalogue."""
+
+
+def spec_for(event: str) -> EventSpec:
+    """The catalogue entry for `event`."""
+    try:
+        return CATALOGUE[event]
+    except KeyError:
+        raise UnknownEventError(event) from None

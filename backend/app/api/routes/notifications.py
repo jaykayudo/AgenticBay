@@ -24,7 +24,8 @@ from app.api.routes.agents import get_active_user
 from app.auth.jwt import AccessTokenPayload
 from app.models.notifications import Notification, NotificationType
 from app.models.users import User
-from app.services.notification_service import NotificationService, notification_manager
+from app.notifications.realtime import notification_hub
+from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -171,9 +172,13 @@ async def notifications_websocket(websocket: WebSocket) -> None:
         await websocket.close(code=4001)
         return
 
-    await notification_manager.connect(user_id, websocket)
+    await notification_hub.connect(user_id, websocket)
     try:
         while True:
+            # Any client message (the web app pings) keeps the user marked online.
             await websocket.receive_text()
+            await notification_hub.heartbeat(user_id)
     except WebSocketDisconnect:
-        notification_manager.disconnect(user_id, websocket)
+        pass
+    finally:
+        notification_hub.disconnect(user_id, websocket)

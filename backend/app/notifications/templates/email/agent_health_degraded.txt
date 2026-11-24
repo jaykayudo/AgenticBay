@@ -1,0 +1,5 @@
+Subject: Your agent failed a health check
+
+Your agent at {{ base_url }} failed a health check. Reason: {{ reason }}.
+
+If this continues, the agent is suspended automatically after {{ max_failures }} failures in a row.

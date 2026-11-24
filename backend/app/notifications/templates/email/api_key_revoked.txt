@@ -1,0 +1,8 @@
+Subject: API key revoked in your {{ app_name }} account
+
+Your API key '{{ key_name }}' ({{ key_prefix }}...) was revoked.
+Environment: {{ environment }}
+IP address: {{ ip or 'unknown' }}
+Time: {{ occurred_at }}
+
+If this was not you, revoke the key from your settings: {{ frontend_url }}/dashboard/api-keys

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,18 @@ from app.models.outbox import OutboxEvent
 OutboxHandler = Callable[[AsyncSession, OutboxEvent], Awaitable[None]]
 
 _handlers: dict[str, OutboxHandler] = {}
+
+# Every module that registers handlers. The dispatcher imports them before claiming
+# events, so no process can dispatch with a handler missing.
+HANDLER_MODULES = [
+    "app.notifications.handlers",
+]
+
+
+def load_handlers() -> None:
+    """Import every handler module (idempotent)."""
+    for module in HANDLER_MODULES:
+        importlib.import_module(module)
 
 
 def outbox_handler(event_type: str) -> Callable[[OutboxHandler], OutboxHandler]:

@@ -18,7 +18,7 @@ from app.core.platform_settings import (
     platform_settings,
 )
 from app.models.outbox import OutboxEvent
-from app.outbox.registry import handler_for
+from app.outbox.registry import handler_for, load_handlers
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +99,7 @@ async def dispatch_pending(
     Each event is claimed with `FOR UPDATE SKIP LOCKED`, so concurrent dispatchers
     never run the same event; its handler's writes and `processed_at` commit together.
     """
+    load_handlers()
     if max_attempts is None:
         async with session_factory() as db:
             max_attempts = await platform_settings.get(db, OUTBOX_MAX_ATTEMPTS)

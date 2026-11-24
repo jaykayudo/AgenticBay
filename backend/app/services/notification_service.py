@@ -1,27 +1,19 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import WebSocket
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notifications import Notification, NotificationType
 from app.models.users import User
+from app.notifications import inapp
 
 logger = logging.getLogger(__name__)
-
-CRITICAL_NOTIFICATION_TYPES = {
-    NotificationType.JOB_COMPLETED,
-    NotificationType.PAYMENT_RECEIVED,
-    NotificationType.INVOICE_PAID,
-}
-
 
 @dataclass(frozen=True)
 class PaginationMeta:
@@ -36,34 +28,6 @@ class NotificationListResult:
     notifications: list[Notification]
     unread_count: int
     meta: PaginationMeta
-
-
-class NotificationConnectionManager:
-    def __init__(self) -> None:
-        self._connections: dict[uuid.UUID, set[WebSocket]] = {}
-
-    async def connect(self, user_id: uuid.UUID, websocket: WebSocket) -> None:
-        await websocket.accept()
-        self._connections.setdefault(user_id, set()).add(websocket)
-
-    def disconnect(self, user_id: uuid.UUID, websocket: WebSocket) -> None:
-        sockets = self._connections.get(user_id)
-        if sockets is None:
-            return
-        sockets.discard(websocket)
-        if not sockets:
-            self._connections.pop(user_id, None)
-
-    async def push(self, user_id: uuid.UUID, payload: dict[str, Any]) -> None:
-        sockets = list(self._connections.get(user_id, set()))
-        for socket in sockets:
-            try:
-                await socket.send_json(payload)
-            except Exception:
-                self.disconnect(user_id, socket)
-
-
-notification_manager = NotificationConnectionManager()
 
 
 class NotificationService:
@@ -92,9 +56,8 @@ class NotificationService:
         await self.db.commit()
         await self.db.refresh(notification)
 
-        await notification_manager.push(user_id, self.serialize(notification))
-        if enqueue_email and notification_type in CRITICAL_NOTIFICATION_TYPES:
-            asyncio.create_task(self.deliver_email(notification.id))
+        del enqueue_email  # email goes through NotificationSender (Phase 3)
+        await inapp.publish(user_id, inapp.serialize(notification))
         return notification
 
     async def list_notifications(
@@ -164,9 +127,6 @@ class NotificationService:
         await self.db.delete(notification)
         await self.db.commit()
 
-    async def deliver_email(self, notification_id: uuid.UUID) -> None:
-        logger.info("Queued critical notification email for notification=%s", notification_id)
-
     async def _count(self, stmt: Select[tuple[Notification]]) -> int:
         subquery = stmt.with_only_columns(Notification.id).order_by(None).subquery()
         total = await self.db.scalar(select(func.count()).select_from(subquery))
@@ -174,13 +134,5 @@ class NotificationService:
 
     @staticmethod
     def serialize(notification: Notification) -> dict[str, Any]:
-        return {
-            "id": str(notification.id),
-            "type": notification.notification_type.value,
-            "title": notification.title,
-            "body": notification.body,
-            "data": notification.data,
-            "isRead": notification.is_read,
-            "readAt": notification.read_at.isoformat() if notification.read_at else None,
-            "createdAt": notification.created_at.isoformat(),
-        }
+        """The JSON shape sent over the notification socket."""
+        return inapp.serialize(notification)

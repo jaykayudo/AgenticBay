@@ -1,0 +1,7 @@
+Subject: Your sign-in code for {{ app_name }}
+
+Your {{ app_name }} sign-in code is: {{ code }}
+
+This code expires in {{ expires_minutes }} minutes.
+
+If you did not request this code, you can safely ignore this email.

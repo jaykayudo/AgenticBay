@@ -24,6 +24,7 @@ from app.core.config import settings
 from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
 from app.core.startup import run_startup_checks
+from app.notifications.realtime import notification_hub
 from app.websocket.orchestrator import router as ws_router
 from app.websocket.user_agent_chat import router as user_agent_ws_router
 
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         yield
     finally:
+        await notification_hub.close()
         await close_redis()
         await close_asyncpg_pool()
 

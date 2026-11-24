@@ -123,6 +123,11 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     EMAIL_FROM_ADDRESS: str = "noreply@agentic.bay"
 
+    # Public web app URL, used in email links (reset password, dashboard)
+    FRONTEND_URL: str = "http://localhost:3000"
+    # Seconds a notification socket keeps its user marked online (push is skipped meanwhile)
+    PRESENCE_TTL_SECONDS: int = 60
+
     # Agent profile images — public base URL that uploaded images are served from
     AGENT_PROFILE_IMAGE_BASE_URL: str = "https://cdn.agenticbay.local/agents"
 

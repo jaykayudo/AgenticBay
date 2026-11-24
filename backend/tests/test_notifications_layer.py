@@ -1,0 +1,221 @@
+"""Notification layer: catalogue, templates, preferences, sender, outbox handler (D-32)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.notifications import Notification, NotificationType
+from app.models.outbox import OutboxEvent
+from app.notifications import delivery, inapp
+from app.notifications.email import TEMPLATE_DIR, render_email
+from app.notifications.events import CATALOGUE, Category, Channel, UnknownEventError, spec_for
+from app.notifications.handlers import deliver_notification
+from app.notifications.preferences import ChannelSwitches, allows, merge, resolve
+from app.notifications.sender import NOTIFICATION_REQUESTED, NotificationSender
+from tests.conftest import make_user
+
+SAMPLE_DATA: dict[str, dict[str, Any]] = {
+    "email_sign_in_code": {"code": "123456", "expires_minutes": 10},
+    "email_verification": {"code": "654321", "expires_minutes": 10},
+    "password_reset": {"reset_url": "https://app/reset?token=t", "expires_minutes": 30},
+    "welcome": {"display_name": "Ada"},
+    "password_changed": {"changed_at": "2026-11-24 10:00 UTC"},
+    "api_key_created": {
+        "key_name": "ci",
+        "key_prefix": "ag_live_abc",
+        "environment": "PRODUCTION",
+        "ip": None,
+        "occurred_at": "2026-11-24 10:00:00 UTC",
+    },
+    "agent_listing_reviewed": {
+        "agent_id": "x",
+        "agent_name": "Summarizer",
+        "approved": False,
+        "reason": "Missing docs <script>",
+    },
+    "agent_health_degraded": {
+        "agent_id": "x",
+        "base_url": "https://a",
+        "reason": "timeout",
+        "max_failures": 5,
+    },
+    "agent_suspended": {
+        "agent_id": "x",
+        "base_url": "https://a",
+        "reason": "500",
+        "failure_count": 5,
+    },
+    "admin_message": {"title": "Hello", "body": "Maintenance tonight"},
+}
+SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
+
+
+@pytest.fixture
+def sent(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
+    record: dict[str, list[Any]] = {"emails": [], "published": []}
+
+    def fake_enqueue_email(event: str, to: str, data: dict[str, Any]) -> None:
+        record["emails"].append((event, to, data))
+
+    async def fake_publish(user_id: Any, payload: dict[str, Any]) -> int:
+        record["published"].append((str(user_id), payload))
+        return 1
+
+    monkeypatch.setattr(delivery, "enqueue_email", fake_enqueue_email)
+    monkeypatch.setattr(inapp, "publish", fake_publish)
+    return record
+
+
+# ── Catalogue and templates ───────────────────────────────────────────────────
+
+
+def test_every_event_has_sample_data() -> None:
+    assert set(CATALOGUE) == set(SAMPLE_DATA)
+
+
+@pytest.mark.parametrize(
+    "event", sorted(name for name, spec in CATALOGUE.items() if Channel.EMAIL in spec.channels)
+)
+def test_every_email_event_renders_text_and_html(event: str) -> None:
+    message = render_email(event, "user@example.com", SAMPLE_DATA[event])
+
+    assert message.to == ["user@example.com"]
+    assert message.subject and "\n" not in message.subject
+    assert message.text.strip() and "<p>" not in message.text
+    assert message.html and message.html.startswith("<!doctype html>")
+
+
+def test_html_is_escaped_but_text_is_not() -> None:
+    message = render_email(
+        "agent_listing_reviewed", "o@example.com", SAMPLE_DATA["agent_listing_reviewed"]
+    )
+    assert "&lt;script&gt;" in (message.html or "")
+    assert "<script>" in message.text
+
+
+def test_no_orphan_templates() -> None:
+    names = {path.name.split(".")[0] for path in TEMPLATE_DIR.iterdir()} - {"_layout"}
+    assert names <= set(CATALOGUE)
+
+
+def test_unknown_event() -> None:
+    with pytest.raises(UnknownEventError):
+        spec_for("no_such_event")
+
+
+# ── Preferences ───────────────────────────────────────────────────────────────
+
+
+def test_defaults_and_overrides() -> None:
+    prefs = resolve({"JOBS": {"email": False}, "BOGUS": {"email": True}, "PAYMENTS": {"fax": True}})
+    assert prefs[Category.JOBS][Channel.EMAIL] is False
+    assert prefs[Category.JOBS][Channel.IN_APP] is True
+    assert prefs[Category.MARKETING][Channel.EMAIL] is False
+
+
+def test_mandatory_events_ignore_preferences() -> None:
+    prefs = resolve({"ACCOUNT": {"email": False}})
+    assert allows(prefs, spec_for("password_changed"), Channel.EMAIL)
+    assert not allows(prefs, spec_for("welcome"), Channel.EMAIL)
+    assert not allows(prefs, spec_for("admin_message"), Channel.EMAIL), "channel not offered"
+
+
+def test_merge_keeps_unrelated_switches() -> None:
+    merged = merge(
+        {"JOBS": {"push": False}},
+        {
+            Category.JOBS: ChannelSwitches(email=False),
+            Category.PAYMENTS: ChannelSwitches(push=True),
+        },
+    )
+    assert merged == {"JOBS": {"push": False, "email": False}, "PAYMENTS": {"push": True}}
+
+
+# ── Sender ────────────────────────────────────────────────────────────────────
+
+
+async def test_notify_writes_an_outbox_event(db_session: AsyncSession) -> None:
+    user_id = uuid.uuid4()
+    NotificationSender(db_session).welcome(user_id, "Ada")
+    await db_session.commit()
+
+    event = await db_session.scalar(select(OutboxEvent))
+    assert event is not None
+    assert (event.event_type, event.aggregate_id) == (NOTIFICATION_REQUESTED, user_id)
+    assert event.payload == {"event": "welcome", "data": {"display_name": "Ada"}}
+
+
+def test_transactional_events_never_go_through_the_outbox(sent: dict[str, list[Any]]) -> None:
+    with pytest.raises(ValueError, match="transactional"):
+        NotificationSender(None).notify("password_reset", uuid.uuid4())  # type: ignore[arg-type]
+    NotificationSender.password_reset("a@example.com", "https://app/reset?token=t", 30)
+    assert sent["emails"] == [
+        (
+            "password_reset",
+            "a@example.com",
+            {"reset_url": "https://app/reset?token=t", "expires_minutes": 30},
+        )
+    ]
+
+
+# ── Outbox handler ────────────────────────────────────────────────────────────
+
+
+async def _event(db: AsyncSession, user_id: uuid.UUID, event: str) -> OutboxEvent:
+    outbox_event = NotificationSender(db).notify(event, user_id, SAMPLE_DATA[event])
+    await db.flush()
+    return outbox_event
+
+
+async def test_handler_stores_publishes_and_emails(
+    db_session: AsyncSession, sent: dict[str, list[Any]]
+) -> None:
+    user = await make_user(db_session, display_name="Ada")
+    event = await _event(db_session, user.id, "agent_listing_reviewed")
+
+    await deliver_notification(db_session, event)
+
+    stored = await db_session.get(Notification, event.id)
+    assert stored is not None
+    assert stored.notification_type == NotificationType.AGENT_LISTING_REVIEWED
+    assert stored.title == "Summarizer was rejected"
+    assert sent["published"][0][0] == str(user.id)
+    assert sent["emails"][0][0:2] == ("agent_listing_reviewed", user.email)
+    assert sent["emails"][0][2]["display_name"] == "Ada"
+
+
+async def test_handler_is_idempotent(db_session: AsyncSession, sent: dict[str, list[Any]]) -> None:
+    user = await make_user(db_session)
+    event = await _event(db_session, user.id, "welcome")
+
+    await deliver_notification(db_session, event)
+    await deliver_notification(db_session, event)
+
+    rows = list(
+        await db_session.scalars(select(Notification).where(Notification.user_id == user.id))
+    )
+    assert len(rows) == 1
+
+
+async def test_preferences_switch_email_off_but_not_security(
+    db_session: AsyncSession, sent: dict[str, list[Any]]
+) -> None:
+    user = await make_user(db_session, notification_preferences={"ACCOUNT": {"email": False}})
+
+    await deliver_notification(db_session, await _event(db_session, user.id, "welcome"))
+    await deliver_notification(db_session, await _event(db_session, user.id, "password_changed"))
+
+    assert [email[0] for email in sent["emails"]] == ["password_changed"]
+
+
+async def test_deleted_user_gets_nothing(
+    db_session: AsyncSession, sent: dict[str, list[Any]]
+) -> None:
+    event = await _event(db_session, uuid.uuid4(), "welcome")
+    await deliver_notification(db_session, event)
+    assert sent == {"emails": [], "published": []}

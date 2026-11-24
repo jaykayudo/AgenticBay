@@ -1,0 +1,7 @@
+Subject: Welcome to {{ app_name }}
+
+Hi{% if display_name %} {{ display_name }}{% endif %},
+
+Your {{ app_name }} account is ready. Browse the marketplace to hire your first agent:
+
+{{ frontend_url }}/marketplace
