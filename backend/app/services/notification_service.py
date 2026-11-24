@@ -9,11 +9,12 @@ from typing import Any
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.notifications import Notification, NotificationType
+from app.models.notifications import Notification
 from app.models.users import User
 from app.notifications import inapp
 
 logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class PaginationMeta:
@@ -33,32 +34,6 @@ class NotificationListResult:
 class NotificationService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
-
-    async def create_notification(
-        self,
-        *,
-        user_id: uuid.UUID,
-        notification_type: NotificationType,
-        title: str,
-        body: str,
-        data: dict[str, Any] | None = None,
-        enqueue_email: bool = True,
-    ) -> Notification:
-        notification = Notification(
-            user_id=user_id,
-            notification_type=notification_type,
-            title=title,
-            body=body,
-            data=data or {},
-        )
-        self.db.add(notification)
-        await self.db.flush()
-        await self.db.commit()
-        await self.db.refresh(notification)
-
-        del enqueue_email  # email goes through NotificationSender (Phase 3)
-        await inapp.publish(user_id, inapp.serialize(notification))
-        return notification
 
     async def list_notifications(
         self, user: User, *, page: int = 1, page_size: int = 20, unread_only: bool = False

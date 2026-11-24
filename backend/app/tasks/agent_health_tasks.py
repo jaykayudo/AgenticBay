@@ -7,14 +7,13 @@ from datetime import UTC, datetime
 
 from app.core.database import AsyncSessionLocal
 from app.models.agents import AgentStatus
-from app.models.notifications import NotificationType
+from app.notifications.sender import NotificationSender
 from app.repositories.agent_repo import AgentRepository
 from app.services.agent_index_service import AgentIndexService
 from app.services.health_client import (
     MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND,
     AgentHealthClient,
 )
-from app.services.notification_service import NotificationService
 from app.tasks.tracking import tracked_task
 
 logger = logging.getLogger(__name__)
@@ -95,14 +94,8 @@ async def _check_and_persist(
         await _notify_owner(
             owner_id=owner_id,
             agent_id=agent_id,
-            notification_type="AGENT_HEALTH_DEGRADED",
-            title="Your agent failed a health check",
-            body=(
-                f"Your agent at {base_url} failed its first health check. "
-                f"Reason: {result.reason or result.status}. "
-                "If this continues, the agent will be automatically suspended after "
-                f"{MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND} consecutive failures."
-            ),
+            base_url=base_url,
+            reason=result.reason or result.status,
         )
 
     # Threshold reached — auto-suspend
@@ -125,23 +118,18 @@ async def _suspend_agent(
             return
         agent.status = AgentStatus.SUSPENDED
         await AgentIndexService(db).sync_status(agent)
+        # Committed with the suspension: the owner hears about it only if it happened.
+        NotificationSender(db).agent_suspended(
+            owner_id,
+            agent_id=agent_id,
+            base_url=base_url,
+            reason=reason or "unreachable",
+            failure_count=failure_count,
+        )
         await db.commit()
 
     logger.warning(
         "Auto-suspended agent=%s after %d consecutive health failures", agent_id, failure_count
-    )
-
-    await _notify_owner(
-        owner_id=owner_id,
-        agent_id=agent_id,
-        notification_type="AGENT_SUSPENDED",
-        title="Your agent has been automatically suspended",
-        body=(
-            f"Your agent at {base_url} has been suspended after "
-            f"{failure_count} consecutive failed health checks. "
-            f"Last reported reason: {reason or 'unreachable'}. "
-            "Please fix the issue and contact support to reactivate."
-        ),
     )
 
 
@@ -149,20 +137,19 @@ async def _notify_owner(
     *,
     owner_id: uuid.UUID,
     agent_id: uuid.UUID,
-    notification_type: str,
-    title: str,
-    body: str,
+    base_url: str,
+    reason: str,
 ) -> None:
+    """Tell the owner their agent failed its first health check."""
     try:
         async with AsyncSessionLocal() as db:
-            svc = NotificationService(db)
-            await svc.create_notification(
-                user_id=owner_id,
-                notification_type=NotificationType(notification_type),
-                title=title,
-                body=body,
-                data={"agent_id": str(agent_id)},
-                enqueue_email=False,
+            NotificationSender(db).agent_health_degraded(
+                owner_id,
+                agent_id=agent_id,
+                base_url=base_url,
+                reason=reason,
+                max_failures=MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND,
             )
+            await db.commit()
     except Exception:
         logger.exception("Failed to notify owner=%s for agent=%s", owner_id, agent_id)

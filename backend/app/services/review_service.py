@@ -10,11 +10,10 @@ from sqlalchemy.orm import selectinload
 from app.models.agents import Agent, AgentStatus
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
-from app.models.notifications import NotificationType
 from app.models.users import User, UserStatus
+from app.notifications.sender import NotificationSender
 from app.services.agent_index_service import AgentIndexService
 from app.services.agent_service import AgentWalletService
-from app.services.notification_service import NotificationService
 
 
 class ReviewServiceError(Exception):
@@ -78,15 +77,8 @@ class ReviewService:
         agent.review_notes = "Approved by marketplace review."
         await self.db.flush()
 
-        await NotificationService(self.db).create_notification(
-            user_id=agent.owner_id,
-            notification_type=NotificationType.REVIEW_RECEIVED,
-            title="Agent approved",
-            body=f"{agent.name} has been approved and is now live in the marketplace.",
-            data={
-                "agentId": str(agent.id),
-                "status": agent.status.value,
-            },
+        NotificationSender(self.db).agent_listing_reviewed(
+            agent.owner_id, agent_id=agent.id, agent_name=agent.name, approved=True
         )
         return await self.review_detail(agent.id)
 
@@ -100,12 +92,8 @@ class ReviewService:
         await self.index_service.sync_status(agent)
         await self.db.flush()
 
-        await NotificationService(self.db).create_notification(
-            user_id=agent.owner_id,
-            notification_type=NotificationType.REVIEW_RECEIVED,
-            title="Agent rejected",
-            body=f"{agent.name} was rejected during marketplace review.",
-            data={"agentId": str(agent.id), "status": agent.status.value, "reason": reason},
+        NotificationSender(self.db).agent_listing_reviewed(
+            agent.owner_id, agent_id=agent.id, agent_name=agent.name, approved=False, reason=reason
         )
         return await self.review_detail(agent.id)
 

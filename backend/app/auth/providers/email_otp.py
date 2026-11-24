@@ -13,7 +13,7 @@ from app.auth.session_manager import IssuedTokenPair, SessionManager
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.users import User, UserStatus
-from app.notifications.email_transports import EmailMessage, EmailTransport
+from app.notifications.sender import NotificationSender
 from app.services.circle_client import CircleClient
 
 logger = logging.getLogger(__name__)
@@ -57,13 +57,11 @@ class EmailOTPProvider:
         db: AsyncSession,
         otp_store: OTPStore,
         rate_limiter: OTPSendRateLimiter,
-        email_transport: EmailTransport,
         circle_wallet_service: CircleWalletService,
     ):
         self.db = db
         self.otp_store = otp_store
         self.rate_limiter = rate_limiter
-        self.email_transport = email_transport
         self.circle_wallet_service = circle_wallet_service
 
     async def send_otp(self, email: str) -> str:
@@ -71,7 +69,9 @@ class EmailOTPProvider:
         await self.rate_limiter.consume(normalized_email)
         code = generate_otp_code()
         await self.otp_store.store_code(normalized_email, code)
-        await self.email_transport.send(self._build_email_message(normalized_email, code))
+        NotificationSender.email_sign_in_code(
+            normalized_email, code, settings.EMAIL_OTP_EXPIRE_SECONDS // 60
+        )
         return normalized_email
 
     async def verify_otp(
@@ -109,6 +109,7 @@ class EmailOTPProvider:
         )
 
         if is_new_user:
+            NotificationSender(self.db).welcome(user.id, user.display_name)
             background_tasks.add_task(
                 self.circle_wallet_service.create_wallet_for_user,
                 str(user.id),
@@ -116,14 +117,3 @@ class EmailOTPProvider:
             )
 
         return EmailOTPVerifyResult(tokens=tokens, user=user, is_new_user=is_new_user)
-
-    @staticmethod
-    def _build_email_message(email: str, code: str) -> EmailMessage:
-        marketplace_name = settings.APP_NAME
-        subject = f"Your sign-in code for {marketplace_name}"
-        body = (
-            f"Your {marketplace_name} sign-in code is: {code}\n\n"
-            "This code expires in 10 minutes.\n\n"
-            "If you did not request this code, you can safely ignore this email."
-        )
-        return EmailMessage(to=[email], subject=subject, text=body)

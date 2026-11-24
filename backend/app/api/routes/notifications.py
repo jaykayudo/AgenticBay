@@ -32,6 +32,7 @@ from app.notifications.events import Category, Channel
 from app.notifications.preferences import ChannelSwitches, merge, resolve
 from app.notifications.push import push_enabled
 from app.notifications.realtime import notification_hub
+from app.notifications.sender import NotificationSender
 from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -67,10 +68,13 @@ class NotificationListResponse(APIModel):
 
 class SendNotificationRequest(APIModel):
     user_id: UUID = Field(alias="userId")
-    notification_type: NotificationType = Field(alias="notificationType")
-    title: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=255)
     body: str = Field(min_length=1)
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+class QueuedResponse(APIModel):
+    queued: bool
 
 
 class ReadAllResponse(APIModel):
@@ -261,21 +265,18 @@ async def delete_notification(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
-@router.post("/send", response_model=NotificationRead)
+@router.post("/send", status_code=status.HTTP_202_ACCEPTED, response_model=QueuedResponse)
 async def send_internal_notification(
     payload: SendNotificationRequest,
     admin: User = Depends(get_admin_user),
     db: AsyncSession = Depends(get_session),
-) -> NotificationRead:
+) -> QueuedResponse:
+    """Queue a free-text in-app message to one user (delivered by the worker)."""
     del admin
-    notification = await NotificationService(db).create_notification(
-        user_id=payload.user_id,
-        notification_type=payload.notification_type,
-        title=payload.title,
-        body=payload.body,
-        data=payload.data,
+    NotificationSender(db).admin_message(
+        payload.user_id, title=payload.title, body=payload.body, data=payload.data
     )
-    return serialize_notification(notification)
+    return QueuedResponse(queued=True)
 
 
 @router.websocket("/ws")

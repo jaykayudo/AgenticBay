@@ -17,8 +17,7 @@ from app.core.redis import get_redis
 from app.core.security import hash_password
 from app.models.api_keys import ApiKey, ApiKeyAuditAction, ApiKeyEnvironment, ApiKeyPermission
 from app.models.users import UserStatus
-from app.notifications.email_transports import EmailMessage
-from app.notifications.providers import get_email_transport
+from app.notifications.sender import NotificationSender
 from app.repositories.api_key_repo import ApiKeyRepository
 from app.repositories.user_repo import UserRepository
 
@@ -139,15 +138,9 @@ class ApiKeyService:
             ip_address=ip,
             user_agent=user_agent,
         )
+        self._notify("created", user_id, api_key, ip)
         await self.db.commit()
         await self.db.refresh(api_key)
-        await self._send_security_email(
-            user_id,
-            subject="New API key created in your Agentic Bay account",
-            action="created",
-            api_key=api_key,
-            ip=ip,
-        )
 
         return CreatedApiKey(api_key=api_key, raw_key=raw_key)
 
@@ -262,16 +255,10 @@ class ApiKeyService:
             user_agent=user_agent,
             metadata={"reason": reason},
         )
+        self._notify("revoked", user_id, api_key, ip)
         await self.db.commit()
 
         await _invalidate_cache(api_key.key_prefix)
-        await self._send_security_email(
-            user_id,
-            subject="API key revoked in your Agentic Bay account",
-            action="revoked",
-            api_key=api_key,
-            ip=ip,
-        )
         return api_key
 
     # ── Rotation ──────────────────────────────────────────────────────────────
@@ -315,17 +302,11 @@ class ApiKeyService:
             user_agent=user_agent,
             metadata={"rotated_from": str(key_id)},
         )
+        self._notify("rotated", user_id, new_api_key, ip)
         await self.db.commit()
         await self.db.refresh(new_api_key)
 
         await _invalidate_cache(old_key.key_prefix)
-        await self._send_security_email(
-            user_id,
-            subject="API key rotated in your Agentic Bay account",
-            action="rotated",
-            api_key=new_api_key,
-            ip=ip,
-        )
         return CreatedApiKey(api_key=new_api_key, raw_key=raw_key)
 
     # ── Read ──────────────────────────────────────────────────────────────────
@@ -426,35 +407,16 @@ class ApiKeyService:
         except Exception:
             logger.debug("Redis unavailable for API-key rate limiting; allowing request")
 
-    async def _send_security_email(
-        self,
-        user_id: uuid.UUID,
-        *,
-        subject: str,
-        action: str,
-        api_key: ApiKey,
-        ip: str | None,
-    ) -> None:
-        try:
-            user = await UserRepository(self.db).get_by_id(user_id)
-            if user is None:
-                return
-
-            await get_email_transport().send(
-                EmailMessage(
-                    to=[user.email],
-                    subject=subject,
-                    text=(
-                        f"Your API key '{api_key.name}' ({api_key.key_prefix}...) was "
-                        f"{action}.\nEnvironment: {api_key.environment.value}\n"
-                        f"IP address: {ip or 'unknown'}\n"
-                        f"Timestamp: {datetime.now(UTC).isoformat()}\n\n"
-                        "If this was not you, revoke the key from your settings."
-                    ),
-                )
-            )
-        except Exception:
-            logger.debug("API key security email failed for key %s", api_key.id)
+    def _notify(self, action: str, user_id: uuid.UUID, api_key: ApiKey, ip: str | None) -> None:
+        """Stage the security notice; it is sent only if the change commits."""
+        NotificationSender(self.db).api_key_event(
+            action,
+            user_id,
+            key_name=api_key.name,
+            key_prefix=api_key.key_prefix,
+            environment=api_key.environment.value,
+            ip=ip,
+        )
 
 
 def _validate_permissions(permissions: list[Any]) -> list[str]:

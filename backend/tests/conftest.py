@@ -50,6 +50,7 @@ from app.models.invoices import Invoice, InvoiceStatus  # noqa: E402
 from app.models.jobs import Job, JobStatus  # noqa: E402
 from app.models.sessions import ConnectionType, Session, SessionPhase  # noqa: E402
 from app.models.users import User, UserRole, UserStatus  # noqa: E402
+from app.notifications import delivery  # noqa: E402
 from app.repositories.agent_repo import AgentRepository  # noqa: E402
 from app.repositories.invoice_repo import InvoiceRepository  # noqa: E402
 from app.repositories.job_repo import JobRepository  # noqa: E402
@@ -59,6 +60,13 @@ from app.repositories.user_repo import UserRepository  # noqa: E402
 # ──────────────────────────────────────────────────────────────────────────────
 # Core session fixture — fresh in-memory DB per test
 # ──────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture(autouse=True)
+def no_real_notification_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unit tests never reach the Celery broker; tests that care install a recorder."""
+    monkeypatch.setattr(delivery, "enqueue_email", lambda *args, **kwargs: None)
+    monkeypatch.setattr(delivery, "enqueue_push", lambda *args, **kwargs: None)
 
 
 @pytest.fixture
