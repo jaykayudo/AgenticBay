@@ -8,6 +8,7 @@ settings set KEY JSON [--reason TEXT]
 outbox failed                 Outbox events that were given up (failed_at set).
 outbox retry EVENT_ID         Put a failed event back to pending, due now.
 keys generate-master-key      Print a new KEY_MASTER_KEY (AES-256-GCM, C-4).
+notifications vapid-keys      Print a new VAPID key pair for Web Push.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from app.core.platform_settings import (
     UnknownSettingError,
     platform_settings,
 )
+from app.notifications.push import generate_vapid_keys
 from app.outbox.dispatcher import list_failed, retry_failed
 from app.services.agent_index_service import RESYNC_ALL_STATUSES
 
@@ -105,6 +107,15 @@ async def keys_generate_master_key() -> int:
     return 0
 
 
+async def notifications_vapid_keys() -> int:
+    """Print a new VAPID key pair as env lines."""
+    public, private = generate_vapid_keys()
+    print(f"VAPID_PUBLIC_KEY={public}")
+    print(f"VAPID_PRIVATE_KEY={private}")
+    print("VAPID_SUBJECT=mailto:ops@example.com")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
@@ -125,6 +136,10 @@ def _parser() -> argparse.ArgumentParser:
     set_cmd.add_argument("--reason")
     keys_cmd = commands.add_parser("keys").add_subparsers(dest="action", required=True)
     keys_cmd.add_parser("generate-master-key")
+    notifications_cmd = commands.add_parser("notifications").add_subparsers(
+        dest="action", required=True
+    )
+    notifications_cmd.add_parser("vapid-keys")
     outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
     outbox_cmd.add_parser("failed")
     retry_cmd = outbox_cmd.add_parser("retry")
@@ -135,6 +150,8 @@ def _parser() -> argparse.ArgumentParser:
 def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
     if args.command == "reindex-status":
         return reindex_status()
+    if args.command == "notifications":
+        return notifications_vapid_keys()
     if args.command == "keys":
         return keys_generate_master_key()
     if args.command == "outbox":

@@ -10,6 +10,7 @@ from app.models.jobs import Job, JobStatus
 from app.models.notifications import Notification, NotificationType
 from app.models.outbox import OutboxEvent
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
+from app.models.push_subscriptions import PushSubscription
 from app.models.reviews import Review, ReviewStatus
 from app.models.sessions import (
     AgentType,
@@ -35,6 +36,7 @@ __all__ = [
     "OutboxEvent",
     "PlatformSetting",
     "PlatformSettingHistory",
+    "PushSubscription",
     "TaskRun",
     # Base
     "Base",

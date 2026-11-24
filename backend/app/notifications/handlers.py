@@ -6,16 +6,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outbox import OutboxEvent
 from app.models.users import User
-from app.notifications import delivery, inapp
+from app.notifications import delivery, inapp, presence
 from app.notifications.events import Channel, spec_for
 from app.notifications.preferences import allows, resolve
+from app.notifications.push import push_enabled
 from app.notifications.sender import NOTIFICATION_REQUESTED
 from app.outbox import outbox_handler
 
 
 @outbox_handler(NOTIFICATION_REQUESTED)
 async def deliver_notification(db: AsyncSession, event: OutboxEvent) -> None:
-    """In-app row and realtime publish, then queue email (and push, Phase 3 §4) per preferences.
+    """In-app row and realtime publish, then queue push and email per preferences.
+
+    Push goes out when the user has no live socket, or always for high-priority events.
 
     Idempotent: the in-app row's id is the outbox event id.
     """
@@ -31,6 +34,23 @@ async def deliver_notification(db: AsyncSession, event: OutboxEvent) -> None:
             db, notification_id=event.id, user_id=user.id, spec=spec, data=data
         )
         await inapp.publish(user.id, inapp.serialize(notification))
+
+    if (
+        allows(preferences, spec, Channel.PUSH)
+        and push_enabled()
+        and (spec.high_priority or not await presence.is_online(user.id))
+    ):
+        title, body = inapp.render_texts(spec, data)
+        delivery.enqueue_push(
+            user.id,
+            {
+                "notificationId": str(event.id),
+                "type": spec.name,
+                "title": title,
+                "body": body,
+                "data": data,
+            },
+        )
 
     if allows(preferences, spec, Channel.EMAIL) and user.email:
         delivery.enqueue_email(spec.name, user.email, {**data, "display_name": user.display_name})

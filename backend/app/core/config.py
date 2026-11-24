@@ -125,6 +125,11 @@ class Settings(BaseSettings):
 
     # Public web app URL, used in email links (reset password, dashboard)
     FRONTEND_URL: str = "http://localhost:3000"
+    # Web Push (D-32): generate with `uv run python -m app.cli notifications vapid-keys`.
+    # Push is off while any of these is empty.
+    VAPID_PUBLIC_KEY: str = ""
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = ""  # mailto: or https: contact for push services
     # Seconds a notification socket keeps its user marked online (push is skipped meanwhile)
     PRESENCE_TTL_SECONDS: int = 60
 

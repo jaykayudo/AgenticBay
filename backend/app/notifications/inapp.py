@@ -37,6 +37,13 @@ def serialize(notification: Notification) -> dict[str, Any]:
     }
 
 
+def render_texts(spec: EventSpec, data: dict[str, Any]) -> tuple[str, str]:
+    """The event's in-app (and push) title and body."""
+    context = {**base_context(), **data}
+    title = _strings.from_string(spec.inapp_title).render(context)[:255]
+    return title, _strings.from_string(spec.inapp_body).render(context)
+
+
 async def store(
     db: AsyncSession,
     *,
@@ -51,13 +58,13 @@ async def store(
         return existing
     if spec.notification_type is None:
         raise ValueError(f"{spec.name} has no in-app notification type")
-    context = {**base_context(), **data}
+    title, body = render_texts(spec, data)
     notification = Notification(
         id=notification_id,
         user_id=user_id,
         notification_type=spec.notification_type,
-        title=_strings.from_string(spec.inapp_title).render(context)[:255],
-        body=_strings.from_string(spec.inapp_body).render(context),
+        title=title,
+        body=body,
         data=data,
     )
     db.add(notification)
