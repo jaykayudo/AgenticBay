@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.agents import AgentStatus
+from app.models.agents import Agent, AgentStatus
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_probe import ConnectCheckResult
 from app.services.agent_service import AgentService, AgentStateError, AgentWallet
@@ -47,50 +49,65 @@ class FakeWallets:
         return AgentWallet(circle_wallet_id="cw-1", wallet_address="0xAGENT")
 
 
-class FakeVectors:
-    async def index_agent(self, payload: dict) -> str:
-        return f"emb-{payload['id']}"
+class FakeIndex:
+    """Records index writes as (operation, agent id, status)."""
 
-    async def remove_agent(self, agent_id: str) -> None:
-        return None
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, uuid.UUID, AgentStatus | None]] = []
+
+    async def index(self, agent: Agent) -> str:
+        self.calls.append(("index", agent.id, agent.status))
+        return str(agent.id)
+
+    async def sync_status(self, agent: Agent) -> None:
+        self.calls.append(("sync_status", agent.id, agent.status))
+
+    async def remove(self, agent_id: uuid.UUID) -> None:
+        self.calls.append(("remove", agent_id, None))
 
 
-def service(db: AsyncSession, validator: FakeValidator | None = None) -> AgentService:
+def service(
+    db: AsyncSession, validator: FakeValidator | None = None, index: FakeIndex | None = None
+) -> AgentService:
     return AgentService(
         db,
         validator=validator or FakeValidator(),  # type: ignore[arg-type]
         wallet_service=FakeWallets(),  # type: ignore[arg-type]
-        vector_service=FakeVectors(),  # type: ignore[arg-type]
+        index_service=index or FakeIndex(),  # type: ignore[arg-type]
     )
 
 
 async def test_submit_registers_a_draft_without_probing(db_session: AsyncSession) -> None:
     owner = await make_user(db_session)
     validator = FakeValidator()
+    index = FakeIndex()
     payload = AgentSubmitRequest(
         name="Summarizer", description="Summarises", baseUrl="https://summ.example.com/"
     )
 
-    agent = await service(db_session, validator).submit_agent(owner, payload)
+    agent = await service(db_session, validator, index).submit_agent(owner, payload)
 
     assert agent.status == AgentStatus.DRAFT
     assert agent.base_url == "https://summ.example.com"
     assert agent.orchestrator_api_key
     assert agent.capabilities_cache is None
     assert validator.verified == []
+    assert index.calls == [("index", agent.id, AgentStatus.DRAFT)]
 
 
 async def test_verify_uses_the_listing_key_and_moves_to_pending(db_session: AsyncSession) -> None:
     owner = await make_user(db_session)
     agent = await make_agent(db_session, owner.id, status=AgentStatus.DRAFT)
     validator = FakeValidator()
+    index = FakeIndex()
 
-    verified = await service(db_session, validator).verify_agent(owner, agent.id)
+    verified = await service(db_session, validator, index).verify_agent(owner, agent.id)
 
     assert validator.verified == [(agent.base_url, agent.orchestrator_api_key)]
     assert verified.status == AgentStatus.PENDING
     assert verified.capabilities_cache == {"message": "caps"}
     assert verified.agent_version == "3.1.0"
+    assert index.calls == [("sync_status", agent.id, AgentStatus.PENDING)]
 
 
 async def test_failed_verification_keeps_the_draft(db_session: AsyncSession) -> None:
@@ -148,10 +165,12 @@ async def test_owner_can_pause_and_resume(
 ) -> None:
     owner = await make_user(db_session)
     agent = await make_agent(db_session, owner.id, status=current)
+    index = FakeIndex()
 
-    updated = await service(db_session).set_status(owner, agent.id, target)
+    updated = await service(db_session, index=index).set_status(owner, agent.id, target)
 
     assert updated.status == target
+    assert index.calls == [("sync_status", agent.id, target)]
 
 
 @pytest.mark.parametrize(
@@ -175,9 +194,34 @@ async def test_admin_reviews_only_pending_agents(
     owner = await make_user(db_session)
     admin = await make_user(db_session)
     agent = await make_agent(db_session, owner.id, status=status)
-    reviews = ReviewService(db_session, vector_service=FakeVectors())  # type: ignore[arg-type]
+    reviews = ReviewService(
+        db_session,
+        index_service=FakeIndex(),  # type: ignore[arg-type]
+        wallet_service=FakeWallets(),  # type: ignore[arg-type]
+    )
 
     with pytest.raises(AgentReviewStateError):
         await reviews.approve_agent(agent.id, admin)
     with pytest.raises(AgentReviewStateError):
         await reviews.reject_agent(agent.id, admin, "no")
+
+
+async def test_admin_approve_and_reject_update_the_index_status(db_session: AsyncSession) -> None:
+    owner = await make_user(db_session)
+    admin = await make_user(db_session)
+    approved = await make_agent(db_session, owner.id, status=AgentStatus.PENDING)
+    rejected = await make_agent(db_session, owner.id, status=AgentStatus.PENDING)
+    index = FakeIndex()
+    reviews = ReviewService(
+        db_session,
+        index_service=index,  # type: ignore[arg-type]
+        wallet_service=FakeWallets(),  # type: ignore[arg-type]
+    )
+
+    await reviews.approve_agent(approved.id, admin)
+    await reviews.reject_agent(rejected.id, admin, "incomplete")
+
+    assert index.calls == [
+        ("index", approved.id, AgentStatus.ACTIVE),
+        ("sync_status", rejected.id, AgentStatus.REJECTED),
+    ]

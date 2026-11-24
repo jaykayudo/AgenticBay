@@ -9,6 +9,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.agents import AgentStatus
 from app.models.notifications import NotificationType
 from app.repositories.agent_repo import AgentRepository
+from app.services.agent_index_service import AgentIndexService
 from app.services.health_client import (
     MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND,
     AgentHealthClient,
@@ -129,7 +130,8 @@ async def _suspend_agent(
         agent = await repo.get_by_id(agent_id)
         if agent is None or agent.status != AgentStatus.ACTIVE:
             return
-        await repo.update(agent_id, status=AgentStatus.SUSPENDED)
+        agent.status = AgentStatus.SUSPENDED
+        await AgentIndexService(db).sync_status(agent)
         await db.commit()
 
     logger.warning(

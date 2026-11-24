@@ -15,9 +15,9 @@ from app.core.config import settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.users import User
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
+from app.services.agent_index_service import AgentIndexService
 from app.services.agent_validator import AgentPrecheckResult, AgentValidator, normalize_base_url
 from app.services.circle_client import CircleClient
-from app.services.vector_service import VectorService
 
 
 class AgentServiceError(Exception):
@@ -110,13 +110,13 @@ class AgentService:
         *,
         validator: AgentValidator | None = None,
         wallet_service: AgentWalletService | None = None,
-        vector_service: VectorService | None = None,
+        index_service: AgentIndexService | None = None,
         image_storage: ProfileImageStorage | None = None,
     ) -> None:
         self.db = db
         self.validator = validator or AgentValidator()
         self.wallet_service = wallet_service or AgentWalletService()
-        self.vector_service = vector_service or VectorService()
+        self.index_service = index_service or AgentIndexService(db)
         self.image_storage = image_storage or ProfileImageStorage()
 
     async def list_owner_agents(self, owner: User) -> list[Agent]:
@@ -192,8 +192,8 @@ class AgentService:
                 )
             )
 
-        embedding_id = await self.vector_service.index_agent(self._vector_payload(agent))
-        agent.embedding_id = embedding_id
+        # Indexed with its real status (DRAFT); search only returns ACTIVE rows.
+        agent.embedding_id = await self.index_service.index(agent)
         await self.db.flush()
         created_agent = await self._get_agent_with_actions(agent.id)
         if created_agent is None:
@@ -239,7 +239,7 @@ class AgentService:
             )
 
         if {"name", "description", "categories", "tags", "pricing_summary"} & updates.keys():
-            agent.embedding_id = await self.vector_service.index_agent(self._vector_payload(agent))
+            agent.embedding_id = await self.index_service.index(agent)
 
         await self.db.flush()
         updated_agent = await self._get_agent_with_actions(agent.id)
@@ -250,7 +250,7 @@ class AgentService:
     async def delete_agent(self, owner: User, agent_id: uuid.UUID) -> None:
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
-        await self.vector_service.remove_agent(str(agent.id))
+        await self.index_service.remove(agent.id)
         await self.db.delete(agent)
         await self.db.flush()
 
@@ -265,6 +265,7 @@ class AgentService:
         agent.capabilities_cache = verification.capabilities
         agent.agent_version = verification.health.agent_version
         agent.status = AgentStatus.PENDING
+        await self.index_service.sync_status(agent)
         await self.db.flush()
         verified_agent = await self._get_agent_with_actions(agent.id)
         if verified_agent is None:
@@ -285,6 +286,7 @@ class AgentService:
                 f"(agent is {agent.status.value})."
             )
         agent.status = status
+        await self.index_service.sync_status(agent)
         await self.db.flush()
         updated_agent = await self._get_agent_with_actions(agent.id)
         if updated_agent is None:
@@ -330,14 +332,3 @@ class AgentService:
     def _ensure_owner(self, agent: Agent, owner: User) -> None:
         if agent.owner_id != owner.id:
             raise AgentOwnershipError("Only the agent owner can perform this action.")
-
-    def _vector_payload(self, agent: Agent) -> dict[str, Any]:
-        return {
-            "id": str(agent.id),
-            "name": agent.name,
-            "description": agent.description,
-            "category": agent.categories[0] if agent.categories else "",
-            "tags": agent.tags,
-            "avg_rating": float(agent.avg_rating),
-            "pricing_summary": agent.pricing_summary,
-        }

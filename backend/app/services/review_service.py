@@ -14,9 +14,9 @@ from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
 from app.models.notifications import NotificationType
 from app.models.users import User, UserStatus
+from app.services.agent_index_service import AgentIndexService
 from app.services.agent_service import AgentWalletService
 from app.services.notification_service import NotificationService
-from app.services.vector_service import VectorService
 
 
 class ReviewServiceError(Exception):
@@ -49,12 +49,12 @@ class ReviewService:
         db: AsyncSession,
         *,
         wallet_service: AgentWalletService | None = None,
-        vector_service: VectorService | None = None,
+        index_service: AgentIndexService | None = None,
         proxy_service: ProxyContractService | None = None,
     ) -> None:
         self.db = db
         self.wallet_service = wallet_service or AgentWalletService()
-        self.vector_service = vector_service or VectorService()
+        self.index_service = index_service or AgentIndexService(db)
         self.proxy_service = proxy_service or ProxyContractService()
 
     async def pending_agents(self) -> list[Agent]:
@@ -83,8 +83,9 @@ class ReviewService:
 
         deploy_result = await self.proxy_service.deploy_agent_proxy(agent)
         agent.proxy_contract_address = deploy_result.proxy_contract_address
-        agent.embedding_id = await self.vector_service.index_agent(self._vector_payload(agent))
         agent.status = AgentStatus.ACTIVE
+        # Upsert (not just sync) so an agent whose index row is missing still becomes searchable.
+        agent.embedding_id = await self.index_service.index(agent)
         agent.review_notes = "Approved by marketplace review."
         await self.db.flush()
 
@@ -107,6 +108,7 @@ class ReviewService:
         self._ensure_pending(agent)
         agent.status = AgentStatus.REJECTED
         agent.review_notes = reason
+        await self.index_service.sync_status(agent)
         await self.db.flush()
 
         await NotificationService(self.db).create_notification(
@@ -171,14 +173,3 @@ class ReviewService:
             .options(selectinload(Agent.actions), selectinload(Agent.owner))
         )
         return result.scalar_one_or_none()
-
-    def _vector_payload(self, agent: Agent) -> dict[str, Any]:
-        return {
-            "id": str(agent.id),
-            "name": agent.name,
-            "description": agent.description,
-            "category": agent.categories[0] if agent.categories else "",
-            "tags": agent.tags,
-            "avg_rating": float(agent.avg_rating),
-            "pricing_summary": agent.pricing_summary,
-        }

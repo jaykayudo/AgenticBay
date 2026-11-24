@@ -7,8 +7,7 @@ network calls or database queries are made.
 Covers:
   search()       — happy path, empty results, Voyage API error, DB error,
                    input_type="query" used for embedding, top_k respected
-  index_agent()  — happy path returns agent_id, error returns None
-  remove_agent() — happy path returns True, error returns False
+  embed_document() — document embedding used by AgentIndexService
 """
 
 from __future__ import annotations
@@ -238,116 +237,17 @@ async def test_search_default_top_k_is_ten() -> None:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# index_agent()
+# embed_document()  (indexing itself lives in AgentIndexService)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
-async def test_index_agent_returns_agent_id_on_success() -> None:
+async def test_embed_document_uses_document_input_type() -> None:
     vs = _make_vs()
-    agent_id = str(uuid.uuid4())
+    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.5, 0.25]))
 
-    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.1] * 128))
+    embedding = await vs.embed_document("AgentName. The description")
 
-    ctx, _ = _fake_conn()
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        result = await vs.index_agent(
-            {
-                "id": agent_id,
-                "name": "TestBot",
-                "description": "Does things",
-                "avg_rating": 4.5,
-                "pricing_summary": {"task": 10},
-                "category": "automation",
-                "tags": ["ml"],
-            }
-        )
-
-    assert result == agent_id
-
-
-async def test_index_agent_embeds_with_document_input_type() -> None:
-    vs = _make_vs()
-    agent_id = str(uuid.uuid4())
-    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.0] * 64))
-
-    ctx, _ = _fake_conn()
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        await vs.index_agent({"id": agent_id, "name": "X", "description": "Y"})
-
+    assert embedding == [0.5, 0.25]
     call_kwargs = vs._vo.embed.call_args.kwargs
     assert call_kwargs.get("input_type") == "document"
-
-
-async def test_index_agent_embeds_name_and_description() -> None:
-    vs = _make_vs()
-    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.0]))
-
-    ctx, _ = _fake_conn()
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        await vs.index_agent({"id": "x", "name": "AgentName", "description": "The description"})
-
-    call_kwargs = vs._vo.embed.call_args.kwargs
-    embedded_text = call_kwargs.get("texts", [""])[0]
-    assert "AgentName" in embedded_text
-    assert "The description" in embedded_text
-
-
-async def test_index_agent_returns_none_on_voyage_error() -> None:
-    vs = _make_vs()
-    vs._vo.embed = AsyncMock(side_effect=RuntimeError("embed failed"))
-
-    result = await vs.index_agent({"id": "x", "name": "X", "description": "Y"})
-
-    assert result is None
-
-
-async def test_index_agent_returns_none_on_db_error() -> None:
-    vs = _make_vs()
-    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.1]))
-
-    ctx = _failing_conn(RuntimeError("insert failed"))
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        result = await vs.index_agent({"id": "x", "name": "X", "description": "Y"})
-
-    assert result is None
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# remove_agent()
-# ═══════════════════════════════════════════════════════════════════════════════
-
-
-async def test_remove_agent_returns_true_on_success() -> None:
-    vs = _make_vs()
-    ctx, conn_mock = _fake_conn()
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        result = await vs.remove_agent("agent-123")
-
-    assert result is True
-    conn_mock.execute.assert_called_once()
-
-
-async def test_remove_agent_issues_delete_with_agent_id() -> None:
-    vs = _make_vs()
-    ctx, conn_mock = _fake_conn()
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        await vs.remove_agent("my-agent-id")
-
-    call_args = conn_mock.execute.call_args[0]
-    assert "my-agent-id" in call_args
-
-
-async def test_remove_agent_returns_false_on_db_error() -> None:
-    vs = _make_vs()
-    ctx = _failing_conn(RuntimeError("delete failed"))
-
-    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
-        result = await vs.remove_agent("agent-123")
-
-    assert result is False
+    assert call_kwargs.get("texts") == ["AgentName. The description"]

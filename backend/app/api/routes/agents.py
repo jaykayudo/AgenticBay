@@ -20,6 +20,7 @@ from app.schemas.agents import (
     AgentUpdateRequest,
     AgentValidateRequest,
 )
+from app.services.agent_index_service import AgentVectorIndexError
 from app.services.agent_service import (
     AgentConflictError,
     AgentImageUploadError,
@@ -31,7 +32,6 @@ from app.services.agent_service import (
     AgentWalletProvisionError,
 )
 from app.services.agent_validator import AgentValidationError
-from app.services.vector_service import AgentVectorIndexError
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
