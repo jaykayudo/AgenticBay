@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.users import User
+from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_validator import AgentValidationResult, AgentValidator, normalize_base_url
 from app.services.circle_client import CircleClient
 from app.services.vector_service import VectorService
@@ -132,7 +133,7 @@ class AgentService:
     async def validate_base_url(self, base_url: str) -> AgentValidationResult:
         return await self.validator.validate(base_url)
 
-    async def submit_agent(self, owner: User, payload: Any) -> Agent:
+    async def submit_agent(self, owner: User, payload: AgentSubmitRequest) -> Agent:
         base_url = normalize_base_url(str(payload.base_url))
         slug = payload.slug or build_slug(payload.name)
         await self._ensure_unique_listing(slug=slug, base_url=base_url)
@@ -141,7 +142,7 @@ class AgentService:
         wallet = await self.wallet_service.create_wallet(agent_name=payload.name)
         profile_image_url = await self.image_storage.upload(
             agent_slug=slug,
-            image_url=payload.profile_image_url,
+            image_url=str(payload.profile_image_url) if payload.profile_image_url else None,
             image_data=payload.profile_image_data,
         )
 
@@ -191,7 +192,9 @@ class AgentService:
             raise AgentNotFoundError("Agent was created but could not be reloaded.")
         return created_agent
 
-    async def update_agent(self, owner: User, agent_id: uuid.UUID, payload: Any) -> Agent:
+    async def update_agent(
+        self, owner: User, agent_id: uuid.UUID, payload: AgentUpdateRequest
+    ) -> Agent:
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
 
