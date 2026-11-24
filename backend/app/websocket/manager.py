@@ -86,4 +86,4 @@ class SessionConnectionManager:
 
 
 # Singleton shared by the WebSocket router and the orchestrator agent
-session_manager = SessionConnectionManager()
+session_connection_manager = SessionConnectionManager()

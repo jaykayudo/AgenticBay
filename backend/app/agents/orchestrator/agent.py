@@ -54,7 +54,7 @@ from app.repositories.job_repo import JobRepository
 from app.repositories.user_repo import UserRepository
 from app.services.health_client import AgentHealthClient
 from app.services.invoice_service import InvoiceService
-from app.websocket.manager import session_manager
+from app.websocket.manager import session_connection_manager
 
 if TYPE_CHECKING:
     from app.models.agents import Agent
@@ -156,7 +156,7 @@ class OrchestratorAgent:
         parsed = parse_service_agent_response(data)
 
         if isinstance(parsed, ServiceProgressUpdate):
-            await session_manager.send_to_user(
+            await session_connection_manager.send_to_user(
                 session_id,
                 ServiceAgentResponse(
                     type="SERVICE_AGENT",
@@ -167,7 +167,7 @@ class OrchestratorAgent:
             return
 
         async def send_to_user(text: str) -> None:
-            await session_manager.send_to_user(session_id, text)
+            await session_connection_manager.send_to_user(session_id, text)
 
         state.last_activity_at = datetime.now(UTC).isoformat()
         await self.session_store.save(state)
@@ -324,7 +324,7 @@ class OrchestratorAgent:
             )
             return
 
-        if not session_manager.is_service_connected(state.session_id):
+        if not session_connection_manager.is_service_connected(state.session_id):
             await send(
                 ErrorResponse(
                     type="ERROR",
@@ -513,7 +513,7 @@ class OrchestratorAgent:
             results = await self.invoice_svc.disburse_session_invoices(session_id=state.session_id)
             logger.info("Disbursed %d invoices for session %s", len(results), state.session_id)
 
-        if state.paid_invoice_ids and session_manager.is_service_connected(state.session_id):
+        if state.paid_invoice_ids and session_connection_manager.is_service_connected(state.session_id):
             await self._send_to_service(
                 state.session_id,
                 ServiceAgentInvokeRequest(
@@ -537,10 +537,10 @@ class OrchestratorAgent:
         session_id: str,
         message: ServiceAgentInvokeRequest,
     ) -> None:
-        if not session_manager.is_service_connected(session_id):
+        if not session_connection_manager.is_service_connected(session_id):
             logger.warning("_send_to_service: no service WS for session=%s", session_id)
             return
-        await session_manager.send_to_service(session_id, message.to_text())
+        await session_connection_manager.send_to_service(session_id, message.to_text())
 
     # ──────────────────────────────────────────
     # CONNECT HANDSHAKE (HTTP POST /connect)

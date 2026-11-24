@@ -42,7 +42,7 @@ async def test_progress_message_forwarded_as_service_agent_to_user() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"type": "PROGRESS", "data": {"progress": 50, "message": "halfway"}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     mock_manager.send_to_user.assert_called_once()
@@ -61,7 +61,7 @@ async def test_progress_message_includes_message_text() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"type": "PROGRESS", "data": {"progress": 75, "message": "almost done"}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     sent = json.loads(mock_manager.send_to_user.call_args[0][1])
@@ -79,7 +79,7 @@ async def test_progress_message_does_not_mutate_session_state() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"type": "PROGRESS", "data": {"progress": 10}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     saved = await store.get(state.session_id)
@@ -115,7 +115,7 @@ async def test_payment_message_creates_invoice_and_sends_payment_response() -> N
             "data": {"amount": "20.0", "description": "job charge", "address": None},
         }
     )
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     orch.invoice_svc.create_invoice.assert_called_once()
@@ -149,7 +149,7 @@ async def test_payment_message_sent_to_correct_session() -> None:
             "data": {"amount": "5.0", "description": "fee", "address": None},
         }
     )
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     call_session_id = mock_manager.send_to_user.call_args[0][0]
@@ -174,7 +174,7 @@ async def test_job_done_sends_close_appeal_to_user() -> None:
             "data": {"message": "Task complete!", "details": {"output": "result.csv"}},
         }
     )
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     mock_manager.send_to_user.assert_called_once()
@@ -197,7 +197,7 @@ async def test_job_done_includes_message_and_details() -> None:
             "data": {"message": "Done!", "details": {"rows": 42}},
         }
     )
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     sent = json.loads(mock_manager.send_to_user.call_args[0][1])
@@ -215,7 +215,7 @@ async def test_job_done_transitions_phase_to_closing() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"type": "JOB_DONE", "data": {"message": "done", "details": {}}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     saved = await store.get(state.session_id)
@@ -232,7 +232,7 @@ async def test_job_done_includes_next_suggested_command() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"type": "JOB_DONE", "data": {"message": "done", "details": {}}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     sent = json.loads(mock_manager.send_to_user.call_args[0][1])
@@ -252,7 +252,7 @@ async def test_generic_message_forwarded_as_service_agent_to_user() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"data": {"result": "some structured output", "count": 5}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     mock_manager.send_to_user.assert_called_once()
@@ -272,7 +272,7 @@ async def test_invalid_json_does_not_raise() -> None:
     mock_manager = MagicMock()
     mock_manager.send_to_user = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         # Must not raise
         await orch.handle_service_message(state.session_id, "not json {{{")
 
@@ -286,7 +286,7 @@ async def test_session_not_found_does_not_raise() -> None:
     mock_manager = MagicMock()
     mock_manager.send_to_user = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(
             "nonexistent-session-id",
             '{"type": "PROGRESS", "data": {"progress": 10}}',
@@ -306,7 +306,7 @@ async def test_typeless_message_with_data_handled_as_generic() -> None:
     mock_manager.send_to_user = AsyncMock()
 
     msg = json.dumps({"data": {"output": "analysis complete", "rows": 100}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_service_message(state.session_id, msg)
 
     mock_manager.send_to_user.assert_called_once()

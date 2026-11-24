@@ -70,7 +70,7 @@ async def test_service_request_with_ws_not_connected_returns_state_error() -> No
     mock_manager = MagicMock()
     mock_manager.is_service_connected.return_value = False
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, _raw_service("RUN"), send)
 
     errors = send.of_type("ERROR")
@@ -94,7 +94,7 @@ async def test_service_request_forwards_command_to_service_ws() -> None:
     mock_manager.is_service_connected.return_value = True
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(
             state.session_id,
             _raw_service("ANALYZE", {"target": "data.csv"}),
@@ -115,7 +115,7 @@ async def test_service_request_forwards_command_name_unchanged() -> None:
     mock_manager.is_service_connected.return_value = True
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(
             state.session_id,
             _raw_service("MY_CUSTOM_CMD", {"x": 1}),
@@ -138,7 +138,7 @@ async def test_service_request_forwards_arguments_unchanged() -> None:
     mock_manager.send_to_service = AsyncMock()
 
     args = {"file": "report.pdf", "pages": 10, "options": {"ocr": True}}
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(
             state.session_id,
             _raw_service("PROCESS", args),
@@ -160,7 +160,7 @@ async def test_service_request_sends_to_correct_session() -> None:
     mock_manager.is_service_connected.return_value = True
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, _raw_service("CMD"), send)
 
     call_session_id = mock_manager.send_to_service.call_args[0][0]
@@ -179,7 +179,7 @@ async def test_service_request_sends_no_message_back_to_user() -> None:
     mock_manager.is_service_connected.return_value = True
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, _raw_service("RUN"), send)
 
     assert len(send.sent) == 0
@@ -196,7 +196,7 @@ async def test_service_request_empty_arguments_forwarded_as_empty_dict() -> None
     mock_manager.is_service_connected.return_value = True
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "SERVICE_AGENT", "data": {"command": "START"}})
         await orch.handle_message(state.session_id, raw, send)
 

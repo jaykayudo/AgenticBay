@@ -8,7 +8,7 @@ from jose.exceptions import ExpiredSignatureError, JWTError
 
 from app.agents.orchestrator.agent import OrchestratorAgent
 from app.core.config import settings
-from app.websocket.manager import session_manager
+from app.websocket.manager import session_connection_manager
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -25,10 +25,10 @@ async def user_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4001)
         return
 
-    await session_manager.connect_user(session_id, websocket)
+    await session_connection_manager.connect_user(session_id, websocket)
 
     async def send(text: str) -> None:
-        await session_manager.send_to_user(session_id, text)
+        await session_connection_manager.send_to_user(session_id, text)
 
     try:
         while True:
@@ -41,7 +41,7 @@ async def user_websocket(websocket: WebSocket, session_id: str) -> None:
         logger.error("user-ws error  session=%s: %s", session_id, exc)
         await websocket.close(code=1011)
     finally:
-        session_manager.disconnect_user(session_id)
+        session_connection_manager.disconnect_user(session_id)
 
 
 # ── Service agent WebSocket room ───────────────────────────────────────────────
@@ -65,7 +65,7 @@ async def service_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4003)
         return
 
-    await session_manager.connect_service(session_id, websocket)
+    await session_connection_manager.connect_service(session_id, websocket)
 
     try:
         while True:
@@ -78,7 +78,7 @@ async def service_websocket(websocket: WebSocket, session_id: str) -> None:
         logger.error("service-ws error  session=%s: %s", session_id, exc)
         await websocket.close(code=1011)
     finally:
-        session_manager.disconnect_service(session_id)
+        session_connection_manager.disconnect_service(session_id)
 
 
 # ── Auth helpers ───────────────────────────────────────────────────────────────

@@ -94,7 +94,7 @@ async def test_payment_request_sends_payment_response() -> None:
     wallet = _make_wallet_mock("0xESCROW")
     orch.invoice_svc.create_invoice = AsyncMock(return_value=(invoice, wallet))
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(state, _payment_request("25.0", "Analysis"), send)
 
     payments = send.of_type("PAYMENT")
@@ -120,7 +120,7 @@ async def test_payment_request_response_contains_invoice_details() -> None:
     wallet = _make_wallet_mock("0xESCROW_ADDR")
     orch.invoice_svc.create_invoice = AsyncMock(return_value=(invoice, wallet))
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(state, _payment_request(), send)
 
     payment_info = send.of_type("PAYMENT")[0]["data"]["payment_info"]
@@ -145,7 +145,7 @@ async def test_payment_request_sets_phase_to_awaiting_payment() -> None:
         return_value=(_make_invoice_mock(), _make_wallet_mock())
     )
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(state, _payment_request(), send)
 
     saved = await store.get(state.session_id)
@@ -168,7 +168,7 @@ async def test_payment_request_stores_pending_invoice_id() -> None:
     invoice = _make_invoice_mock(invoice_id)
     orch.invoice_svc.create_invoice = AsyncMock(return_value=(invoice, _make_wallet_mock()))
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(state, _payment_request(), send)
 
     saved = await store.get(state.session_id)
@@ -192,7 +192,7 @@ async def test_payment_request_passes_service_address_when_provided() -> None:
         return_value=(_make_invoice_mock(), _make_wallet_mock())
     )
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(
             state, _payment_request(address="0xSERVICE_WALLET"), send
         )
@@ -218,7 +218,7 @@ async def test_payment_request_falls_back_to_state_wallet_when_no_service_addres
     )
 
     # No address in the service payment → falls back to state.agent_wallet_address
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(state, _payment_request(address=None), send)
 
     call_kwargs = orch.invoice_svc.create_invoice.call_args.kwargs
@@ -275,7 +275,7 @@ async def test_payment_request_invoice_creation_exception_returns_invoice_error(
 
     orch.invoice_svc.create_invoice = AsyncMock(side_effect=RuntimeError("DB error"))
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch._handle_payment_request(state, _payment_request(), send)
 
     errors = send.of_type("ERROR")
@@ -309,7 +309,7 @@ async def test_payment_successful_sends_confirmation_to_user() -> None:
     mock_manager.send_to_service = AsyncMock()
 
     raw = json.dumps({"type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": invoice_id}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, raw, send)
 
     confirmations = send.of_type("PAYMENT_SUCCESSFUL")
@@ -339,7 +339,7 @@ async def test_payment_successful_phase_returns_to_active() -> None:
     mock_manager.send_to_service = AsyncMock()
 
     raw = json.dumps({"type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": invoice_id}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, raw, send)
 
     saved = await store.get(state.session_id)
@@ -369,7 +369,7 @@ async def test_payment_successful_adds_invoice_to_paid_list() -> None:
     mock_manager.send_to_service = AsyncMock()
 
     raw = json.dumps({"type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": invoice_id}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, raw, send)
 
     saved = await store.get(state.session_id)
@@ -399,7 +399,7 @@ async def test_payment_successful_notifies_service_with_llm_resolved_command() -
     mock_manager.send_to_service = AsyncMock()
 
     raw = json.dumps({"type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": invoice_id}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, raw, send)
 
     mock_manager.send_to_service.assert_called_once()
@@ -431,7 +431,7 @@ async def test_payment_successful_llm_receives_agent_capabilities() -> None:
     mock_manager.send_to_service = AsyncMock()
 
     raw = json.dumps({"type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": invoice_id}})
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         await orch.handle_message(state.session_id, raw, send)
 
     call_kwargs = orch.llm.find_payment_success_command.call_args.kwargs
@@ -474,7 +474,7 @@ async def test_close_sets_phase_to_closed() -> None:
     mock_manager = MagicMock()
     mock_manager.is_service_connected.return_value = False
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
@@ -492,7 +492,7 @@ async def test_close_marks_job_completed() -> None:
     mock_manager = MagicMock()
     mock_manager.is_service_connected.return_value = False
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
@@ -509,7 +509,7 @@ async def test_close_without_paid_invoices_skips_disburse() -> None:
     mock_manager = MagicMock()
     mock_manager.is_service_connected.return_value = False
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
@@ -535,7 +535,7 @@ async def test_close_with_paid_invoices_calls_disburse() -> None:
     mock_manager = MagicMock()
     mock_manager.is_service_connected.return_value = False
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
@@ -560,7 +560,7 @@ async def test_close_notifies_service_with_payment_transferred_when_connected() 
     mock_manager.is_service_connected.return_value = True
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
@@ -586,7 +586,7 @@ async def test_close_does_not_notify_service_when_not_connected() -> None:
     mock_manager.is_service_connected.return_value = False
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
@@ -604,7 +604,7 @@ async def test_close_without_paid_invoices_does_not_notify_service() -> None:
     mock_manager.is_service_connected.return_value = True  # connected but no invoices
     mock_manager.send_to_service = AsyncMock()
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 

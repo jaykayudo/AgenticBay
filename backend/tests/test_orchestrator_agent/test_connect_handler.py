@@ -56,7 +56,7 @@ async def test_connect_sends_connect_response() -> None:
     orch = _wired_orch(store, make_db_agent(), caps="my capability doc")
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(agent_id), send)
 
     connects = send.of_type("CONNECT")
@@ -72,7 +72,7 @@ async def test_connect_response_includes_agent_id() -> None:
     orch = _wired_orch(store)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(agent_id), send)
 
     assert send.of_type("CONNECT")[0]["data"]["agent_id"] == agent_id
@@ -85,7 +85,7 @@ async def test_connect_response_includes_next_suggested_command() -> None:
     orch = _wired_orch(store)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     assert send.of_type("CONNECT")[0]["data"]["next_suggested_command"] == "SERVICE_AGENT"
@@ -106,7 +106,7 @@ async def test_connect_stores_agent_endpoint_and_wallet() -> None:
     orch = _wired_orch(store, db_agent=db_agent, caps="caps")
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     saved = await store.get(state.session_id)
@@ -125,7 +125,7 @@ async def test_connect_sets_job_id_in_state() -> None:
     orch._create_job_in_db = AsyncMock(return_value=expected_job_id)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     saved = await store.get(state.session_id)
@@ -140,7 +140,7 @@ async def test_connect_creates_job_with_correct_agent_id() -> None:
     orch = _wired_orch(store)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(agent_id), send)
 
     call_args = orch._create_job_in_db.call_args
@@ -168,7 +168,7 @@ async def test_connect_transitions_through_connecting_to_active() -> None:
     orch = _wired_orch(store)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     assert SessionPhase.CONNECTING in phases_seen
@@ -182,7 +182,7 @@ async def test_connect_final_phase_is_active() -> None:
     orch = _wired_orch(store)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     saved = await store.get(state.session_id)
@@ -200,7 +200,7 @@ async def test_connect_fetches_capabilities_from_agent_base_url() -> None:
     orch = _wired_orch(store, db_agent=db_agent)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     orch._fetch_capabilities.assert_called_once_with("https://specific.agent.io")
@@ -213,7 +213,7 @@ async def test_connect_sends_correct_token_in_handshake() -> None:
     orch = _wired_orch(store)
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     call_kwargs = orch._send_connect_request.call_args.kwargs
@@ -265,7 +265,7 @@ async def test_connect_http_handshake_failure_returns_connect_error() -> None:
     orch._create_job_in_db = AsyncMock(return_value=str(uuid.uuid4()))
     send = FakeSend()
 
-    with patch("app.agents.orchestrator.agent.session_manager"):
+    with patch("app.agents.orchestrator.agent.session_connection_manager"):
         await orch.handle_message(state.session_id, _raw_connect(str(uuid.uuid4())), send)
 
     errors = send.of_type("ERROR")

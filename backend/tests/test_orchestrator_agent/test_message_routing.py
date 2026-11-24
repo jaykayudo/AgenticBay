@@ -119,7 +119,7 @@ async def test_close_message_dispatched_successfully() -> None:
     mock_manager = MagicMock()
     mock_manager.is_service_connected.return_value = False
 
-    with patch("app.agents.orchestrator.agent.session_manager", mock_manager):
+    with patch("app.agents.orchestrator.agent.session_connection_manager", mock_manager):
         raw = json.dumps({"type": "CLOSE", "data": None})
         await orch.handle_message(state.session_id, raw, send)
 
