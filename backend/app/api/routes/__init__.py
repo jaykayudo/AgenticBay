@@ -1,4 +1,5 @@
 from app.api.routes.admin import router as admin_router
+from app.api.routes.admin_admins import router as admin_admins_router
 from app.api.routes.admin_auth import router as admin_auth_router
 from app.api.routes.agents import router as agents_router
 from app.api.routes.api_keys import router as api_keys_router
@@ -10,6 +11,7 @@ from app.api.routes.wallet import router as wallet_router
 from app.api.routes.webhooks import router as webhooks_router
 
 __all__ = [
+    "admin_admins_router",
     "admin_auth_router",
     "admin_router",
     "agents_router",

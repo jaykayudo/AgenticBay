@@ -63,11 +63,20 @@ async def _free_superadmin_slot(db: AsyncSession) -> int:
     return free[0]
 
 
-async def _flush(db: AsyncSession) -> None:
+async def _flush(db: AsyncSession, admin: AdminUser, *, new: bool = False) -> None:
+    """Write `admin` inside a savepoint, so a constraint failure undoes only this change.
+
+    A new row is added inside the savepoint (its rollback forgets it); a failed update
+    is discarded by reloading the row, so the session stays usable either way.
+    """
     try:
-        await db.flush()
+        async with db.begin_nested():
+            if new:
+                db.add(admin)
+            await db.flush()
     except IntegrityError as exc:
-        await db.rollback()
+        if not new:
+            await db.refresh(admin)
         message = str(exc.orig)
         if "superadmin_slot" in message:
             raise SuperadminLimitError("There are already two superadmins.") from exc
@@ -107,8 +116,7 @@ async def create_admin(
         is_active=True,
         failed_attempts=0,
     )
-    db.add(admin)
-    await _flush(db)
+    await _flush(db, admin, new=True)
     audit.record(
         db,
         actor_id=actor_id,
@@ -138,7 +146,7 @@ async def set_role(
     elif role != AdminRole.SUPERADMIN:
         admin.superadmin_slot = None
     admin.role = role
-    await _flush(db)
+    await _flush(db, admin)
     audit.record(
         db,
         actor_id=actor_id,
@@ -172,7 +180,7 @@ async def deactivate(
         admin.role = AdminRole.OPS
         admin.superadmin_slot = None
     await revoke_sessions(db, admin.id)
-    await _flush(db)
+    await _flush(db, admin)
     audit.record(
         db,
         actor_id=actor_id,
@@ -196,7 +204,7 @@ async def reset_totp(
     admin.totp_enabled_at = None
     await db.execute(delete(AdminRecoveryCode).where(AdminRecoveryCode.admin_id == admin.id))
     await revoke_sessions(db, admin.id)
-    await _flush(db)
+    await _flush(db, admin)
     audit.record(
         db,
         actor_id=actor_id,

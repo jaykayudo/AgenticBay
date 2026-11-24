@@ -41,6 +41,7 @@ def _sqlite_visit_JSONB(self, type_, **kw) -> str:  # type: ignore[no-untyped-de
 
 
 SQLiteTypeCompiler.visit_JSONB = _sqlite_visit_JSONB  # type: ignore[attr-defined]
+from sqlalchemy import event  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncSession,
     async_sessionmaker,
@@ -75,6 +76,16 @@ def no_real_notification_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 async def db_session() -> AsyncSession:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+
+    # Let SQLAlchemy own BEGIN so SAVEPOINTs (session.begin_nested) work as on Postgres.
+    @event.listens_for(engine.sync_engine, "connect")
+    def _no_driver_transactions(dbapi_connection, connection_record):  # type: ignore[no-untyped-def]
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine.sync_engine, "begin")
+    def _begin(connection):  # type: ignore[no-untyped-def]
+        connection.exec_driver_sql("BEGIN")
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
