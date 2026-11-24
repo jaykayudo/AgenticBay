@@ -32,6 +32,8 @@ SEARCH_CACHE_PREFIX = "search"
 
 @dataclass(frozen=True)
 class PaginationMeta:
+    """Paging details for a marketplace listing."""
+
     total: int
     page: int
     page_size: int
@@ -40,12 +42,16 @@ class PaginationMeta:
 
 @dataclass(frozen=True)
 class MarketplaceListResult:
+    """One page of active agents with its paging details."""
+
     agents: list[Agent]
     meta: PaginationMeta
 
 
 @dataclass(frozen=True)
 class MarketplaceSearchHit:
+    """An agent matched by semantic search, with its score and a short reason."""
+
     agent: Agent
     relevance_score: float
     match_reason: str
@@ -53,6 +59,8 @@ class MarketplaceSearchHit:
 
 @dataclass(frozen=True)
 class MarketplaceSearchResult:
+    """Semantic search results, plus the enriched query and the orchestrator's pick."""
+
     query: str
     enriched_query: str
     orchestrator_suggestion: str
@@ -60,6 +68,9 @@ class MarketplaceSearchResult:
 
 
 def speed_limit_seconds(speed: str | None) -> int | None:
+    """Turn a marketplace speed filter (for example `same_day`) into a maximum job duration in
+    seconds; None means no limit.
+    """
     limits = {
         "instant": 15 * 60,
         "under_1_hour": 60 * 60,
@@ -71,6 +82,8 @@ def speed_limit_seconds(speed: str | None) -> int | None:
 
 
 class SearchService:
+    """Marketplace browsing and semantic search over active agents."""
+
     def __init__(
         self,
         db: AsyncSession,
@@ -110,6 +123,7 @@ class SearchService:
         page_size: int,
         q: str | None,
     ) -> MarketplaceListResult:
+        """List active agents with filters, sorting and paging."""
         page = max(1, page)
         page_size = min(max(1, page_size), 100)
         stmt = self._base_active_agent_query()
@@ -142,6 +156,7 @@ class SearchService:
         )
 
     async def get_agent_detail(self, agent_id: uuid.UUID) -> Agent | None:
+        """Load one active agent with its actions, or None if it isn't active."""
         result = await self.db.execute(
             select(Agent)
             .where(Agent.id == agent_id, Agent.status == AgentStatus.ACTIVE)
@@ -150,6 +165,7 @@ class SearchService:
         return result.scalar_one_or_none()
 
     async def get_reviews(self, agent_id: uuid.UUID, *, limit: int = 10) -> list[Review]:
+        """The agent's most recent published reviews."""
         result = await self.db.execute(
             select(Review)
             .where(Review.agent_id == agent_id, Review.status == ReviewStatus.PUBLISHED)
@@ -159,6 +175,9 @@ class SearchService:
         return list(result.scalars().all())
 
     async def search(self, *, query: str, limit: int = 10) -> MarketplaceSearchResult:
+        """Semantic search: enrich the query, search the vector index, then rank and explain the
+        hits.
+        """
         normalized_query = query.strip()
         if not normalized_query:
             raise MarketplaceSearchError("Search query is required.")
@@ -197,6 +216,7 @@ class SearchService:
         )
 
     async def categories(self) -> list[dict[str, Any]]:
+        """Active-agent counts per category (cached in Redis)."""
         cached = await self._cache_get("categories")
         if cached is not None:
             return list(cached)
@@ -218,6 +238,7 @@ class SearchService:
 
     async def featured(self, *, limit: int = 6) -> list[Agent]:
         # Cache the ranking (ids), never ORM objects; agents are loaded in this session.
+        """The top-rated active agents (the ranking is cached in Redis as ids)."""
         cache_key = f"featured:{limit}"
         cached_ids = await self._cache_get(cache_key)
         if cached_ids is not None:
@@ -248,6 +269,7 @@ class SearchService:
         return [by_id[agent_id] for agent_id in agent_ids if agent_id in by_id]
 
     async def stats(self) -> dict[str, Any]:
+        """Marketplace totals: active agents, jobs and settled volume (cached in Redis)."""
         cached = await self._cache_get("stats")
         if cached is not None:
             return dict(cached)
@@ -279,12 +301,14 @@ class SearchService:
     async def enrich_query(self, query: str) -> str:
         # Deterministic enrichment placeholder for the LLM step. The return shape is stable for
         # embedding, while a production LLM client can replace this method directly.
+        """Expand the user's query before embedding; a deterministic stand-in for the LLM step."""
         return (
             f"{query}. Match marketplace service agents by capabilities, category, expected "
             "deliverable, price, quality, and execution speed."
         )
 
     def build_match_reason(self, agent: Agent, query: str) -> str:
+        """One sentence on why the agent matched the query."""
         categories = (
             ", ".join(str(category) for category in agent.categories[:2]) or "general service"
         )
@@ -296,6 +320,7 @@ class SearchService:
         )
 
     def build_orchestrator_suggestion(self, hits: list[MarketplaceSearchHit], query: str) -> str:
+        """The orchestrator's recommendation for the best hit, or a hint when nothing matched."""
         if not hits:
             return f"No active agents strongly matched '{query}'. Try adding category or output details."
 

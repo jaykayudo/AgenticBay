@@ -13,9 +13,11 @@ class UserWSClient:
         self.websocket = websocket
 
     async def send(self, payload: dict[str, Any]) -> None:
+        """Send a JSON message to the user's browser."""
         await self.websocket.send_text(json.dumps(payload))
 
     async def close(self) -> None:
+        """Close the user's socket, ignoring errors if it is already closed."""
         try:
             await self.websocket.close()
         except Exception:

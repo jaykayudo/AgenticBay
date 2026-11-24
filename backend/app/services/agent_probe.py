@@ -132,6 +132,7 @@ class AgentProbeClient:
 
     @property
     def client(self) -> httpx.AsyncClient:
+        """The shared HTTP client; only available inside `async with`."""
         if self._client is None:
             raise RuntimeError("AgentProbeClient must be used as an async context manager")
         return self._client

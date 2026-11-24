@@ -7,10 +7,13 @@ if TYPE_CHECKING:
 
 
 class ErrorHandler:
+    """Handles ERROR messages from the orchestrator."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the error so it can recover or explain it to the user."""
         data = message.get("data", {})
         error_type: str = data.get("error_type", "unknown_error")
         error_msg: str = data.get("message", "An unknown error occurred")

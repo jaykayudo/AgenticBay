@@ -25,6 +25,7 @@ class BaseMessage(BaseModel):
 
     @classmethod
     def from_text(cls, text: str) -> BaseMessage:
+        """Parse a message of this type from its JSON text."""
         return cls.model_validate_json(text)
 
 
@@ -41,52 +42,74 @@ class BaseMessage(BaseModel):
 
 
 class StartRequestData(BaseModel):
+    """Payload of START: the user's API key, which identifies the paying user."""
+
     user_api_key: str
 
 
 class StartRequest(BaseMessage):
+    """User agent → orchestrator: open a job session."""
+
     type: Literal["START"]
     data: StartRequestData
 
 
 class SearchAgentRequestData(BaseModel):
+    """Payload of SEARCH_AGENT: what the user wants, in natural language."""
+
     message: str  # natural language e.g "i want to buy a car"
 
 
 class SearchAgentRequest(BaseMessage):
+    """User agent → orchestrator: find service agents for a request."""
+
     type: Literal["SEARCH_AGENT"]
     data: SearchAgentRequestData
 
 
 class ConnectAgentRequestData(BaseModel):
+    """Payload of CONNECT_AGENT: the marketplace id of the chosen agent."""
+
     agent_id: str
 
 
 class ConnectAgentRequest(BaseMessage):
+    """User agent → orchestrator: connect this session to one service agent."""
+
     type: Literal["CONNECT_AGENT"]
     data: ConnectAgentRequestData
 
 
 class ServiceAgentRequestData(BaseModel):
+    """Payload of SERVICE_AGENT: a command for the connected agent and its arguments."""
+
     command: str
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class ServiceAgentRequest(BaseMessage):
+    """User agent → orchestrator: forward a command to the connected service agent."""
+
     type: Literal["SERVICE_AGENT"]
     data: ServiceAgentRequestData
 
 
 class PaymentSuccessfulRequestData(BaseModel):
+    """Payload of PAYMENT_SUCCESSFUL: the invoice the user says they paid."""
+
     invoice_id: str
 
 
 class PaymentSuccessfulRequest(BaseMessage):
+    """User agent → orchestrator: the user paid an invoice; check it and notify the agent."""
+
     type: Literal["PAYMENT_SUCCESSFUL"]
     data: PaymentSuccessfulRequestData
 
 
 class CloseRequest(BaseMessage):
+    """User agent → orchestrator: close the session."""
+
     type: Literal["CLOSE"]
     data: dict[str, Any] | None = None
 
@@ -108,6 +131,8 @@ UserAgentMessage = (
 
 
 class AgentSearchResult(BaseModel):
+    """One service agent in a SEARCH_AGENT response."""
+
     id: str
     name: str
     description: str
@@ -116,70 +141,96 @@ class AgentSearchResult(BaseModel):
 
 
 class StartResponseData(BaseModel):
+    """Payload of the START response: the new session id and its WebSocket token."""
+
     job_session_id: str
     job_session_auth_token: str
     next_suggested_command: Literal["SEARCH_AGENT"] = "SEARCH_AGENT"
 
 
 class StartResponse(BaseMessage):
+    """Orchestrator → user agent: the session is open."""
+
     type: Literal["START"]
     data: StartResponseData
 
 
 class SearchAgentResponseData(BaseModel):
+    """Payload of the SEARCH_AGENT response: matching agents, best first."""
+
     agents: list[AgentSearchResult]
     next_suggested_command: Literal["CONNECT_AGENT"] = "CONNECT_AGENT"
 
 
 class SearchAgentResponse(BaseMessage):
+    """Orchestrator → user agent: search results."""
+
     type: Literal["SEARCH_AGENT"]
     data: SearchAgentResponseData
 
 
 class ConnectResponseData(BaseModel):
+    """Payload of the CONNECT response: the agent's capability document."""
+
     agent_id: str
     capabilities: str  # raw capability document text
     next_suggested_command: Literal["SERVICE_AGENT"] = "SERVICE_AGENT"
 
 
 class ConnectResponse(BaseMessage):
+    """Orchestrator → user agent: the service agent is connected."""
+
     type: Literal["CONNECT"]
     data: ConnectResponseData
 
 
 class PaymentInfo(BaseModel):
+    """Where and on which chain to pay an invoice."""
+
     invoice_id: str
     invoice_wallet: str  # escrow wallet address — send USDC directly here
     blockchain: str = "ARC-TESTNET"
 
 
 class PaymentResponseData(BaseModel):
+    """Payload of PAYMENT: the amount, what it is for, and where to pay."""
+
     amount: float
     description: str
     payment_info: PaymentInfo
 
 
 class PaymentResponse(BaseMessage):
+    """Orchestrator → user agent: the service agent requested a payment (an invoice)."""
+
     type: Literal["PAYMENT"]
     data: PaymentResponseData
 
 
 class PaymentSuccessfulResponseData(BaseModel):
+    """Payload of the PAYMENT_SUCCESSFUL response: the confirmed invoice."""
+
     invoice_id: str
 
 
 class PaymentSuccessfulResponse(BaseMessage):
+    """Orchestrator → user agent: the payment for an invoice was confirmed."""
+
     type: Literal["PAYMENT_SUCCESSFUL"]
     data: PaymentSuccessfulResponseData
 
 
 class CloseAppealResponse(BaseMessage):
+    """Orchestrator → user agent: the service agent asks to close the session."""
+
     type: Literal["CLOSE_APPEAL"]
     data: dict[str, Any]
     next_suggested_command: Literal["CLOSE"] = "CLOSE"
 
 
 class ServiceAgentResponse(BaseMessage):
+    """Orchestrator → user agent: a reply from the service agent (data or a plain message)."""
+
     type: Literal["SERVICE_AGENT"]
     # Can be either data dict or plain message string
     data: Any | None = None
@@ -187,11 +238,15 @@ class ServiceAgentResponse(BaseMessage):
 
 
 class ErrorResponseData(BaseModel):
+    """Payload of ERROR: a machine-readable error type and a message for the user."""
+
     error_type: str  # "validation_error" | "payment_error" | "request_error" etc.
     message: str
 
 
 class ErrorResponse(BaseMessage):
+    """Orchestrator → user agent: a request failed."""
+
     type: Literal["ERROR"]
     data: ErrorResponseData
 
@@ -254,6 +309,7 @@ class ServiceAgentInvokeRequest(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
 
     def to_text(self) -> str:
+        """Serialise the command for the service WebSocket."""
         return self.model_dump_json()
 
 
@@ -269,6 +325,8 @@ class ServiceAgentCapabilityRequest(BaseModel):
 
 
 class ServicePaymentRequestData(BaseModel):
+    """Service agent → orchestrator: payload of a payment request (becomes an invoice)."""
+
     amount: str  # USDC amount as string
     address: str | None = None  # if None, use agent's registered wallet
     description: str
@@ -282,6 +340,8 @@ class ServicePaymentRequest(BaseModel):
 
 
 class ServiceJobDoneData(BaseModel):
+    """Service agent → orchestrator: payload of JOB_DONE, the final result."""
+
     message: str
     details: dict[str, Any] = Field(default_factory=dict)
 
@@ -294,6 +354,8 @@ class ServiceJobDone(BaseModel):
 
 
 class ServiceProgressUpdateData(BaseModel):
+    """Service agent → orchestrator: payload of a progress update."""
+
     progress: int | None = None  # 0–100
     message: str | None = None
 
@@ -356,6 +418,8 @@ class StartJobSessionResponse(BaseModel):
 
 
 class SessionPhase(enum.StrEnum):
+    """Where a job session is in its lifecycle; stored in the session state."""
+
     STARTED = "STARTED"
     SEARCHING = "SEARCHING"
     CONNECTING = "CONNECTING"

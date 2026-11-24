@@ -79,6 +79,8 @@ def _mask_ip(ip: str | None) -> str | None:
 
 
 class ApiKeyService:
+    """API keys for the external API: creation, rotation, revocation, validation and audit."""
+
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.repo = ApiKeyRepository(db)
@@ -95,6 +97,9 @@ class ApiKeyService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> CreatedApiKey:
+        """Create a key within the per-user limits. The raw key is returned once; only its hash is
+        stored.
+        """
         active_count = await self.repo.get_active_count(user_id)
         if active_count >= settings.API_KEY_MAX_ACTIVE:
             raise ApiKeyLimitError(
@@ -171,7 +176,11 @@ class ApiKeyService:
 
         try:
             redis = await get_redis()
-            await redis.set(cache_key, f"{api_key.user_id}:{api_key.id}", ex=settings.API_KEY_CACHE_TTL_SECONDS)
+            await redis.set(
+                cache_key,
+                f"{api_key.user_id}:{api_key.id}",
+                ex=settings.API_KEY_CACHE_TTL_SECONDS,
+            )
         except Exception:
             pass
 
@@ -241,6 +250,8 @@ class ApiKeyService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> ApiKey:
+        """Revoke the user's key, drop it from the validation cache, audit it and email the owner.
+        """
         api_key = await self._owned_key(key_id, user_id)
 
         await self.repo.revoke(key_id, reason=reason)
@@ -273,6 +284,8 @@ class ApiKeyService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> CreatedApiKey:
+        """Replace the user's key with a new one carrying the same settings, and revoke the old one.
+        """
         old_key = await self._owned_key(key_id, user_id)
 
         # Revoke old key without committing yet
@@ -320,9 +333,11 @@ class ApiKeyService:
     # ── Read ──────────────────────────────────────────────────────────────────
 
     async def list_keys(self, user_id: uuid.UUID) -> list[ApiKey]:
+        """All of the user's keys, including revoked ones."""
         return await self.repo.get_user_keys(user_id, active_only=False)
 
     async def get_key(self, key_id: uuid.UUID, user_id: uuid.UUID) -> ApiKey:
+        """One of the user's keys, or raise ApiKeyNotFoundError."""
         return await self._owned_key(key_id, user_id)
 
     async def update_key(
@@ -332,6 +347,7 @@ class ApiKeyService:
         name: str | None = None,
         permissions: list[str] | None = None,
     ) -> ApiKey:
+        """Change the name, permissions or limits of the user's key."""
         await self._owned_key(key_id, user_id)
 
         updates: dict[str, Any] = {}
@@ -345,6 +361,7 @@ class ApiKeyService:
         return key  # type: ignore[return-value]
 
     async def get_usage(self, key_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any]:
+        """Usage summary for the user's key, from its recent audit log."""
         api_key = await self._owned_key(key_id, user_id)
         audit_logs = await self.repo.get_audit_logs(key_id, limit=100)
         used_events = [log for log in audit_logs if log.action == ApiKeyAuditAction.USED]

@@ -7,10 +7,15 @@ if TYPE_CHECKING:
 
 
 class PaymentHandler:
+    """Handles PAYMENT: the service agent requested payment."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the invoice and the user's auto-pay limits, so it either pays within the
+        limit or asks the user to confirm.
+        """
         data = message.get("data", {})
         amount: float = data.get("amount", 0)
         description: str = data.get("description", "")
@@ -49,10 +54,13 @@ class PaymentHandler:
 
 
 class PaymentConfirmedHandler:
+    """Handles PAYMENT_SUCCESSFUL: the orchestrator confirmed a payment."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Tell the LLM the payment is confirmed so the job can continue."""
         invoice_id: str = message.get("data", {}).get("invoice_id", "")
         context = (
             f"Payment confirmed by the orchestrator (invoice_id={invoice_id}). "

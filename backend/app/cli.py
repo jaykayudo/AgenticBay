@@ -10,7 +10,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from app.core.database import AsyncSessionLocal
 from app.services.agent_index_service import RESYNC_ALL_STATUSES
@@ -26,12 +27,13 @@ async def reindex_status() -> int:
     return 0
 
 
-COMMANDS: dict[str, Callable[[], Awaitable[int]]] = {
+COMMANDS: dict[str, Callable[[], Coroutine[Any, Any, int]]] = {
     "reindex-status": reindex_status,
 }
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Parse the command line and run the chosen command; returns the exit code."""
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
         description=__doc__,

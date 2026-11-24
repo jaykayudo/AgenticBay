@@ -63,6 +63,8 @@ RESYNC_ALL_STATUSES = text(
 
 
 class AgentIndexService:
+    """Keeps the search index row of each agent in step with the agent, in the caller's transaction."""
+
     def __init__(self, db: AsyncSession, *, vector_search: VectorSearch | None = None) -> None:
         self.db = db
         self.vector_search = vector_search or VectorSearch()

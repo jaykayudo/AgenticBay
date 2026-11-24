@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 
 
 class CloseSessionTool(Tool):
+    """LLM tool: end the job session and deliver the final result."""
+
     name = "close_session"
     description = (
         "End the current job session and deliver the final result to the user. "
@@ -39,6 +41,7 @@ class CloseSessionTool(Tool):
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
         # Send CLOSE to orchestrator (triggers disbursement)
+        """Send CLOSE to the orchestrator and the final result to the user."""
         if self.agent.orchestrator_ws is not None:
             await self.agent.orchestrator_ws.send({"type": "CLOSE", "data": {}})
 

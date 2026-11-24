@@ -30,6 +30,8 @@ class AgentReviewStateError(ReviewServiceError):
 
 
 class ReviewService:
+    """Admin review of agents waiting for approval, plus admin stats and user status."""
+
     def __init__(
         self,
         db: AsyncSession,
@@ -42,6 +44,7 @@ class ReviewService:
         self.index_service = index_service or AgentIndexService(db)
 
     async def pending_agents(self) -> list[Agent]:
+        """Agents waiting for review (PENDING), oldest first."""
         result = await self.db.execute(
             select(Agent)
             .where(Agent.status == AgentStatus.PENDING)
@@ -51,12 +54,16 @@ class ReviewService:
         return list(result.scalars().unique().all())
 
     async def review_detail(self, agent_id: uuid.UUID) -> Agent:
+        """Load an agent for review, or raise AgentReviewNotFoundError."""
         agent = await self._get_agent(agent_id)
         if agent is None:
             raise AgentReviewNotFoundError("Agent not found.")
         return agent
 
     async def approve_agent(self, agent_id: uuid.UUID, admin: User) -> Agent:
+        """Approve a PENDING agent: ensure its payout wallet, make it ACTIVE and searchable, and
+        notify the owner.
+        """
         del admin
         agent = await self.review_detail(agent_id)
         self._ensure_pending(agent)
@@ -84,6 +91,7 @@ class ReviewService:
         return await self.review_detail(agent.id)
 
     async def reject_agent(self, agent_id: uuid.UUID, admin: User, reason: str) -> Agent:
+        """Reject a PENDING agent with a reason, hide it from search, and notify the owner."""
         del admin
         agent = await self.review_detail(agent_id)
         self._ensure_pending(agent)
@@ -102,6 +110,7 @@ class ReviewService:
         return await self.review_detail(agent.id)
 
     async def admin_stats(self) -> dict[str, Any]:
+        """Counts for the admin dashboard."""
         users = await self.db.scalar(select(func.count()).select_from(User))
         agents = await self.db.scalar(select(func.count()).select_from(Agent))
         pending_agents = await self.db.scalar(
@@ -132,6 +141,7 @@ class ReviewService:
         }
 
     async def set_user_status(self, user_id: uuid.UUID, status: UserStatus) -> User:
+        """Set a user's status (for example SUSPENDED or BANNED)."""
         user = await self.db.get(User, user_id)
         if user is None:
             raise LookupError("User not found.")

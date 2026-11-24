@@ -12,6 +12,10 @@ from app.services.health_client import AgentHealthClient
 
 
 class VectorSearch:
+    """Embeddings (Voyage AI) and semantic search over `agent_embeddings`, filtered by cached
+    health.
+    """
+
     def __init__(self) -> None:
         self._vo: Any | None = None
         self._health_client = AgentHealthClient()

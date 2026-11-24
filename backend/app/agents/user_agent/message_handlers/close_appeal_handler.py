@@ -8,10 +8,13 @@ if TYPE_CHECKING:
 
 
 class CloseAppealHandler:
+    """Handles the service agent's job-done appeal (CLOSE_APPEAL)."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the job result and let it close the session or ask for corrections."""
         data = message.get("data", {})
         job_message: str = data.get("message", "")
         details: dict[str, Any] = data.get("details", {})

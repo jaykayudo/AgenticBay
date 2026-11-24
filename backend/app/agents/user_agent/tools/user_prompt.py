@@ -7,6 +7,8 @@ from app.agents.user_agent.types import AgentState
 
 
 class UserPromptTool(Tool):
+    """LLM tool: ask the user a clarifying question in a modal."""
+
     name = "user_prompt"
     description = (
         "Ask the user a clarifying question via an interactive modal. "
@@ -33,6 +35,7 @@ class UserPromptTool(Tool):
     }
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Show the question modal to the user."""
         await self.agent.user_ws.send(
             {
                 "type": "USER_PROMPT_MODAL",

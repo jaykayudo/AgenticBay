@@ -6,6 +6,8 @@ from typing import Any
 
 
 class AgentStatus(StrEnum):
+    """Run state of an in-process agent task (BaseAgent)."""
+
     IDLE = "idle"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -14,6 +16,8 @@ class AgentStatus(StrEnum):
 
 
 class BaseAgent(ABC):
+    """Base for agents that run one task in the background and report completion or failure."""
+
     def __init__(self, agent_id: str | None = None):
         self.agent_id = agent_id or str(uuid.uuid4())
         self.status = AgentStatus.IDLE
@@ -25,6 +29,7 @@ class BaseAgent(ABC):
         ...
 
     async def start(self, input_data: dict[str, Any]) -> None:
+        """Run the agent on `input_data`, tracking status and calling on_complete or on_error."""
         self.status = AgentStatus.RUNNING
         try:
             result = await self.run(input_data)
@@ -39,12 +44,15 @@ class BaseAgent(ABC):
             raise
 
     async def cancel(self) -> None:
+        """Cancel the running task, if any, and mark the agent CANCELLED."""
         if self._task and not self._task.done():
             self._task.cancel()
             self.status = AgentStatus.CANCELLED
 
     async def on_complete(self, result: dict[str, Any]) -> None:
+        """Hook called with the result after a successful run."""
         pass
 
     async def on_error(self, error: Exception) -> None:
+        """Hook called with the exception after a failed run."""
         pass

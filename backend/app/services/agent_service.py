@@ -50,6 +50,8 @@ class AgentStateError(AgentServiceError):
 
 @dataclass(frozen=True)
 class AgentWallet:
+    """The Circle wallet that receives an agent's payouts."""
+
     circle_wallet_id: str
     wallet_address: str
 
@@ -64,6 +66,9 @@ class ProfileImageStorage:
     async def upload(
         self, *, agent_slug: str, image_url: str | None, image_data: str | None
     ) -> str | None:
+        """Resolve the agent's profile image: keep a given URL, or turn a data:image upload into its
+        CDN URL. None when neither is given.
+        """
         if image_url:
             return str(image_url)
         if not image_data:
@@ -75,10 +80,13 @@ class ProfileImageStorage:
 
 
 class AgentWalletService:
+    """Creates agents' Circle payout wallets."""
+
     def __init__(self, circle: CircleClient | None = None) -> None:
         self.circle = circle or CircleClient()
 
     async def create_wallet(self, *, agent_name: str) -> AgentWallet:
+        """Create a Circle developer wallet for the agent's payouts."""
         try:
             wallet = await self.circle.create_developer_wallet(
                 wallet_set_id=settings.CIRCLE_WALLET_SET_ID,
@@ -99,11 +107,14 @@ class AgentWalletService:
 
 
 def build_slug(name: str) -> str:
+    """A URL slug from the agent's name, or a random one if the name has no usable characters."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or f"agent-{uuid.uuid4().hex[:8]}"
 
 
 class AgentService:
+    """Owner-facing agent listing: register, verify, update, pause and delete."""
+
     def __init__(
         self,
         db: AsyncSession,
@@ -120,6 +131,7 @@ class AgentService:
         self.image_storage = image_storage or ProfileImageStorage()
 
     async def list_owner_agents(self, owner: User) -> list[Agent]:
+        """The owner's agents, newest first, with their actions."""
         result = await self.db.execute(
             select(Agent)
             .where(Agent.owner_id == owner.id)
@@ -129,6 +141,7 @@ class AgentService:
         return list(result.scalars().all())
 
     async def get_agent(self, agent_id: uuid.UUID) -> Agent:
+        """Load an agent with its actions, or raise AgentNotFoundError."""
         agent = await self._get_agent_with_actions(agent_id)
         if agent is None:
             raise AgentNotFoundError("Agent not found.")
@@ -203,6 +216,9 @@ class AgentService:
     async def update_agent(
         self, owner: User, agent_id: uuid.UUID, payload: AgentUpdateRequest
     ) -> Agent:
+        """Apply the owner's changes. A new base URL on a verified agent must pass the full check
+        first; text changes re-index the agent.
+        """
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
 
@@ -248,6 +264,7 @@ class AgentService:
         return updated_agent
 
     async def delete_agent(self, owner: User, agent_id: uuid.UUID) -> None:
+        """Delete the owner's agent and its search index row."""
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
         await self.index_service.remove(agent.id)
@@ -294,6 +311,7 @@ class AgentService:
         return updated_agent
 
     async def get_wallet(self, agent_id: uuid.UUID) -> AgentWallet:
+        """The agent's payout wallet, or raise AgentNotFoundError if it has none."""
         agent = await self.get_agent(agent_id)
         if not agent.circle_wallet_id or not agent.wallet_address:
             raise AgentNotFoundError("Agent wallet is not available.")
@@ -302,6 +320,7 @@ class AgentService:
         )
 
     async def get_analytics_summary(self, agent_id: uuid.UUID) -> dict[str, Any]:
+        """Headline numbers for the agent's dashboard."""
         agent = await self.get_agent(agent_id)
         return {
             "agentId": str(agent.id),

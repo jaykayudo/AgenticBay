@@ -46,6 +46,7 @@ class OrchestratorLLM:
     # 1. SEARCH QUERY ENRICHMENT
     # ──────────────────────────────────────────
     async def enrich_search_query(self, raw_query: str) -> str:
+        """Rewrite the user's request as a search query for the vector index."""
         enriched = await self._ask(
             system="""
                 You are a search query optimizer for an AI agent marketplace.
@@ -75,6 +76,7 @@ class OrchestratorLLM:
         original_query: str,
         agents: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
+        """Re-order search candidates by how well they fit the original request."""
         if not agents:
             return []
 
@@ -149,6 +151,8 @@ class OrchestratorLLM:
     # 3. PAYMENT SUCCESS COMMAND FINDER
     # ──────────────────────────────────────────
     async def find_payment_success_command(self, capabilities: str) -> dict[str, Any]:
+        """Read a capability document and find the command that tells the agent a payment succeeded.
+        """
         raw = await self._ask(
             system="""
                 You are analyzing a service agent's capability document.
@@ -202,6 +206,7 @@ class OrchestratorLLM:
         original_query: str,
         top_agents: list[dict[str, Any]],
     ) -> str:
+        """A short recommendation of which of the top agents to pick, and why."""
         if not top_agents:
             return "No agents found matching your request."
 
@@ -242,6 +247,7 @@ class OrchestratorLLM:
         raw_message: str,
         session_history: list[dict[str, Any]],
     ) -> dict[str, Any]:
+        """Classify a free-text user message into a protocol action, using the session history."""
         history_summary = (
             json.dumps(session_history[-5:], indent=2) if session_history else "No history yet"
         )
@@ -297,6 +303,7 @@ class OrchestratorLLM:
         original_request: str,
         service_response: dict[str, Any],
     ) -> dict[str, Any]:
+        """Judge whether a service agent's response fulfils the original request."""
         raw = await self._ask(
             system="""
                 You are a quality evaluator for an AI agent marketplace.

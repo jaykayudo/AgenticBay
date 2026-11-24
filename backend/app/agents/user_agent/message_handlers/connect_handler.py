@@ -7,10 +7,15 @@ if TYPE_CHECKING:
 
 
 class ConnectHandler:
+    """Handles CONNECT: the service agent is connected."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the agent's capability document so it can send the right SERVICE_AGENT
+        command.
+        """
         data = message.get("data", {})
         capabilities: str = data.get("capabilities", "")
         agent_id: str = data.get("agent_id", "")

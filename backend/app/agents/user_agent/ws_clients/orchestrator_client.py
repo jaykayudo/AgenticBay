@@ -92,10 +92,12 @@ class OrchestratorWSClient:
             self._running = False
 
     async def send(self, payload: dict[str, Any]) -> None:
+        """Send a JSON message to the orchestrator if the socket is open."""
         if self.ws and self._running:
             await self.ws.send(json.dumps(payload))
 
     async def close(self) -> None:
+        """Stop the client and close the socket."""
         self._running = False
         if self.ws:
             try:

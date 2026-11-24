@@ -27,12 +27,16 @@ class AgentValidationError(Exception):
 
 @dataclass(frozen=True)
 class AgentPrecheckResult:
+    """Outcome of the key-less pre-submission check."""
+
     base_url: str
     health: HealthCheckResult
 
 
 @dataclass(frozen=True)
 class AgentVerificationResult:
+    """Outcome of the full check with the listing's orchestrator key."""
+
     base_url: str
     health: HealthCheckResult
     capabilities: dict[str, Any]
@@ -40,10 +44,13 @@ class AgentVerificationResult:
 
 
 def normalize_base_url(base_url: str) -> str:
+    """The base URL without a trailing slash, as stored and probed."""
     return base_url.rstrip("/")
 
 
 class AgentValidator:
+    """Runs the onboarding checks: `precheck` before submission, `verify` with the key."""
+
     def __init__(
         self,
         *,

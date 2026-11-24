@@ -57,8 +57,33 @@ target-version = "py311"
 exclude = ["alembic/versions/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP", "PLC0415"]
+select = ["E", "F", "I", "N", "W", "UP", "PLC0415", "D101", "D102", "D103"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Docstrings (C3) are enforced on public classes, methods and functions in app/services,
+# app/agents, app/notifications and every new package. Shrink this list as code gets them.
+"tests/**" = ["D101", "D102", "D103"]
+"alembic/**" = ["D101", "D102", "D103"]
+"app/main.py" = ["D101", "D102", "D103"]
+"app/api/**" = ["D101", "D102", "D103"]
+"app/auth/**" = ["D101", "D102", "D103"]
+"app/core/**" = ["D101", "D102", "D103"]
+"app/llm/**" = ["D101", "D102", "D103"]
+"app/models/**" = ["D101", "D102", "D103"]
+"app/repositories/**" = ["D101", "D102", "D103"]
+"app/schemas/**" = ["D101", "D102", "D103"]
+"app/tasks/**" = ["D101", "D102", "D103"]
+"app/websocket/**" = ["D101", "D102", "D103"]
+# Replaced in later phases: Circle and payments (6–9), notifications (3), seeded data (12).
+"app/services/circle_client.py" = ["D101", "D102", "D103"]
+"app/services/wallet_service.py" = ["D101", "D102", "D103"]
+"app/services/payment_gateway.py" = ["D101", "D102", "D103"]
+"app/services/escrow_wallet_service.py" = ["D101", "D102", "D103"]
+"app/services/invoice_service.py" = ["D101", "D102", "D103"]
+"app/services/notification_service.py" = ["D101", "D102", "D103"]
+"app/services/marketplace_public.py" = ["D101", "D102", "D103"]
+"app/services/agent_analytics.py" = ["D101", "D102", "D103"]
 
 [tool.mypy]
 python_version = "3.11"

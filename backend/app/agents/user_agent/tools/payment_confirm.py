@@ -7,6 +7,8 @@ from app.agents.user_agent.types import AgentState
 
 
 class RequestPaymentConfirmationTool(Tool):
+    """LLM tool: ask the user to confirm a payment in a modal."""
+
     name = "request_payment_confirmation"
     description = (
         "Show a payment confirmation modal to the user and await their response. "
@@ -26,6 +28,7 @@ class RequestPaymentConfirmationTool(Tool):
     }
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Show the payment confirmation modal to the user."""
         await self.agent.user_ws.send(
             {
                 "type": "PAYMENT_CONFIRMATION_MODAL",

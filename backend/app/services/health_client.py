@@ -18,6 +18,8 @@ MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND = 5
 
 @dataclass
 class HealthCheckResult:
+    """Outcome of GET /health, as used by onboarding, health tasks and search."""
+
     healthy: bool  # True if 200 + valid JSON + known status value
     ready: bool  # True if body["ready"] is True
     status: str  # "ok", "degraded", or "unreachable"
@@ -124,6 +126,7 @@ class AgentHealthClient:
         return f"{HEALTH_CACHE_PREFIX}:{agent_id}"
 
     async def get_cached(self, agent_id: str) -> dict[str, Any] | None:
+        """The last cached health result for the agent, or None."""
         redis = await get_redis()
         raw = await redis.get(self._cache_key(agent_id))
         if raw is None:
@@ -139,6 +142,7 @@ class AgentHealthClient:
         result: HealthCheckResult,
         consecutive_failures: int,
     ) -> None:
+        """Cache the health result and the failure count for search filtering."""
         redis = await get_redis()
         payload = {
             "healthy": result.healthy,

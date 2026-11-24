@@ -12,6 +12,8 @@ _MODEL = "claude-sonnet-4-6"
 
 
 class AgentLLM:
+    """The user agent's Anthropic client for tool-calling turns."""
+
     def __init__(self) -> None:
         self._client: AsyncAnthropic | None = None
 
@@ -28,6 +30,9 @@ class AgentLLM:
         system: str,
         max_tokens: int = 4096,
     ) -> Message:
+        """Run one model turn with the conversation, tools and system prompt; returns the raw
+        response.
+        """
         return await self._get_client().messages.create(
             model=_MODEL,
             max_tokens=max_tokens,

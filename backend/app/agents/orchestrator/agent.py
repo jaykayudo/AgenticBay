@@ -90,6 +90,9 @@ class OrchestratorAgent:
         raw_message: str,
         send: SendFn,
     ) -> None:
+        """Handle one message from the user agent's WebSocket: parse it, check the session phase,
+        dispatch it to its handler, and send replies through `send`.
+        """
         state = await self.session_store.get(session_id)
         if not state:
             await send(
@@ -142,6 +145,9 @@ class OrchestratorAgent:
     # ENTRY POINT: service agent messages
     # ──────────────────────────────────────────
     async def handle_service_message(self, session_id: str, raw: str) -> None:
+        """Handle one message from the connected service agent's WebSocket (payment requests,
+        progress, results) and relay it to the user.
+        """
         state = await self.session_store.get(session_id)
         if not state:
             logger.warning("handle_service_message: no state for session=%s", session_id)
@@ -513,7 +519,9 @@ class OrchestratorAgent:
             results = await self.invoice_svc.disburse_session_invoices(session_id=state.session_id)
             logger.info("Disbursed %d invoices for session %s", len(results), state.session_id)
 
-        if state.paid_invoice_ids and session_connection_manager.is_service_connected(state.session_id):
+        if state.paid_invoice_ids and session_connection_manager.is_service_connected(
+            state.session_id
+        ):
             await self._send_to_service(
                 state.session_id,
                 ServiceAgentInvokeRequest(

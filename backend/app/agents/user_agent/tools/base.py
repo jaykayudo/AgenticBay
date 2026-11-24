@@ -8,6 +8,8 @@ if TYPE_CHECKING:
 
 
 class Tool(ABC):
+    """A tool the user agent's LLM can call: name, description, JSON input schema and execute()."""
+
     name: str
     description: str
     input_schema: dict[str, Any]
@@ -20,6 +22,7 @@ class Tool(ABC):
         """Execute the tool and return a result dict."""
 
     def schema(self) -> dict[str, Any]:
+        """The tool definition in the format the LLM API expects."""
         return {
             "name": self.name,
             "description": self.description,

@@ -17,6 +17,8 @@ _STATE_MAP: dict[str, AgentState] = {
 
 
 class SendOrchestratorMessageTool(Tool):
+    """LLM tool: send a typed protocol command to the orchestrator."""
+
     name = "send_orchestrator_message"
     description = (
         "Send a typed command to the marketplace orchestrator. "
@@ -48,6 +50,7 @@ class SendOrchestratorMessageTool(Tool):
     }
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Send the command over the orchestrator WebSocket."""
         message_type: str = input["message_type"]
         data: dict[str, Any] = input["data"]
         payload = {"type": message_type, "data": data}

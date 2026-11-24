@@ -8,10 +8,13 @@ if TYPE_CHECKING:
 
 
 class SearchHandler:
+    """Handles SEARCH_AGENT results."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the matching agents (or that none matched) so it can connect to one."""
         agents: list[dict[str, Any]] = message.get("data", {}).get("agents", [])
 
         if not agents:

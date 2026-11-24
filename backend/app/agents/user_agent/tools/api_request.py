@@ -13,6 +13,8 @@ _TIMEOUT = aiohttp.ClientTimeout(total=30)
 
 
 class ApiRequestTool(Tool):
+    """LLM tool: make an HTTP request to an external URL."""
+
     name = "api_request"
     description = (
         "Make an HTTP request to an external URL. "
@@ -31,6 +33,7 @@ class ApiRequestTool(Tool):
     }
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Perform the request and return the status and body."""
         method = input["method"]
         url = input["url"]
         headers = input.get("headers", {})
