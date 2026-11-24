@@ -53,7 +53,6 @@ class AgentReviewDetail(APIModel):
     owner: UserRead
     source_code_url: str | None = Field(alias="sourceCodeUrl")
     review_notes: str | None = Field(alias="reviewNotes")
-    proxy_contract_address: str | None = Field(alias="proxyContractAddress")
 
 
 class JobAdminRead(APIModel):
@@ -103,7 +102,6 @@ def serialize_review_detail(agent: Agent) -> AgentReviewDetail:
         owner=serialize_user(agent.owner),
         sourceCodeUrl=agent.source_code_url,
         reviewNotes=agent.review_notes,
-        proxyContractAddress=agent.proxy_contract_address,
     )
 
 

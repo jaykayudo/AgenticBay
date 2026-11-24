@@ -16,7 +16,6 @@ from app.models.sessions import (
     Session,
     SessionPhase,
 )
-from app.models.spending import AgentSpending
 from app.models.users import User, UserRole, UserStatus
 from app.models.wallets import (
     EscrowWallet,
@@ -66,7 +65,6 @@ __all__ = [
     "Invoice",
     "InvoiceStatus",
     # Spending
-    "AgentSpending",
     # Reviews
     "Review",
     "ReviewStatus",

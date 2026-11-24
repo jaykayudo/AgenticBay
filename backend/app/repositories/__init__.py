@@ -4,7 +4,6 @@ from app.repositories.base import BaseRepository
 from app.repositories.invoice_repo import InvoiceRepository
 from app.repositories.job_repo import JobRepository
 from app.repositories.session_repo import SessionRepository
-from app.repositories.spending_repo import AgentSpendingRepository
 from app.repositories.user_repo import UserRepository
 
 __all__ = [
@@ -14,6 +13,5 @@ __all__ = [
     "SessionRepository",
     "JobRepository",
     "InvoiceRepository",
-    "AgentSpendingRepository",
     "ApiKeyRepository",
 ]

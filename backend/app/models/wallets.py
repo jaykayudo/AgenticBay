@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 class EscrowWalletStatus(enum.StrEnum):
     AVAILABLE = "AVAILABLE"  # empty, ready to be assigned
     LOCKED = "LOCKED"  # assigned to an active invoice
-    DRAINING = "DRAINING"  # currently being emptied
     MAINTENANCE = "MAINTENANCE"  # removed from pool manually
 
 

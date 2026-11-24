@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import hashlib
 import uuid
-from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import func, select
@@ -31,18 +29,6 @@ class AgentReviewStateError(ReviewServiceError):
     """Raised when the agent is not waiting for review (only PENDING agents are)."""
 
 
-@dataclass(frozen=True)
-class ProxyDeployResult:
-    proxy_contract_address: str
-    status: str
-
-
-class ProxyContractService:
-    async def deploy_agent_proxy(self, agent: Agent) -> ProxyDeployResult:
-        digest = hashlib.sha256(f"{agent.id}:{agent.slug}".encode()).hexdigest()[:40]
-        return ProxyDeployResult(proxy_contract_address=f"0x{digest}", status="DEPLOYED")
-
-
 class ReviewService:
     def __init__(
         self,
@@ -50,12 +36,10 @@ class ReviewService:
         *,
         wallet_service: AgentWalletService | None = None,
         index_service: AgentIndexService | None = None,
-        proxy_service: ProxyContractService | None = None,
     ) -> None:
         self.db = db
         self.wallet_service = wallet_service or AgentWalletService()
         self.index_service = index_service or AgentIndexService(db)
-        self.proxy_service = proxy_service or ProxyContractService()
 
     async def pending_agents(self) -> list[Agent]:
         result = await self.db.execute(
@@ -81,8 +65,6 @@ class ReviewService:
             agent.circle_wallet_id = wallet.circle_wallet_id
             agent.wallet_address = wallet.wallet_address
 
-        deploy_result = await self.proxy_service.deploy_agent_proxy(agent)
-        agent.proxy_contract_address = deploy_result.proxy_contract_address
         agent.status = AgentStatus.ACTIVE
         # Upsert (not just sync) so an agent whose index row is missing still becomes searchable.
         agent.embedding_id = await self.index_service.index(agent)
@@ -97,7 +79,6 @@ class ReviewService:
             data={
                 "agentId": str(agent.id),
                 "status": agent.status.value,
-                "proxyContractAddress": agent.proxy_contract_address,
             },
         )
         return await self.review_detail(agent.id)

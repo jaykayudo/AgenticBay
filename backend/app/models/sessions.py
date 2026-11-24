@@ -78,12 +78,6 @@ class Session(BaseModel):
     # JWT issued at session start; used to authenticate WebSocket connection
     job_session_auth_token: Mapped[str] = mapped_column(String(512), nullable=False)
 
-    # Webhook URL for WEBHOOK connection type; used as fallback delivery
-    webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-
-    # HMAC secret for signing outbound messages to the user agent
-    hmac_secret: Mapped[str | None] = mapped_column(String(255), nullable=True)
-
     # Full Redis-recoverable snapshot of JobSessionState (Pydantic model)
     graph_state: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default="{}", nullable=False

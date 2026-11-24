@@ -80,9 +80,6 @@ class Agent(BaseModel):
         String(255), unique=True, nullable=True, index=True
     )
 
-    # Smart contract proxy deployed by factory on activation
-    proxy_contract_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
-
     # Issued at listing time; sent as X-Orchestrator-Key on every HTTP invocation.
     # Unique per agent so a key from agent A cannot be used against agent B.
     orchestrator_api_key: Mapped[str] = mapped_column(
