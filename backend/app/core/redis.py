@@ -1,29 +1,34 @@
+import asyncio
 import json
+import weakref
 from typing import Any
 
 import redis.asyncio as aioredis
 
 from app.core.config import settings
 
-_redis_pool: aioredis.Redis | None = None
+# One client per event loop: a redis.asyncio connection belongs to the loop that opened it.
+# The web app has one loop; Celery workers have one per process; tests create many.
+_clients: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, aioredis.Redis] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 async def get_redis() -> aioredis.Redis:
-    global _redis_pool
-    if _redis_pool is None:
-        _redis_pool = await aioredis.from_url(
-            settings.REDIS_URL,
-            encoding="utf-8",
-            decode_responses=True,
-        )
-    return _redis_pool
+    """The shared Redis client for the running event loop."""
+    loop = asyncio.get_running_loop()
+    client = _clients.get(loop)
+    if client is None:
+        client = aioredis.from_url(settings.REDIS_URL, encoding="utf-8", decode_responses=True)
+        _clients[loop] = client
+    return client
 
 
 async def close_redis() -> None:
-    global _redis_pool
-    if _redis_pool is not None:
-        await _redis_pool.aclose()
-        _redis_pool = None
+    """Close the running loop's client (call on shutdown)."""
+    client = _clients.pop(asyncio.get_running_loop(), None)
+    if client is not None:
+        await client.aclose()
 
 
 class RedisCache:

@@ -1,4 +1,4 @@
-.PHONY: help up down build restart logs ps db-create db-adopt-legacy migrate \
+.PHONY: help up down build restart logs ps db-create db-adopt-legacy migrate test-integration \
         backend-shell backend-logs backend-lint backend-format backend-test backend-migrate backend-migrate-create \
         web-shell web-logs web-lint web-format web-type-check \
         up-local-db db-shell db-reset redis-cli \
@@ -77,6 +77,12 @@ backend-typecheck: ## Run mypy type checking on backend
 
 backend-test: ## Run backend tests
 	$(BACKEND) uv run pytest -v
+
+test-integration: ## Run the integration suite on real Postgres + Redis (agentic_bay_test, Redis DB 15)
+	@$(COMPOSE_LOCAL_DB) up -d postgres redis
+	@$(MAKE) --no-print-directory db-create MODE=test
+	cd backend && TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/agentic_bay_test \
+		TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest tests_integration -v
 
 backend-test-cov: ## Run backend tests with coverage report
 	$(BACKEND) uv run pytest --cov=app --cov-report=term-missing -v

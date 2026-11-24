@@ -64,6 +64,7 @@ ignore = ["E501"]
 # Docstrings (C3) are enforced on public classes, methods and functions in app/services,
 # app/agents, app/notifications and every new package. Shrink this list as code gets them.
 "tests/**" = ["D101", "D102", "D103"]
+"tests_integration/**" = ["D101", "D102", "D103"]
 "alembic/**" = ["D101", "D102", "D103"]
 "app/main.py" = ["D101", "D102", "D103"]
 "app/api/**" = ["D101", "D102", "D103"]
