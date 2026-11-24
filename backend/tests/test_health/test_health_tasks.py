@@ -9,12 +9,22 @@ Tests for the background health check task:
 
 from __future__ import annotations
 
+import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.agents.orchestrator.agent import OrchestratorAgent
+from app.agents.orchestrator.schema import (
+    ConnectAgentRequest,
+    ConnectAgentRequestData,
+    JobSessionState,
+    SessionPhase,
+)
+from app.agents.orchestrator.vector_search import VectorSearch
 from app.services.health_client import AgentHealthClient, HealthCheckResult
+from app.tasks.agent_health_tasks import _check_and_persist
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -61,7 +71,6 @@ async def test_set_cached_stores_correct_structure() -> None:
     key = call_args[0][0]
     payload_str = call_args[0][1]
 
-    import json
 
     payload = json.loads(payload_str)
 
@@ -97,7 +106,6 @@ async def test_is_healthy_from_cache_returns_none_on_miss() -> None:
 
 @pytest.mark.asyncio
 async def test_is_healthy_from_cache_returns_false_for_unhealthy() -> None:
-    import json
 
     cached = json.dumps({"healthy": False, "ready": False, "status": "unreachable"})
     fake_redis = AsyncMock()
@@ -111,7 +119,6 @@ async def test_is_healthy_from_cache_returns_false_for_unhealthy() -> None:
 
 @pytest.mark.asyncio
 async def test_is_healthy_from_cache_returns_true_for_healthy() -> None:
-    import json
 
     cached = json.dumps({"healthy": True, "ready": True, "status": "ok"})
     fake_redis = AsyncMock()
@@ -128,7 +135,6 @@ async def test_is_healthy_from_cache_returns_true_for_healthy() -> None:
 
 @pytest.mark.asyncio
 async def test_check_and_persist_increments_failures_on_unhealthy() -> None:
-    from app.tasks.agent_health_tasks import _check_and_persist
 
     agent_id = uuid.uuid4()
     owner_id = uuid.uuid4()
@@ -169,7 +175,6 @@ async def test_check_and_persist_increments_failures_on_unhealthy() -> None:
 
 @pytest.mark.asyncio
 async def test_check_and_persist_resets_failures_on_healthy() -> None:
-    from app.tasks.agent_health_tasks import _check_and_persist
 
     agent_id = uuid.uuid4()
     owner_id = uuid.uuid4()
@@ -208,7 +213,6 @@ async def test_check_and_persist_resets_failures_on_healthy() -> None:
 
 @pytest.mark.asyncio
 async def test_auto_suspend_triggers_after_five_failures() -> None:
-    from app.tasks.agent_health_tasks import _check_and_persist
 
     agent_id = uuid.uuid4()
     owner_id = uuid.uuid4()
@@ -253,7 +257,6 @@ async def test_auto_suspend_triggers_after_five_failures() -> None:
 
 @pytest.mark.asyncio
 async def test_vector_search_filters_unhealthy_agents() -> None:
-    from app.agents.orchestrator.vector_search import VectorSearch
 
     vs = VectorSearch()
 
@@ -274,7 +277,6 @@ async def test_vector_search_filters_unhealthy_agents() -> None:
 
 @pytest.mark.asyncio
 async def test_vector_search_live_checks_uncached_agents() -> None:
-    from app.agents.orchestrator.vector_search import VectorSearch
 
     vs = VectorSearch()
     agents = [{"id": "new-agent", "name": "New", "base_url": "http://new.local"}]
@@ -292,7 +294,6 @@ async def test_vector_search_live_checks_uncached_agents() -> None:
 
 @pytest.mark.asyncio
 async def test_vector_search_excludes_live_checked_unhealthy() -> None:
-    from app.agents.orchestrator.vector_search import VectorSearch
 
     vs = VectorSearch()
     agents = [{"id": "down-agent", "name": "Down", "base_url": "http://down.local"}]
@@ -313,13 +314,6 @@ async def test_vector_search_excludes_live_checked_unhealthy() -> None:
 @pytest.mark.asyncio
 async def test_pre_connect_blocks_unhealthy_agent() -> None:
     """OrchestratorAgent._handle_connect sends error if health check fails."""
-    from app.agents.orchestrator.agent import OrchestratorAgent
-    from app.agents.orchestrator.schema import (
-        ConnectAgentRequest,
-        ConnectAgentRequestData,
-        JobSessionState,
-        SessionPhase,
-    )
 
     orchestrator = OrchestratorAgent()
 
@@ -356,7 +350,6 @@ async def test_pre_connect_blocks_unhealthy_agent() -> None:
     ):
         await orchestrator._handle_connect(state, message, fake_send)
 
-    import json
 
     assert len(sent) == 1
     response = json.loads(sent[0])

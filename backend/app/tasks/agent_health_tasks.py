@@ -6,11 +6,14 @@ import uuid
 from datetime import UTC, datetime
 
 from app.core.database import AsyncSessionLocal
+from app.models.agents import AgentStatus
+from app.models.notifications import NotificationType
 from app.repositories.agent_repo import AgentRepository
 from app.services.health_client import (
     MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND,
     AgentHealthClient,
 )
+from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +123,6 @@ async def _suspend_agent(
     failure_count: int,
     reason: str | None,
 ) -> None:
-    from app.models.agents import AgentStatus
 
     async with AsyncSessionLocal() as db:
         repo = AgentRepository(db)
@@ -157,8 +159,6 @@ async def _notify_owner(
     body: str,
 ) -> None:
     try:
-        from app.models.notifications import NotificationType
-        from app.services.notification_service import NotificationService
 
         async with AsyncSessionLocal() as db:
             svc = NotificationService(db)

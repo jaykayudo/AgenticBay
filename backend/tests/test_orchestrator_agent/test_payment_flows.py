@@ -33,6 +33,8 @@ from app.agents.orchestrator.schema import (
     ServicePaymentRequestData,
     SessionPhase,
 )
+from app.models.invoices import Invoice
+from app.models.wallets import EscrowWallet
 from tests.test_orchestrator_agent.conftest import (
     FakeSend,
     FakeSessionStore,
@@ -47,7 +49,6 @@ pytestmark = [pytest.mark.asyncio]
 
 
 def _make_invoice_mock(invoice_id: str | None = None) -> MagicMock:
-    from app.models.invoices import Invoice
 
     inv = MagicMock(spec=Invoice)
     inv.id = uuid.UUID(invoice_id) if invoice_id else uuid.uuid4()
@@ -55,7 +56,6 @@ def _make_invoice_mock(invoice_id: str | None = None) -> MagicMock:
 
 
 def _make_wallet_mock(address: str = "0xESCROW_WALLET") -> MagicMock:
-    from app.models.wallets import EscrowWallet
 
     w = MagicMock(spec=EscrowWallet)
     w.id = uuid.uuid4()

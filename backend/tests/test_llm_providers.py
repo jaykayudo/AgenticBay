@@ -16,6 +16,7 @@ import anthropic
 import httpx
 import pytest
 
+from app.core.config import settings
 from app.llm import (
     AnthropicProvider,
     BaseLLMProvider,
@@ -310,7 +311,6 @@ async def test_ollama_strips_inline_think_block() -> None:
 
 
 async def test_factory_builds_each_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.core.config import settings
 
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-test")
     monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "sk-test")
@@ -331,7 +331,6 @@ async def test_factory_builds_each_provider(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 async def test_factory_defaults_to_settings_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.core.config import settings
 
     monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
 

@@ -7,6 +7,7 @@ import pytest
 from app.agents.user_agent.types import AgentState
 from tests.test_user_agent.conftest import (
     _llm_response,
+    _text_block,
     _tool_use_block,
     build_agent,
 )
@@ -106,7 +107,6 @@ async def test_unknown_tool_call_returns_error_result() -> None:
     If LLM hallucinates a non-existent tool, the agent returns an error
     tool_result and continues without crashing.
     """
-    from tests.test_user_agent.conftest import _llm_response, _text_block, _tool_use_block
 
     # Turn 1: calls a non-existent tool; turn 2: fallback text
     responses = [
@@ -171,7 +171,6 @@ async def test_user_prompt_tool_shows_modal() -> None:
 @pytest.mark.asyncio
 async def test_memory_persists_across_multiple_turns() -> None:
     """Messages accumulate in memory across multiple LLM turns."""
-    from tests.test_user_agent.conftest import _text_block
 
     responses = [
         _llm_response([_text_block("Response from turn 1.")], stop_reason="end_turn"),

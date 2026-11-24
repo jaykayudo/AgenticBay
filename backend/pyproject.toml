@@ -57,7 +57,7 @@ target-version = "py311"
 exclude = ["alembic/versions/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP"]
+select = ["E", "F", "I", "N", "W", "UP", "PLC0415"]
 ignore = ["E501"]
 
 [tool.mypy]

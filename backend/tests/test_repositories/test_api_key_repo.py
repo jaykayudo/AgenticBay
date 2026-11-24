@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password, verify_password
-from app.models.api_keys import ApiKeyEnvironment
+from app.models.api_keys import ApiKey, ApiKeyEnvironment
 from app.repositories.api_key_repo import ApiKeyRepository
 from tests.conftest import make_user
 
@@ -137,7 +137,6 @@ async def test_track_usage_updates_last_used_at_and_count(db_session: AsyncSessi
         user_agent="pytest",
     )
     # Re-fetch to confirm the DB value was written
-    from app.models.api_keys import ApiKey
 
     refreshed = await db_session.get(ApiKey, key.id)
     assert refreshed is not None

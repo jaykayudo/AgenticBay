@@ -24,19 +24,19 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
+from app.tasks.agent_health_tasks import health_check_all_agents_task
+from app.tasks.api_key_tasks import cleanup_old_audit_logs_task, expire_old_keys_task
+from app.tasks.invoice_tasks import (
+    expire_unpaid_invoices_task,
+    reconcile_locked_wallets_task,
+    sync_wallet_balances_task,
+)
 from app.websocket.orchestrator import router as ws_router
 from app.websocket.user_agent_chat import router as user_agent_ws_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    from app.tasks.agent_health_tasks import health_check_all_agents_task
-    from app.tasks.api_key_tasks import cleanup_old_audit_logs_task, expire_old_keys_task
-    from app.tasks.invoice_tasks import (
-        expire_unpaid_invoices_task,
-        reconcile_locked_wallets_task,
-        sync_wallet_balances_task,
-    )
 
     tasks = [
         asyncio.create_task(expire_unpaid_invoices_task()),

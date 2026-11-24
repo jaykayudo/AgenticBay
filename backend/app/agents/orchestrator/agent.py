@@ -47,6 +47,12 @@ from app.agents.orchestrator.schema import (
 )
 from app.agents.orchestrator.session_store import SessionStore
 from app.agents.orchestrator.vector_search import VectorSearch
+from app.core.config import settings
+from app.core.database import AsyncSessionLocal
+from app.repositories.agent_repo import AgentRepository
+from app.repositories.job_repo import JobRepository
+from app.repositories.user_repo import UserRepository
+from app.services.health_client import AgentHealthClient
 from app.services.invoice_service import InvoiceService
 from app.websocket.manager import session_manager
 
@@ -72,7 +78,6 @@ class OrchestratorAgent:
         self.invoice_svc = InvoiceService()
         self.llm = OrchestratorLLM()
         self.http_timeout = aiohttp.ClientTimeout(total=30)
-        from app.services.health_client import AgentHealthClient
 
         self._health_client = AgentHealthClient()
 
@@ -414,7 +419,6 @@ class OrchestratorAgent:
         state.pending_invoice_id = str(invoice.id)
         await self.session_store.save(state)
 
-        from app.core.config import settings as _settings
 
         await send(
             PaymentResponse(
@@ -425,7 +429,7 @@ class OrchestratorAgent:
                     payment_info=PaymentInfo(
                         invoice_id=str(invoice.id),
                         invoice_wallet=escrow_wallet.wallet_address,
-                        blockchain=_settings.BLOCKCHAIN,
+                        blockchain=settings.BLOCKCHAIN,
                     ),
                 ),
             ).to_text()
@@ -548,7 +552,6 @@ class OrchestratorAgent:
         token: str,
         orchestrator_key: str,
     ) -> bool:
-        from app.core.config import settings
 
         url = f"{endpoint.rstrip('/')}/connect"
         body = ServiceConnectRequest(
@@ -598,16 +601,12 @@ class OrchestratorAgent:
     # DB HELPERS
     # ──────────────────────────────────────────
     async def _get_agent_from_db(self, agent_id: str) -> Agent | None:
-        from app.core.database import AsyncSessionLocal
-        from app.repositories.agent_repo import AgentRepository
 
         async with AsyncSessionLocal() as session:
             return await AgentRepository(session).get_by_id(uuid.UUID(agent_id))
 
     async def _create_job_in_db(self, session_id: str, user_id: str, agent_id: str) -> str:
         """Create a Job record and return its UUID string."""
-        from app.core.database import AsyncSessionLocal
-        from app.repositories.job_repo import JobRepository
 
         async with AsyncSessionLocal() as session:
             job = await JobRepository(session).create_job(
@@ -619,8 +618,6 @@ class OrchestratorAgent:
             return str(job.id)
 
     async def _get_user_wallet_address(self, user_id: str) -> str:
-        from app.core.database import AsyncSessionLocal
-        from app.repositories.user_repo import UserRepository
 
         async with AsyncSessionLocal() as session:
             user = await UserRepository(session).get_by_id(uuid.UUID(user_id))
@@ -631,8 +628,6 @@ class OrchestratorAgent:
     async def _mark_job_completed(self, state: JobSessionState) -> None:
         if not state.job_id:
             return
-        from app.core.database import AsyncSessionLocal
-        from app.repositories.job_repo import JobRepository
 
         async with AsyncSessionLocal() as session:
             await JobRepository(session).mark_completed(uuid.UUID(state.job_id))

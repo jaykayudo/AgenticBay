@@ -11,14 +11,15 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.providers.email_otp import EmailDelivery, EmailMessage
+from app.core.config import settings
+from app.core.database import AsyncSessionLocal
 from app.core.redis import get_redis
 from app.core.security import hash_password
 from app.models.api_keys import ApiKey, ApiKeyAuditAction, ApiKeyEnvironment, ApiKeyPermission
 from app.models.users import UserStatus
 from app.repositories.api_key_repo import ApiKeyRepository
 from app.repositories.user_repo import UserRepository
-from app.auth.providers.email_otp import EmailDelivery, EmailMessage
-from app.core.config import settings
 from app.services.email_service import ResendEmailDelivery
 
 logger = logging.getLogger(__name__)
@@ -214,7 +215,6 @@ class ApiKeyService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> None:
-        from app.core.database import AsyncSessionLocal
 
         try:
             async with AsyncSessionLocal() as bg_db:

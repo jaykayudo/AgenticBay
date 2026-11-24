@@ -23,6 +23,7 @@ import pytest
 
 from app.agents.orchestrator.agent import OrchestratorAgent
 from app.agents.orchestrator.schema import JobSessionState, SessionPhase
+from app.models.agents import Agent
 from app.services.health_client import HealthCheckResult
 
 # ── Outbound message collector ────────────────────────────────────────────────
@@ -84,7 +85,6 @@ def make_state(**overrides: Any) -> JobSessionState:
 
 def make_db_agent(**overrides: Any) -> MagicMock:
     """Fake Agent ORM record."""
-    from app.models.agents import Agent
 
     agent = MagicMock(spec=Agent)
     agent.id = str(uuid.uuid4())

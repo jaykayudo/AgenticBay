@@ -7,7 +7,7 @@ Payment flow tests:
 
 import pytest
 
-from app.agents.user_agent.types import AutoPaySettings
+from app.agents.user_agent.types import AgentState, AutoPaySettings
 from tests.test_user_agent.conftest import (
     _llm_response,
     _tool_use_block,
@@ -97,7 +97,6 @@ async def test_auto_pay_disabled_shows_confirmation_modal() -> None:
     assert modals[0]["data"]["amount"] == 0.5
     assert modals[0]["data"]["requires_response"] is True
 
-    from app.agents.user_agent.types import AgentState
 
     assert agent.state == AgentState.AWAITING_USER
 
@@ -166,7 +165,6 @@ async def test_user_modal_response_triggers_llm_turn() -> None:
     ]
 
     agent, fake_user_ws, fake_orch_ws = build_agent(responses)
-    from app.agents.user_agent.types import AgentState
 
     agent.state = AgentState.AWAITING_USER
 

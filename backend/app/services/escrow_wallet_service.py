@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
@@ -73,7 +74,6 @@ class EscrowWalletService:
 
     async def _provision_new_wallet(self, session: object) -> EscrowWallet:
         """Create a fresh gateway wallet and insert it into the DB."""
-        from sqlalchemy.ext.asyncio import AsyncSession
 
         wallet_info = await self.gateway.create_wallet(
             name="Escrow Wallet",

@@ -11,9 +11,11 @@ Covers:
 from __future__ import annotations
 
 import json
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.agents.orchestrator.schema import SessionPhase
 from tests.test_orchestrator_agent.conftest import (
     FakeSend,
     FakeSessionStore,
@@ -107,7 +109,6 @@ async def test_last_activity_at_updated_before_dispatch() -> None:
 
 
 async def test_close_message_dispatched_successfully() -> None:
-    from unittest.mock import MagicMock, patch
 
     store = FakeSessionStore()
     state = make_state()
@@ -124,6 +125,5 @@ async def test_close_message_dispatched_successfully() -> None:
 
     assert len(send.of_type("ERROR")) == 0
     saved = await store.get(state.session_id)
-    from app.agents.orchestrator.schema import SessionPhase
 
     assert saved.phase == SessionPhase.CLOSED

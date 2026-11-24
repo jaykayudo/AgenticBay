@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Any
 
 from app.agents.user_agent.llm import AgentLLM
@@ -16,6 +17,8 @@ from app.agents.user_agent.tools.user_prompt import UserPromptTool
 from app.agents.user_agent.types import AgentState, AutoPaySettings
 from app.agents.user_agent.ws_clients.orchestrator_client import OrchestratorWSClient
 from app.agents.user_agent.ws_clients.user_client import UserWSClient
+from app.core.database import AsyncSessionLocal
+from app.repositories.user_repo import UserRepository
 
 logger = logging.getLogger(__name__)
 
@@ -171,10 +174,7 @@ class MarketplaceUserAgent:
     async def _get_auto_pay_settings(self) -> AutoPaySettings:
         """Load the user's auto-pay settings from the database."""
         try:
-            import uuid
 
-            from app.core.database import AsyncSessionLocal
-            from app.repositories.user_repo import UserRepository
 
             async with AsyncSessionLocal() as db:
                 repo = UserRepository(db)

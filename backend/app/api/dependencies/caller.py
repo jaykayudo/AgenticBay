@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,7 +56,6 @@ async def _user_from_jwt(token: str, db: AsyncSession) -> User | None:
         return None
 
     repo = UserRepository(db)
-    import uuid
 
     return await repo.get_by_id(uuid.UUID(payload.sub))
 

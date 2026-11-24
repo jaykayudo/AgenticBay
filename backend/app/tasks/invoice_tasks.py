@@ -3,6 +3,10 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from app.core.database import AsyncSessionLocal
+from app.models.invoices import InvoiceStatus
+from app.repositories.invoice_repo import InvoiceRepository
+from app.repositories.wallet_repo import EscrowWalletRepository
 from app.services.circle_client import CircleClient
 from app.services.escrow_wallet_service import EscrowWalletService
 from app.services.invoice_service import InvoiceService
@@ -43,9 +47,6 @@ async def reconcile_locked_wallets_task() -> None:
     while True:
         await asyncio.sleep(1800)  # 30 minutes
         try:
-            from app.core.database import AsyncSessionLocal
-            from app.models.invoices import InvoiceStatus
-            from app.repositories.wallet_repo import EscrowWalletRepository
 
             async with AsyncSessionLocal() as session:
                 repo = EscrowWalletRepository(session)
@@ -56,7 +57,6 @@ async def reconcile_locked_wallets_task() -> None:
                     await _escrow_svc.release_wallet(str(wallet.id))
                     continue
                 async with AsyncSessionLocal() as session:
-                    from app.repositories.invoice_repo import InvoiceRepository
 
                     invoice = await InvoiceRepository(session).get_by_id(wallet.locked_invoice_id)
                 if invoice and invoice.status in (

@@ -6,6 +6,22 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+from circle.web3.configurations.api.developer_account_api import DeveloperAccountApi
+from circle.web3.configurations.api_client import ApiClient as CfgApiClient
+from circle.web3.configurations.configuration import Configuration as CfgConfiguration
+from circle.web3.developer_controlled_wallets.api.transactions_api import TransactionsApi
+from circle.web3.developer_controlled_wallets.api.wallet_sets_api import WalletSetsApi
+from circle.web3.developer_controlled_wallets.api.wallets_api import WalletsApi
+from circle.web3.developer_controlled_wallets.api_client import ApiClient
+from circle.web3.developer_controlled_wallets.configuration import Configuration
+from circle.web3.developer_controlled_wallets.models import (  # type: ignore[attr-defined]
+    CreateTransferTransactionForDeveloperRequest,
+    CreateWalletRequest,
+    CreateWalletSetRequest,
+    FeeLevel,
+    WalletMetadata,
+)
+
 from app.core.config import settings
 from app.services.payment_gateway import (
     DepositInstructions,
@@ -26,8 +42,6 @@ def _build_api_client() -> Any:
     The public key is loaded from settings if available; otherwise fetched
     once from Circle's configuration endpoint (synchronous, happens at startup).
     """
-    from circle.web3.developer_controlled_wallets.api_client import ApiClient
-    from circle.web3.developer_controlled_wallets.configuration import Configuration
 
     public_key = settings.CIRCLE_PUBLIC_KEY or _fetch_public_key_sync()
 
@@ -48,9 +62,6 @@ def _fetch_public_key_sync() -> str:
     if not settings.CIRCLE_API_KEY:
         return ""
     try:
-        from circle.web3.configurations.api.developer_account_api import DeveloperAccountApi
-        from circle.web3.configurations.api_client import ApiClient as CfgApiClient
-        from circle.web3.configurations.configuration import Configuration as CfgConfiguration
 
         cfg = CfgConfiguration(  # type: ignore[no-untyped-call]
             host=settings.CIRCLE_BASE_URL,
@@ -78,9 +89,6 @@ class CircleClient(PaymentGateway):
     def __init__(self) -> None:
         self._api_client = _build_api_client()
 
-        from circle.web3.developer_controlled_wallets.api.transactions_api import TransactionsApi
-        from circle.web3.developer_controlled_wallets.api.wallet_sets_api import WalletSetsApi
-        from circle.web3.developer_controlled_wallets.api.wallets_api import WalletsApi
 
         self._wallets: WalletsApi = WalletsApi(self._api_client)  # type: ignore[no-untyped-call]
         self._transactions: TransactionsApi = TransactionsApi(self._api_client)  # type: ignore[no-untyped-call]
@@ -93,10 +101,6 @@ class CircleClient(PaymentGateway):
         name: str = "Wallet",
         blockchain: str | None = None,
     ) -> WalletInfo:
-        from circle.web3.developer_controlled_wallets.models import (  # type: ignore[attr-defined]
-            CreateWalletRequest,
-            WalletMetadata,
-        )
 
         req = CreateWalletRequest(  # type: ignore[no-untyped-call]
             blockchains=[blockchain or settings.BLOCKCHAIN],
@@ -156,10 +160,6 @@ class CircleClient(PaymentGateway):
         blockchain: str | None = None,
         idempotency_key: str | None = None,
     ) -> TransferResult:
-        from circle.web3.developer_controlled_wallets.models import (  # type: ignore[attr-defined]
-            CreateTransferTransactionForDeveloperRequest,
-            FeeLevel,
-        )
 
         req = CreateTransferTransactionForDeveloperRequest(  # type: ignore[no-untyped-call]
             wallet_id=from_wallet_id,
@@ -244,9 +244,6 @@ class CircleClient(PaymentGateway):
     # ── Wallet sets ────────────────────────────────────────────────────────────
 
     async def create_wallet_set(self, name: str) -> dict[str, Any]:
-        from circle.web3.developer_controlled_wallets.models import (  # type: ignore[attr-defined]
-            CreateWalletSetRequest,
-        )
 
         req = CreateWalletSetRequest(name=name)  # type: ignore[no-untyped-call]
         result = await asyncio.to_thread(self._wallet_sets.create_wallet_set, req)

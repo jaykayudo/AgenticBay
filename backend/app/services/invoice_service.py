@@ -6,12 +6,14 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.wallets import EscrowWallet
+from app.repositories.agent_repo import AgentRepository
 from app.repositories.invoice_repo import InvoiceRepository
 from app.services.escrow_wallet_service import EscrowWalletService
 from app.services.payment_gateway import PaymentGateway, get_payment_gateway
@@ -151,9 +153,7 @@ class InvoiceService:
             return False
 
         async with AsyncSessionLocal() as session:
-            from sqlalchemy import select
 
-            from app.models.wallets import EscrowWallet
 
             result = await session.execute(
                 select(EscrowWallet).where(EscrowWallet.circle_wallet_id == wallet_id_str)
@@ -162,7 +162,6 @@ class InvoiceService:
             if not wallet or not wallet.locked_invoice_id:
                 return False
 
-            from app.repositories.invoice_repo import InvoiceRepository
 
             repo = InvoiceRepository(session)
             invoice = await repo.get_by_id(wallet.locked_invoice_id)
@@ -344,7 +343,6 @@ class InvoiceService:
     # ─────────────────────────────────────────────────
 
     async def _get_agent_wallet(self, agent_id: str) -> str | None:
-        from app.repositories.agent_repo import AgentRepository
 
         async with AsyncSessionLocal() as session:
             agent = await AgentRepository(session).get_by_id(uuid.UUID(agent_id))
