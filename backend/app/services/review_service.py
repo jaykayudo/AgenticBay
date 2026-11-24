@@ -27,6 +27,10 @@ class AgentReviewNotFoundError(ReviewServiceError):
     """Raised when the agent cannot be reviewed."""
 
 
+class AgentReviewStateError(ReviewServiceError):
+    """Raised when the agent is not waiting for review (only PENDING agents are)."""
+
+
 @dataclass(frozen=True)
 class ProxyDeployResult:
     proxy_contract_address: str
@@ -71,6 +75,7 @@ class ReviewService:
     async def approve_agent(self, agent_id: uuid.UUID, admin: User) -> Agent:
         del admin
         agent = await self.review_detail(agent_id)
+        self._ensure_pending(agent)
         if not agent.circle_wallet_id or not agent.wallet_address:
             wallet = await self.wallet_service.create_wallet(agent_name=agent.name)
             agent.circle_wallet_id = wallet.circle_wallet_id
@@ -99,6 +104,7 @@ class ReviewService:
     async def reject_agent(self, agent_id: uuid.UUID, admin: User, reason: str) -> Agent:
         del admin
         agent = await self.review_detail(agent_id)
+        self._ensure_pending(agent)
         agent.status = AgentStatus.REJECTED
         agent.review_notes = reason
         await self.db.flush()
@@ -150,6 +156,13 @@ class ReviewService:
         await self.db.commit()
         await self.db.refresh(user)
         return user
+
+    @staticmethod
+    def _ensure_pending(agent: Agent) -> None:
+        if agent.status != AgentStatus.PENDING:
+            raise AgentReviewStateError(
+                f"Only PENDING agents can be reviewed (agent is {agent.status.value})."
+            )
 
     async def _get_agent(self, agent_id: uuid.UUID) -> Agent | None:
         result = await self.db.execute(

@@ -15,7 +15,11 @@ from app.api.routes.agents import AgentRead, get_active_user, serialize_agent
 from app.models.agents import Agent
 from app.models.jobs import Job, JobStatus
 from app.models.users import User, UserRole, UserStatus
-from app.services.review_service import AgentReviewNotFoundError, ReviewService
+from app.services.review_service import (
+    AgentReviewNotFoundError,
+    AgentReviewStateError,
+    ReviewService,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -139,6 +143,8 @@ async def approve_agent(
         return serialize_agent(agent)
     except AgentReviewNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AgentReviewStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.patch("/agents/{agent_id}/reject", response_model=AgentRead)
@@ -153,6 +159,8 @@ async def reject_agent(
         return serialize_agent(agent)
     except AgentReviewNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AgentReviewStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.get("/agents/{agent_id}/review", response_model=AgentReviewDetail)
