@@ -7,6 +7,7 @@ settings set KEY JSON [--reason TEXT]
                               Validate and store a value; recorded in history.
 outbox failed                 Outbox events that were given up (failed_at set).
 outbox retry EVENT_ID         Put a failed event back to pending, due now.
+keys generate-master-key      Print a new KEY_MASTER_KEY (AES-256-GCM, C-4).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import uuid
 from collections.abc import Coroutine
 from typing import Any
 
+from app.core.crypto import generate_master_key
 from app.core.database import AsyncSessionLocal
 from app.core.platform_settings import (
     SettingValidationError,
@@ -97,6 +99,12 @@ async def outbox_retry(event_id: str) -> int:
     return 1
 
 
+async def keys_generate_master_key() -> int:
+    """Print a new random master key; store it per mode, never in git."""
+    print(generate_master_key())
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
@@ -115,6 +123,8 @@ def _parser() -> argparse.ArgumentParser:
         "value", help='JSON, for example 500 or \'{"STELLAR": {"USDC": "1000000"}}\''
     )
     set_cmd.add_argument("--reason")
+    keys_cmd = commands.add_parser("keys").add_subparsers(dest="action", required=True)
+    keys_cmd.add_parser("generate-master-key")
     outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
     outbox_cmd.add_parser("failed")
     retry_cmd = outbox_cmd.add_parser("retry")
@@ -125,6 +135,8 @@ def _parser() -> argparse.ArgumentParser:
 def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
     if args.command == "reindex-status":
         return reindex_status()
+    if args.command == "keys":
+        return keys_generate_master_key()
     if args.command == "outbox":
         return outbox_failed() if args.action == "failed" else outbox_retry(args.event_id)
     if args.action == "list":

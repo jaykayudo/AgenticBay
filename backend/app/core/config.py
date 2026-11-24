@@ -76,6 +76,10 @@ class Settings(BaseSettings):
             return result
         return list(v)
 
+    # Secrets at rest (C-4): base64url 32-byte key for AES-256-GCM, one per mode.
+    # Generate with `uv run python -m app.cli keys generate-master-key`.
+    KEY_MASTER_KEY: str = ""
+
     # JWT
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_SECONDS: int = 60 * 60 * 24
