@@ -24,6 +24,8 @@ from app.api.routes.agents import get_active_user
 from app.auth.jwt import AccessTokenPayload
 from app.models.notifications import Notification, NotificationType
 from app.models.users import User
+from app.notifications.events import Category, Channel
+from app.notifications.preferences import ChannelSwitches, merge, resolve
 from app.notifications.realtime import notification_hub
 from app.services.notification_service import NotificationService
 
@@ -70,6 +72,22 @@ class ReadAllResponse(APIModel):
     updated: int
 
 
+class PreferencesRead(APIModel):
+    """Every category with each channel's switch (defaults filled in)."""
+
+    categories: dict[Category, dict[Channel, bool]]
+
+
+class PreferencesUpdate(APIModel):
+    """Switches to change; omitted categories and channels keep their value."""
+
+    categories: dict[Category, ChannelSwitches]
+
+
+def _preferences_read(user: User) -> PreferencesRead:
+    return PreferencesRead(categories=resolve(user.notification_preferences))
+
+
 def serialize_notification(notification: Notification) -> NotificationRead:
     return NotificationRead(
         id=notification.id,
@@ -104,6 +122,28 @@ async def list_notifications(
             hasNext=result.meta.has_next,
         ),
     )
+
+
+@router.get("/preferences", response_model=PreferencesRead)
+async def get_notification_preferences(
+    current_user: User = Depends(get_active_user),
+) -> PreferencesRead:
+    """The user's channel switches per category. Security notices are always emailed."""
+    return _preferences_read(current_user)
+
+
+@router.put("/preferences", response_model=PreferencesRead)
+async def update_notification_preferences(
+    payload: PreferencesUpdate,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> PreferencesRead:
+    """Change channel switches; returns the full resolved matrix."""
+    current_user.notification_preferences = merge(
+        current_user.notification_preferences, payload.categories
+    )
+    await db.flush()
+    return _preferences_read(current_user)
 
 
 @router.patch("/{notification_id}/read", response_model=NotificationRead)
