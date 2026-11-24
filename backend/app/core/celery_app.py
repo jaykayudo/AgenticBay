@@ -27,6 +27,8 @@ celery_app = Celery("agentic_bay", broker=settings.REDIS_URL)
 celery_app.conf.update(
     task_default_queue=QUEUE_DEFAULT,
     task_queues=(Queue(QUEUE_DEFAULT), Queue(QUEUE_SETTLEMENT), Queue(QUEUE_NOTIFICATIONS)),
+    # Filled by @tracked_task: task name -> {"queue": ...}
+    task_routes={},
     # Results live in task_runs (Postgres), not in the broker.
     task_ignore_result=True,
     # Tasks are idempotent, so redelivery after a worker crash is safe.

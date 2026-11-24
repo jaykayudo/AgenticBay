@@ -17,6 +17,7 @@ from app.models.sessions import (
     Session,
     SessionPhase,
 )
+from app.models.task_runs import TaskRun
 from app.models.users import User, UserRole, UserStatus
 from app.models.wallets import (
     EscrowWallet,
@@ -29,6 +30,7 @@ from app.models.wallets import (
 __all__ = [
     # Platform
     "DeploymentMeta",
+    "TaskRun",
     # Base
     "Base",
     "BaseModel",
