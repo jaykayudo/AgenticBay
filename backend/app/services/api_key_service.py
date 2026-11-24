@@ -11,16 +11,16 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.providers.email_otp import EmailDelivery, EmailMessage
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.redis import get_redis
 from app.core.security import hash_password
 from app.models.api_keys import ApiKey, ApiKeyAuditAction, ApiKeyEnvironment, ApiKeyPermission
 from app.models.users import UserStatus
+from app.notifications.email_transports import EmailMessage
+from app.notifications.providers import get_email_transport
 from app.repositories.api_key_repo import ApiKeyRepository
 from app.repositories.user_repo import UserRepository
-from app.services.email_service import ResendEmailDelivery
 
 logger = logging.getLogger(__name__)
 
@@ -425,12 +425,11 @@ class ApiKeyService:
             if user is None:
                 return
 
-            delivery = ResendEmailDelivery() if settings.RESEND_API_KEY else EmailDelivery()
-            await delivery.send(
+            await get_email_transport().send(
                 EmailMessage(
-                    to_email=user.email,
+                    to=[user.email],
                     subject=subject,
-                    body=(
+                    text=(
                         f"Your API key '{api_key.name}' ({api_key.key_prefix}...) was "
                         f"{action}.\nEnvironment: {api_key.environment.value}\n"
                         f"IP address: {ip or 'unknown'}\n"

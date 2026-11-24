@@ -24,6 +24,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
+from app.notifications.providers import get_email_transport
 from app.tasks.agent_health_tasks import health_check_all_agents_task
 from app.tasks.api_key_tasks import cleanup_old_audit_logs_task, expire_old_keys_task
 from app.tasks.invoice_tasks import (
@@ -37,6 +38,8 @@ from app.websocket.user_agent_chat import router as user_agent_ws_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    # Resolve the email transport now, so missing email config fails startup (D-62).
+    get_email_transport()
 
     tasks = [
         asyncio.create_task(expire_unpaid_invoices_task()),

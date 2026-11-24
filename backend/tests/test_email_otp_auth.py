@@ -31,14 +31,14 @@ from app.auth.otp_store import (
 )
 from app.auth.providers.email_otp import (
     CircleWalletService,
-    EmailDelivery,
-    EmailMessage,
     EmailOTPProvider,
 )
 from app.auth.rate_limiter import OTPSendRateLimiter
 from app.main import app
 from app.models.auth_session import AuthSession
 from app.models.users import User, UserRole, UserStatus
+from app.notifications.email_transports import EmailMessage
+from tests.fakes import RecordingEmailTransport
 
 
 class FakeScalarResult:
@@ -205,14 +205,6 @@ class FakeRedis:
         return True
 
 
-class FakeEmailDelivery(EmailDelivery):
-    def __init__(self):
-        self.messages: list[EmailMessage] = []
-
-    async def send(self, message: EmailMessage) -> None:
-        self.messages.append(message)
-
-
 class FakeCircleWalletService(CircleWalletService):
     def __init__(self):
         self.calls: list[tuple[str, str]] = []
@@ -250,25 +242,25 @@ def build_provider(
     EmailOTPProvider,
     FakeAsyncSessionStore,
     FakeRedis,
-    FakeEmailDelivery,
+    RecordingEmailTransport,
     FakeCircleWalletService,
 ]:
     db = FakeAsyncSessionStore(users=users)
     redis = FakeRedis()
-    email_delivery = FakeEmailDelivery()
+    email_delivery = RecordingEmailTransport()
     wallet_service = FakeCircleWalletService()
     provider = EmailOTPProvider(
         db=db,
         otp_store=OTPStore(redis),
         rate_limiter=OTPSendRateLimiter(redis),
-        email_delivery=email_delivery,
+        email_transport=email_delivery,
         circle_wallet_service=wallet_service,
     )
     return provider, db, redis, email_delivery, wallet_service
 
 
 def extract_code(message: EmailMessage) -> str:
-    match = re.search(r"\b(\d{6})\b", message.body)
+    match = re.search(r"\b(\d{6})\b", message.text)
     assert match is not None
     return match.group(1)
 

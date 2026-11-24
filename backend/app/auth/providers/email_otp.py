@@ -13,26 +13,10 @@ from app.auth.session_manager import IssuedTokenPair, SessionManager
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.users import User, UserStatus
+from app.notifications.email_transports import EmailMessage, EmailTransport
 from app.services.circle_client import CircleClient
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(slots=True)
-class EmailMessage:
-    to_email: str
-    subject: str
-    body: str
-
-
-class EmailDelivery:
-    async def send(self, message: EmailMessage) -> None:
-        logger.info(
-            "Sending OTP email to %s: %s\n%s",
-            message.to_email,
-            message.subject,
-            message.body,
-        )
 
 
 class CircleWalletService:
@@ -73,13 +57,13 @@ class EmailOTPProvider:
         db: AsyncSession,
         otp_store: OTPStore,
         rate_limiter: OTPSendRateLimiter,
-        email_delivery: EmailDelivery,
+        email_transport: EmailTransport,
         circle_wallet_service: CircleWalletService,
     ):
         self.db = db
         self.otp_store = otp_store
         self.rate_limiter = rate_limiter
-        self.email_delivery = email_delivery
+        self.email_transport = email_transport
         self.circle_wallet_service = circle_wallet_service
 
     async def send_otp(self, email: str) -> str:
@@ -87,7 +71,7 @@ class EmailOTPProvider:
         await self.rate_limiter.consume(normalized_email)
         code = generate_otp_code()
         await self.otp_store.store_code(normalized_email, code)
-        await self.email_delivery.send(self._build_email_message(normalized_email, code))
+        await self.email_transport.send(self._build_email_message(normalized_email, code))
         return normalized_email
 
     async def verify_otp(
@@ -142,4 +126,4 @@ class EmailOTPProvider:
             "This code expires in 10 minutes.\n\n"
             "If you did not request this code, you can safely ignore this email."
         )
-        return EmailMessage(to_email=email, subject=subject, body=body)
+        return EmailMessage(to=[email], subject=subject, text=body)

@@ -16,6 +16,9 @@ os.environ["SECRET_KEY"] = "test-secret-key-for-testing-only-32c"
 os.environ["JWT_SECRET"] = "test-jwt-secret-for-testing-only-32c"
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost/testdb"
 os.environ["DATABASE_URL_SYNC"] = "postgresql+psycopg2://test:test@localhost/testdb"
+# Never send real email from tests, whatever a local .env says.
+os.environ["USE_CONSOLE_DELIVERY"] = "true"
+os.environ["RESEND_API_KEY"] = ""
 
 import uuid
 from decimal import Decimal

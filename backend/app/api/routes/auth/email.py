@@ -8,12 +8,12 @@ from app.api.deps import get_session
 from app.auth.otp_store import OTPError, OTPStore
 from app.auth.providers.email_otp import (
     CircleWalletService,
-    EmailDelivery,
     EmailOTPProvider,
 )
 from app.auth.rate_limiter import OTPSendRateLimiter, OTPSendRateLimitError
-from app.core.config import settings
 from app.core.redis import get_redis
+from app.notifications.email_transports import EmailTransport
+from app.notifications.providers import get_email_transport
 from app.schemas.auth import (
     AuthenticatedUserRead,
     RateLimitErrorResponse,
@@ -22,7 +22,6 @@ from app.schemas.auth import (
     VerifyOTPRequest,
     VerifyOTPResponse,
 )
-from app.services.email_service import ResendEmailDelivery
 
 router = APIRouter(prefix="/auth/email", tags=["auth"])
 
@@ -38,19 +37,13 @@ def _request_metadata(request: Request) -> tuple[str | None, str | None]:
     return request.headers.get("user-agent"), ip_address
 
 
-def get_email_delivery() -> EmailDelivery:
-    if settings.RESEND_API_KEY:
-        return ResendEmailDelivery()
-    return EmailDelivery()
-
-
 def get_circle_wallet_service() -> CircleWalletService:
     return CircleWalletService()
 
 
 async def get_email_otp_provider(
     db: AsyncSession = Depends(get_session),
-    email_delivery: EmailDelivery = Depends(get_email_delivery),
+    email_transport: EmailTransport = Depends(get_email_transport),
     circle_wallet_service: CircleWalletService = Depends(get_circle_wallet_service),
 ) -> EmailOTPProvider:
     redis = await get_redis()
@@ -58,7 +51,7 @@ async def get_email_otp_provider(
         db=db,
         otp_store=OTPStore(redis),
         rate_limiter=OTPSendRateLimiter(redis),
-        email_delivery=email_delivery,
+        email_transport=email_transport,
         circle_wallet_service=circle_wallet_service,
     )
 

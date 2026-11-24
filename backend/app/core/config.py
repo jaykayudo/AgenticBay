@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     EMAIL_OTP_MAX_ATTEMPTS: int = 5
     EMAIL_OTP_RATE_LIMIT_WINDOW_SECONDS: int = 60 * 15
     EMAIL_OTP_RATE_LIMIT_MAX_REQUESTS: int = 3
+    # true: print emails to stdout instead of sending them. Refused in MAINNET (Phase 2).
+    # false: RESEND_API_KEY is required, or the process refuses to start.
+    USE_CONSOLE_DELIVERY: bool = False
     RESEND_API_KEY: str = ""
     EMAIL_FROM_ADDRESS: str = "noreply@agentic.bay"
 
