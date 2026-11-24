@@ -13,6 +13,7 @@ import os
 os.environ["APP_ENV"] = "testing"
 os.environ["NETWORK_MODE"] = "LOCAL"
 os.environ["OUTBOX_DISPATCH_ON_COMMIT"] = "false"
+os.environ["PASSWORD_BREACH_CHECK_ENABLED"] = "false"
 os.environ["DEBUG"] = "true"
 os.environ["SECRET_KEY"] = "test-secret-key-for-testing-only-32c"
 os.environ["JWT_SECRET"] = "test-jwt-secret-for-testing-only-32c"

@@ -160,14 +160,17 @@ class SessionManager:
         *,
         reason: str,
         revoked_at: datetime | None = None,
+        except_session_id: UUID | str | None = None,
     ) -> int:
+        """Revoke every active session of the user, optionally keeping the current one."""
         now = revoked_at or _now()
-        result = await self.db.scalars(
-            select(AuthSession).where(
-                AuthSession.user_id == user_id,
-                AuthSession.is_active.is_(True),
-            )
+        statement = select(AuthSession).where(
+            AuthSession.user_id == user_id,
+            AuthSession.is_active.is_(True),
         )
+        if except_session_id is not None:
+            statement = statement.where(AuthSession.id != UUID(str(except_session_id)))
+        result = await self.db.scalars(statement)
         sessions = list(result)
         for session in sessions:
             self._revoke_session(session, reason=reason, revoked_at=now)

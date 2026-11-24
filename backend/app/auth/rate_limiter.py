@@ -22,12 +22,14 @@ class OTPSendRateLimitResult:
 
 
 class OTPSendRateLimiter:
-    def __init__(self, redis: Any):
-        self.redis = redis
+    """Caps how many emails go to one address per window. `prefix` separates email kinds."""
 
-    @staticmethod
-    def _key(email: str) -> str:
-        return f"otp_rate:{normalize_email(email)}"
+    def __init__(self, redis: Any, *, prefix: str = "otp_rate"):
+        self.redis = redis
+        self.prefix = prefix
+
+    def _key(self, email: str) -> str:
+        return f"{self.prefix}:{normalize_email(email)}"
 
     async def consume(self, email: str) -> OTPSendRateLimitResult:
         key = self._key(email)

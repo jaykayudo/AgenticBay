@@ -24,3 +24,55 @@ class RecordingEmailQueue:
         """Route `delivery.enqueue_email` here (conftest restores it after each test)."""
         delivery.enqueue_email = self.enqueue  # type: ignore[assignment]
         return self
+
+
+class FakeRedis:
+    """Enough of redis.asyncio for auth flows: strings, counters, TTLs (time doesn't pass)."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+        self.ttls: dict[str, int | None] = {}
+
+    async def set(
+        self, key: str, value: Any, ex: int | None = None, nx: bool = False
+    ) -> bool | None:
+        if nx and key in self.values:
+            return None
+        self.values[key] = str(value)
+        self.ttls[key] = ex
+        return True
+
+    async def get(self, key: str) -> str | None:
+        return self.values.get(key)
+
+    async def getdel(self, key: str) -> str | None:
+        self.ttls.pop(key, None)
+        return self.values.pop(key, None)
+
+    async def delete(self, *keys: str) -> int:
+        removed = 0
+        for key in keys:
+            removed += self.values.pop(key, None) is not None
+            self.ttls.pop(key, None)
+        return removed
+
+    async def incr(self, key: str) -> int:
+        value = int(self.values.get(key, "0")) + 1
+        self.values[key] = str(value)
+        self.ttls.setdefault(key, None)
+        return value
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        if key not in self.values:
+            return False
+        self.ttls[key] = seconds
+        return True
+
+    async def ttl(self, key: str) -> int:
+        if key not in self.values:
+            return -2
+        ttl = self.ttls.get(key)
+        return -1 if ttl is None else ttl
+
+    async def exists(self, *keys: str) -> int:
+        return sum(key in self.values for key in keys)

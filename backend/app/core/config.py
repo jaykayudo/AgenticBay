@@ -112,6 +112,18 @@ class Settings(BaseSettings):
     # How long a validated key lookup stays cached in Redis
     API_KEY_CACHE_TTL_SECONDS: int = 60
 
+    # Email + password sign-in (D-29)
+    PASSWORD_MIN_LENGTH: int = 10
+    # Failed logins per email before the account is locked, and for how long
+    LOGIN_MAX_FAILURES: int = 5
+    LOGIN_LOCKOUT_SECONDS: int = 900
+    # Login attempts allowed per IP per window, across all emails
+    LOGIN_IP_MAX_ATTEMPTS: int = 30
+    LOGIN_IP_WINDOW_SECONDS: int = 900
+    PASSWORD_RESET_EXPIRE_SECONDS: int = 1800
+    # Reject passwords found in breaches (HIBP k-anonymity range API; fails open)
+    PASSWORD_BREACH_CHECK_ENABLED: bool = True
+
     # Email OTP auth
     EMAIL_OTP_EXPIRE_SECONDS: int = 60 * 10
     EMAIL_OTP_MAX_ATTEMPTS: int = 5

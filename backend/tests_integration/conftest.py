@@ -54,6 +54,7 @@ def _configure_environment() -> None:
             "REDIS_URL": test_redis,
             "USE_CONSOLE_DELIVERY": "true",
             "RESEND_API_KEY": "",
+            "PASSWORD_BREACH_CHECK_ENABLED": "false",
             "OUTBOX_DISPATCH_ON_COMMIT": "false",  # tests call the dispatcher directly
         }
     )

@@ -32,22 +32,24 @@ def generate_otp_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
-def _hash_otp(email: str, code: str) -> str:
-    payload = f"{settings.SECRET_KEY}:otp:{email}:{code}"
+def _hash_otp(email: str, code: str, purpose: str = "otp") -> str:
+    payload = f"{settings.SECRET_KEY}:{purpose}:{email}:{code}"
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
 class OTPStore:
-    def __init__(self, redis: Any):
-        self.redis = redis
+    """One-time email codes. `purpose` separates code spaces (sign-in vs verification)."""
 
-    @staticmethod
-    def _key(email: str) -> str:
-        return f"otp:{normalize_email(email)}"
+    def __init__(self, redis: Any, *, purpose: str = "otp"):
+        self.redis = redis
+        self.purpose = purpose
+
+    def _key(self, email: str) -> str:
+        return f"{self.purpose}:{normalize_email(email)}"
 
     async def store_code(self, email: str, code: str) -> None:
         normalized_email = normalize_email(email)
-        payload = {"code_hash": _hash_otp(normalized_email, code), "attempts": 0}
+        payload = {"code_hash": _hash_otp(normalized_email, code, self.purpose), "attempts": 0}
         await self.redis.set(
             self._key(normalized_email),
             json.dumps(payload),
@@ -62,7 +64,7 @@ class OTPStore:
             raise OTPExpiredError("OTP code has expired. Request a new code.")
 
         payload = json.loads(raw_payload)
-        provided_hash = _hash_otp(normalized_email, code)
+        provided_hash = _hash_otp(normalized_email, code, self.purpose)
         expected_hash = str(payload["code_hash"])
 
         if secrets.compare_digest(provided_hash, expected_hash):
