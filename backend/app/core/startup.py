@@ -34,8 +34,18 @@ async def check_deployment_mode(db: AsyncSession) -> None:
         )
 
 
+def check_admin_secret() -> None:
+    """Admin tokens need their own strong secret (D-30)."""
+    secret = settings.ADMIN_JWT_SECRET
+    if len(secret) < 32:
+        raise StartupCheckError("ADMIN_JWT_SECRET must be set to at least 32 characters")
+    if secret in {settings.SECRET_KEY, settings.JWT_SECRET}:
+        raise StartupCheckError("ADMIN_JWT_SECRET must differ from SECRET_KEY and JWT_SECRET")
+
+
 async def run_startup_checks() -> None:
-    """Email delivery (D-62) first, then the database's network mode (D-59)."""
+    """Admin secret, email delivery (D-62), then the database's network mode (D-59)."""
+    check_admin_secret()
     try:
         get_email_transport()
     except EmailConfigurationError as exc:

@@ -112,6 +112,18 @@ class Settings(BaseSettings):
     # How long a validated key lookup stays cached in Redis
     API_KEY_CACHE_TTL_SECONDS: int = 60
 
+    # Admin sign-in (D-30): its own JWT secret (required, at least 32 characters, different
+    # from SECRET_KEY and JWT_SECRET), short sessions, TOTP and step-up.
+    ADMIN_JWT_SECRET: str = ""
+    ADMIN_ACCESS_TOKEN_SECONDS: int = 900
+    ADMIN_REFRESH_TOKEN_SECONDS: int = 8 * 60 * 60
+    ADMIN_MFA_TOKEN_SECONDS: int = 300
+    ADMIN_STEP_UP_SECONDS: int = 300
+    ADMIN_LOGIN_MAX_FAILURES: int = 5
+    ADMIN_LOCKOUT_SECONDS: int = 900
+    # The admin access cookie (read only by /admin/auth/verify for the Flower proxy)
+    ADMIN_COOKIE_SECURE: bool = True
+
     # Email + password sign-in (D-29)
     PASSWORD_MIN_LENGTH: int = 10
     # Failed logins per email before the account is locked, and for how long

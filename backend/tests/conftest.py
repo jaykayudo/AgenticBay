@@ -12,6 +12,8 @@ import os
 # construct the Settings object without requiring a real .env file.
 os.environ["APP_ENV"] = "testing"
 os.environ["NETWORK_MODE"] = "LOCAL"
+os.environ["ADMIN_JWT_SECRET"] = "test-admin-jwt-secret-for-testing-only-0123456789"
+os.environ["KEY_MASTER_KEY"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 os.environ["OUTBOX_DISPATCH_ON_COMMIT"] = "false"
 os.environ["PASSWORD_BREACH_CHECK_ENABLED"] = "false"
 os.environ["DEBUG"] = "true"

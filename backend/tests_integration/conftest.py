@@ -60,6 +60,8 @@ def _configure_environment() -> None:
     )
     os.environ.setdefault("SECRET_KEY", "integration-secret-key-not-for-production")
     os.environ.setdefault("JWT_SECRET", "integration-jwt-secret-not-for-production")
+    os.environ.setdefault("ADMIN_JWT_SECRET", "integration-admin-jwt-secret-not-for-production-0")
+    os.environ.setdefault("KEY_MASTER_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 
 
 _configure_environment()
