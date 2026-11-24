@@ -12,6 +12,7 @@ from app.api.routes import (
     admin_admins_router,
     admin_auth_router,
     admin_router,
+    admin_settings_router,
     agents_router,
     api_keys_router,
     auth_router,
@@ -67,6 +68,7 @@ app.include_router(api_keys_router, prefix="/api")
 app.include_router(marketplace_router, prefix="/api")
 app.include_router(admin_auth_router, prefix="/api")
 app.include_router(admin_admins_router, prefix="/api")
+app.include_router(admin_settings_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(notifications_router, prefix="/api")
 app.include_router(wallet_router, prefix="/api")

@@ -11,6 +11,7 @@ then use `uv run python -m app.cli settings get|set|list`.
 
 from __future__ import annotations
 
+import enum
 import json
 import logging
 import uuid
@@ -49,14 +50,22 @@ class UnknownSettingError(KeyError):
     """No setting is declared under this key."""
 
 
+class SettingScope(enum.StrEnum):
+    """Who may change a setting (D-60): FINANCE for money keys, OPS for the rest."""
+
+    MONEY = "money"
+    OPERATIONS = "operations"
+
+
 @dataclass(frozen=True)
 class Setting(Generic[T]):
-    """One declared setting: its key, schema, default and meaning."""
+    """One declared setting: its key, schema, default, meaning and scope."""
 
     key: str
     adapter: TypeAdapter[T]
     default: T
     description: str
+    scope: SettingScope = SettingScope.OPERATIONS
     schema_version: int = 1
 
     def validate(self, value: Any) -> T:
@@ -74,13 +83,20 @@ class SettingsRegistry:
         self._settings: dict[str, Setting[Any]] = {}
 
     def define(
-        self, key: str, schema: Any, default: T, description: str, *, schema_version: int = 1
+        self,
+        key: str,
+        schema: Any,
+        default: T,
+        description: str,
+        *,
+        scope: SettingScope = SettingScope.OPERATIONS,
+        schema_version: int = 1,
     ) -> Setting[T]:
         """Declare a key. The default must satisfy the schema."""
         if key in self._settings:
             raise ValueError(f"setting {key} is already defined")
         setting: Setting[T] = Setting(
-            key, TypeAdapter(schema), default, description, schema_version
+            key, TypeAdapter(schema), default, description, scope, schema_version
         )
         setting.validate(default)
         self._settings[key] = setting
@@ -203,21 +219,28 @@ INVOICE_MIN_AMOUNT: Setting[AmountMap] = define(
     AmountMap,
     {},
     "Smallest invoice total per chain and token, in base units (C-3, used from 7).",
+    scope=SettingScope.MONEY,
 )
 DEPOSIT_DUST_THRESHOLD: Setting[AmountMap] = define(
     "deposit.dust_threshold",
     AmountMap,
     {},
     "Underpayment tolerated per chain and token, in base units; missing or 0 = exact (7).",
+    scope=SettingScope.MONEY,
 )
 FEES_PLATFORM_FEE_BPS = define(
-    "fees.platform_fee_bps", BasisPoints, 500, "Platform fee in basis points; 500 = 5 % (7)."
+    "fees.platform_fee_bps",
+    BasisPoints,
+    500,
+    "Platform fee in basis points; 500 = 5 % (7).",
+    scope=SettingScope.MONEY,
 )
 REFUNDS_HOLD_HOURS = define(
     "refunds.hold_hours",
     PositiveInt,
     24,
     "Hours a refund with no destination is held before it becomes unclaimed (9).",
+    scope=SettingScope.MONEY,
 )
 DISPUTES_REMINDER_HOURS = define(
     "disputes.reminder_hours",
@@ -234,6 +257,7 @@ ESCROW_COOLDOWN_DAYS = define(
     NonNegativeInt,
     7,
     "Days a released escrow address rests before reuse (6).",
+    scope=SettingScope.MONEY,
 )
 OUTBOX_MAX_ATTEMPTS = define(
     "outbox.max_attempts",
