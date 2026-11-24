@@ -32,6 +32,8 @@ dependencies = [
     "numpy>=2.4.4",
     "resend>=2.29.0",
     "circle-developer-controlled-wallets>=9.3.3",
+    "celery[redis]>=5.4",
+    "flower>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -94,6 +96,12 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["circle.*"]
 ignore_errors = true
+
+# Celery and kombu are untyped: allow their decorators and constructors in our task modules.
+[[tool.mypy.overrides]]
+module = ["app.worker", "app.core.celery_app", "app.tasks.*"]
+disallow_untyped_decorators = false
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
