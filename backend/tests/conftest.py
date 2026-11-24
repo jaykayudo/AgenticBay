@@ -11,6 +11,7 @@ import os
 # Must be set before any app module is imported so pydantic-settings can
 # construct the Settings object without requiring a real .env file.
 os.environ["APP_ENV"] = "testing"
+os.environ["NETWORK_MODE"] = "LOCAL"
 os.environ["DEBUG"] = "true"
 os.environ["SECRET_KEY"] = "test-secret-key-for-testing-only-32c"
 os.environ["JWT_SECRET"] = "test-jwt-secret-for-testing-only-32c"

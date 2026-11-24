@@ -7,6 +7,8 @@ import io
 import pytest
 
 from app.core.config import settings
+from app.core.modes import NetworkMode
+from app.core.startup import StartupCheckError
 from app.main import app, lifespan
 from app.notifications.email_transports import (
     ConsoleEmailTransport,
@@ -20,8 +22,10 @@ from app.notifications.providers import (
 )
 
 
-def _config(*, console: bool, key: str):
-    return settings.model_copy(update={"USE_CONSOLE_DELIVERY": console, "RESEND_API_KEY": key})
+def _config(*, console: bool, key: str, mode: NetworkMode = NetworkMode.LOCAL):
+    return settings.model_copy(
+        update={"USE_CONSOLE_DELIVERY": console, "RESEND_API_KEY": key, "NETWORK_MODE": mode}
+    )
 
 
 def test_console_flag_selects_console_even_with_a_resend_key() -> None:
@@ -37,6 +41,18 @@ def test_resend_selected_when_flag_off_and_key_set() -> None:
 def test_flag_off_without_key_refuses_to_build() -> None:
     with pytest.raises(EmailConfigurationError, match="USE_CONSOLE_DELIVERY"):
         build_email_transport(_config(console=False, key=""))
+
+
+@pytest.mark.parametrize("mode", [NetworkMode.LOCAL, NetworkMode.DEMO, NetworkMode.TESTNET])
+def test_console_is_allowed_outside_mainnet(mode: NetworkMode) -> None:
+    assert isinstance(
+        build_email_transport(_config(console=True, key="", mode=mode)), ConsoleEmailTransport
+    )
+
+
+def test_console_is_refused_in_mainnet() -> None:
+    with pytest.raises(EmailConfigurationError, match="MAINNET"):
+        build_email_transport(_config(console=True, key="re_key", mode=NetworkMode.MAINNET))
 
 
 def test_console_selection_logs_a_warning(caplog: pytest.LogCaptureFixture) -> None:
@@ -85,7 +101,7 @@ async def test_app_refuses_to_start_without_email_delivery(
     monkeypatch.setattr(settings, "RESEND_API_KEY", "")
     get_email_transport.cache_clear()
     try:
-        with pytest.raises(EmailConfigurationError):
+        with pytest.raises(StartupCheckError, match="USE_CONSOLE_DELIVERY"):
             async with lifespan(app):
                 pass
     finally:

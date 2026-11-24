@@ -6,6 +6,7 @@ import logging
 from functools import lru_cache
 
 from app.core.config import Settings, settings
+from app.core.modes import NetworkMode
 from app.notifications.email_transports import (
     ConsoleEmailTransport,
     EmailTransport,
@@ -25,8 +26,13 @@ def build_email_transport(config: Settings) -> EmailTransport:
     - `USE_CONSOLE_DELIVERY=true`: console, even when a Resend key is set.
     - otherwise `RESEND_API_KEY` set: Resend.
     - otherwise: `EmailConfigurationError`. There is no silent fallback to the console.
+    - console in MAINNET: `EmailConfigurationError`.
     """
     if config.USE_CONSOLE_DELIVERY:
+        if config.NETWORK_MODE == NetworkMode.MAINNET:
+            raise EmailConfigurationError(
+                "USE_CONSOLE_DELIVERY=true is not allowed when NETWORK_MODE=MAINNET"
+            )
         logger.warning("Email delivery: CONSOLE — emails are not sent")
         return ConsoleEmailTransport()
     if config.RESEND_API_KEY:

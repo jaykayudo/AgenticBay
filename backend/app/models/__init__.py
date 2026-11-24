@@ -4,6 +4,7 @@ from app.models.api_keys import ApiKey, ApiKeyEnvironment
 from app.models.auth import AuthProviderType, UserAuthProvider
 from app.models.auth_session import AuthSession
 from app.models.base import Base, BaseModel
+from app.models.deployment import DeploymentMeta
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job, JobStatus
 from app.models.notifications import Notification, NotificationType
@@ -26,6 +27,8 @@ from app.models.wallets import (
 )
 
 __all__ = [
+    # Platform
+    "DeploymentMeta",
     # Base
     "Base",
     "BaseModel",

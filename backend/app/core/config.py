@@ -6,6 +6,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.modes import NetworkMode
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -18,6 +20,8 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "Agentic Bay"
     APP_ENV: Literal["development", "staging", "production", "testing"] = "development"
+    # Required: which networks this deployment uses. Must match deployment_meta (D-59).
+    NETWORK_MODE: NetworkMode
     DEBUG: bool = False
     SECRET_KEY: str
     JWT_SECRET: str
@@ -28,6 +32,8 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     # Database
+    # Celery workers set this: no pooled connections survive a fork or cross event loops.
+    DB_NULL_POOL: bool = False
     DATABASE_URL: str
     DATABASE_URL_SYNC: str
 

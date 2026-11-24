@@ -40,7 +40,7 @@ _engine_kwargs: dict[str, Any] = {
     "echo": settings.DEBUG,
     "pool_pre_ping": True,
 }
-if settings.APP_ENV == "testing":
+if settings.APP_ENV == "testing" or settings.DB_NULL_POOL:
     _engine_kwargs["poolclass"] = NullPool
 else:
     _engine_kwargs["pool_size"] = 10
