@@ -1,3 +1,10 @@
+from app.models.admin import (
+    AdminAuditLog,
+    AdminRecoveryCode,
+    AdminRefreshToken,
+    AdminRole,
+    AdminUser,
+)
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.analytics import AgentAnalytic, AnalyticPeriod
 from app.models.api_keys import ApiKey, ApiKeyEnvironment
@@ -31,6 +38,12 @@ from app.models.wallets import (
 )
 
 __all__ = [
+    # Admin
+    "AdminAuditLog",
+    "AdminRecoveryCode",
+    "AdminRefreshToken",
+    "AdminRole",
+    "AdminUser",
     # Platform
     "DeploymentMeta",
     "OutboxEvent",
