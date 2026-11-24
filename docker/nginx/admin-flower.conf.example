@@ -1,0 +1,44 @@
+# Flower behind the reverse proxy with admin auth (D-55).
+#
+# Every request to /admin/flower/ is checked by an auth sub-request to the backend:
+# 204 only for an active SUPERADMIN session (password + TOTP passed). The browser
+# carries the session in the HttpOnly `admin_access` cookie set at admin sign-in.
+# Flower's own basic auth stays on as a second layer; the proxy supplies it, so
+# admins never see it, and anyone reaching Flower without the proxy still needs it.
+#
+# Put this inside the `server { ... }` block that serves the API and admin UI.
+# Replace FLOWER_BASIC_AUTH_BASE64 with `printf 'user:password' | base64`
+# (the same credentials as FLOWER_BASIC_AUTH in the root .env).
+
+location = /_admin_flower_auth {
+    internal;
+    proxy_pass http://backend:8000/api/admin/auth/verify;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Cookie $http_cookie;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+
+location /admin/flower/ {
+    auth_request /_admin_flower_auth;
+    error_page 401 = @admin_sign_in;
+    error_page 403 = @admin_forbidden;
+
+    proxy_pass http://flower:5555;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Authorization "Basic FLOWER_BASIC_AUTH_BASE64";
+
+    # Flower's live updates use WebSockets
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
+
+location @admin_sign_in {
+    return 302 /admin/login?next=$request_uri;
+}
+
+location @admin_forbidden {
+    return 403 "Flower is for superadmins only.\n";
+}

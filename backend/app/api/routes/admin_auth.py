@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.admin.auth import (
+    AUD_ACCESS,
     AdminAuthService,
     AdminLockedError,
     AdminSession,
@@ -17,6 +18,7 @@ from app.admin.auth import (
     InvalidAdminTokenError,
     InvalidTotpError,
     TotpStateError,
+    decode_token,
 )
 from app.admin.deps import AdminContext, client_ip, get_admin_auth, get_admin_context
 from app.auth.passwords import PasswordPolicyError
@@ -231,6 +233,30 @@ async def admin_logout(
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(ACCESS_COOKIE, path="/")
     return response
+
+
+@router.get("/verify", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def admin_verify_for_proxy(
+    request: Request,
+    service: AdminAuthService = Depends(get_admin_auth),
+) -> Response:
+    """For the reverse proxy's auth sub-request in front of Flower (D-55).
+
+    204 only for an active SUPERADMIN session (so TOTP was passed); 401 without a valid
+    session, 403 for other roles. Reads the `admin_access` cookie a browser sends,
+    or a bearer token.
+    """
+    authorization = request.headers.get("authorization", "")
+    token = authorization.removeprefix("Bearer ").strip() or request.cookies.get(ACCESS_COOKIE)
+    if not token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Admin sign-in required.")
+    try:
+        admin = await service.session_admin(decode_token(token, AUD_ACCESS))
+    except InvalidAdminTokenError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+    if admin.role != AdminRole.SUPERADMIN:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Flower is for superadmins only.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", response_model=AdminRead)
