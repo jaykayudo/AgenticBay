@@ -227,9 +227,7 @@ class AgentService:
             new_base_url = normalize_base_url(str(updates["base_url"]))
             if agent.status != AgentStatus.DRAFT:
                 # A verified agent must pass the full check at its new address first.
-                verification = await self.validator.verify(
-                    new_base_url, agent.orchestrator_api_key
-                )
+                verification = await self.validator.verify(new_base_url, agent.orchestrator_api_key)
                 agent.capabilities_cache = verification.capabilities
                 agent.agent_version = verification.health.agent_version
             agent.base_url = new_base_url

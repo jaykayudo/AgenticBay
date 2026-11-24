@@ -174,8 +174,6 @@ class MarketplaceUserAgent:
     async def _get_auto_pay_settings(self) -> AutoPaySettings:
         """Load the user's auto-pay settings from the database."""
         try:
-
-
             async with AsyncSessionLocal() as db:
                 repo = UserRepository(db)
                 user = await repo.get_by_id(uuid.UUID(self.user_id))

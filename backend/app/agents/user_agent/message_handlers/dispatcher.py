@@ -36,8 +36,7 @@ class OrchestratorMessageDispatcher:
         self.agent = agent
 
     async def dispatch(self, message: dict[str, Any]) -> None:
-        """Pick the handler for the message type and run it; unknown types are logged and ignored.
-        """
+        """Pick the handler for the message type and run it; unknown types are logged and ignored."""
         msg_type: str = message.get("type", "")
         handler_cls = _HANDLER_MAP.get(msg_type)
 

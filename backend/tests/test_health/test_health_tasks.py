@@ -71,7 +71,6 @@ async def test_set_cached_stores_correct_structure() -> None:
     key = call_args[0][0]
     payload_str = call_args[0][1]
 
-
     payload = json.loads(payload_str)
 
     assert f"agent_health:{agent_id}" == key
@@ -349,7 +348,6 @@ async def test_pre_connect_blocks_unhealthy_agent() -> None:
         patch.object(orchestrator.session_store, "save"),
     ):
         await orchestrator._handle_connect(state, message, fake_send)
-
 
     assert len(sent) == 1
     response = json.loads(sent[0])

@@ -250,8 +250,7 @@ class ApiKeyService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> ApiKey:
-        """Revoke the user's key, drop it from the validation cache, audit it and email the owner.
-        """
+        """Revoke the user's key, drop it from the validation cache, audit it and email the owner."""
         api_key = await self._owned_key(key_id, user_id)
 
         await self.repo.revoke(key_id, reason=reason)
@@ -284,8 +283,7 @@ class ApiKeyService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> CreatedApiKey:
-        """Replace the user's key with a new one carrying the same settings, and revoke the old one.
-        """
+        """Replace the user's key with a new one carrying the same settings, and revoke the old one."""
         old_key = await self._owned_key(key_id, user_id)
 
         # Revoke old key without committing yet

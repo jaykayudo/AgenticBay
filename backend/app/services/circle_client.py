@@ -62,7 +62,6 @@ def _fetch_public_key_sync() -> str:
     if not settings.CIRCLE_API_KEY:
         return ""
     try:
-
         cfg = CfgConfiguration(  # type: ignore[no-untyped-call]
             host=settings.CIRCLE_BASE_URL,
             access_token=settings.CIRCLE_API_KEY,
@@ -73,7 +72,9 @@ def _fetch_public_key_sync() -> str:
         logger.info("Fetched Circle public key from API (%d chars)", len(pem))
         return pem
     except Exception:
-        logger.warning("Could not fetch Circle public key; write operations will fail", exc_info=True)
+        logger.warning(
+            "Could not fetch Circle public key; write operations will fail", exc_info=True
+        )
         return ""
 
 
@@ -88,7 +89,6 @@ class CircleClient(PaymentGateway):
 
     def __init__(self) -> None:
         self._api_client = _build_api_client()
-
 
         self._wallets: WalletsApi = WalletsApi(self._api_client)  # type: ignore[no-untyped-call]
         self._transactions: TransactionsApi = TransactionsApi(self._api_client)  # type: ignore[no-untyped-call]

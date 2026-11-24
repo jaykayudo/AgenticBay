@@ -425,7 +425,6 @@ class OrchestratorAgent:
         state.pending_invoice_id = str(invoice.id)
         await self.session_store.save(state)
 
-
         await send(
             PaymentResponse(
                 type="PAYMENT",

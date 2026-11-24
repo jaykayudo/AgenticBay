@@ -153,15 +153,12 @@ class InvoiceService:
             return False
 
         async with AsyncSessionLocal() as session:
-
-
             result = await session.execute(
                 select(EscrowWallet).where(EscrowWallet.circle_wallet_id == wallet_id_str)
             )
             wallet = result.scalar_one_or_none()
             if not wallet or not wallet.locked_invoice_id:
                 return False
-
 
             repo = InvoiceRepository(session)
             invoice = await repo.get_by_id(wallet.locked_invoice_id)

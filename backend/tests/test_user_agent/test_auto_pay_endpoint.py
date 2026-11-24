@@ -79,7 +79,6 @@ def test_patch_auto_pay_updates_settings() -> None:
     async def fake_db():
         return FakeDB()
 
-
     app.dependency_overrides[get_current_user] = fake_user
     app.dependency_overrides[get_session] = fake_db
 

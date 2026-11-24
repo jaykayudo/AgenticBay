@@ -97,7 +97,6 @@ async def test_auto_pay_disabled_shows_confirmation_modal() -> None:
     assert modals[0]["data"]["amount"] == 0.5
     assert modals[0]["data"]["requires_response"] is True
 
-
     assert agent.state == AgentState.AWAITING_USER
 
 

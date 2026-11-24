@@ -154,7 +154,6 @@ async def _notify_owner(
     body: str,
 ) -> None:
     try:
-
         async with AsyncSessionLocal() as db:
             svc = NotificationService(db)
             await svc.create_notification(

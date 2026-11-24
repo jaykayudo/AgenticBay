@@ -72,7 +72,6 @@ class Settings(BaseSettings):
     @classmethod
     def parse_cors_origins(cls, v: str | list[str]) -> list[str]:
         if isinstance(v, str):
-
             result: list[str] = json.loads(v)
             return result
         return list(v)

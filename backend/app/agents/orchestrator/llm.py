@@ -151,8 +151,7 @@ class OrchestratorLLM:
     # 3. PAYMENT SUCCESS COMMAND FINDER
     # ──────────────────────────────────────────
     async def find_payment_success_command(self, capabilities: str) -> dict[str, Any]:
-        """Read a capability document and find the command that tells the agent a payment succeeded.
-        """
+        """Read a capability document and find the command that tells the agent a payment succeeded."""
         raw = await self._ask(
             system="""
                 You are analyzing a service agent's capability document.
