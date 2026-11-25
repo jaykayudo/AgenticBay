@@ -1,40 +1,48 @@
 """
-Provider-neutral interface for text-generation LLMs.
+Provider-neutral interface for LLMs (D-28).
 
 Every concrete provider (Anthropic, Ollama, DeepSeek, ...) subclasses
-``BaseLLMProvider`` and implements ``complete`` and ``aclose``. Callers only
-ever talk to this interface, so the provider can be swapped through config
-without touching business logic.
+``BaseLLMProvider`` and implements the protected ``_complete``,
+``_complete_with_tools`` and (optionally) ``_complete_native_json``. Callers only
+use the public methods, so the provider can be swapped through config without
+touching business logic.
 """
 
 from __future__ import annotations
 
 import abc
+import json
+import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from app.llm.types import ChatMessage, LLMResult, LLMUsage, ToolSpec
+
+logger = logging.getLogger(__name__)
 
 Role = Literal["user", "assistant"]
+M = TypeVar("M", bound=BaseModel)
+
+_CODE_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
+_MAX_ERROR_CHARS = 1500
 
 
 @dataclass(frozen=True)
 class LLMMessage:
-    """One conversation turn. The system prompt is passed separately."""
+    """One plain-text conversation turn. The system prompt is passed separately."""
 
     role: Role
     content: str
 
 
 @dataclass(frozen=True)
-class LLMUsage:
-    input_tokens: int = 0
-    output_tokens: int = 0
-
-
-@dataclass(frozen=True)
 class LLMResponse:
-    """Normalised result of a completion, whatever provider produced it."""
+    """Normalised result of a text completion, whatever provider produced it."""
 
     text: str
     model: str
@@ -43,11 +51,30 @@ class LLMResponse:
 
 
 class LLMProviderError(RuntimeError):
-    """Raised when a provider call fails or returns no usable text."""
+    """Raised when a provider call fails or returns no usable output."""
 
     def __init__(self, provider: str, message: str) -> None:
         super().__init__(f"[{provider}] {message}")
         self.provider = provider
+
+
+class LLMStructuredOutputError(LLMProviderError):
+    """`complete_structured` got no valid object within its attempt budget."""
+
+
+def strip_code_fence(text: str) -> str:
+    """The JSON inside a ```json fenced block, which many models emit; else the text."""
+    match = _CODE_FENCE.match(text.strip())
+    return match.group(1) if match else text.strip()
+
+
+def json_instructions(schema: dict[str, Any]) -> str:
+    """System-prompt suffix asking for a bare JSON object matching `schema`."""
+    return (
+        "\n\nRespond with only a JSON object that matches this JSON schema. "
+        "No prose, no code fences.\n"
+        f"{json.dumps(schema, separators=(',', ':'))}"
+    )
 
 
 class BaseLLMProvider(abc.ABC):
@@ -55,22 +82,64 @@ class BaseLLMProvider(abc.ABC):
     Contract every LLM provider must implement.
 
     Implementations must:
-      * translate ``system`` + ``messages`` into the provider's request format,
-      * return the model's answer text (never reasoning/thinking output) in
-        ``LLMResponse.text``,
+      * translate the system prompt and messages into the provider's format,
+      * return the model's answer (never reasoning/thinking output) as text,
       * raise ``LLMProviderError`` for transport errors, API errors, refusals
-        and responses that contain no text, so callers handle one error type.
+        and responses with no usable output, so callers handle one error type.
     """
 
     #: Short identifier used in config (``LLM_PROVIDER``) and error messages.
     provider_name: ClassVar[str]
+    #: True when ``_complete_native_json`` constrains output to a JSON schema.
+    supports_native_structured: ClassVar[bool] = False
 
     def __init__(self, model: str) -> None:
         if not model:
             raise ValueError(f"{type(self).__name__} requires a model name")
         self.model = model
 
+    # ── Provider hooks ──────────────────────────────────────────────────────────
+
     @abc.abstractmethod
+    async def _complete(
+        self,
+        *,
+        system: str,
+        messages: Sequence[LLMMessage],
+        max_tokens: int,
+        temperature: float | None = None,
+    ) -> LLMResponse:
+        """One text completion."""
+
+    @abc.abstractmethod
+    async def _complete_with_tools(
+        self,
+        *,
+        system: str,
+        messages: Sequence[ChatMessage],
+        tools: Sequence[ToolSpec],
+        max_tokens: int,
+        temperature: float | None = None,
+    ) -> LLMResult:
+        """One tool-calling turn."""
+
+    async def _complete_native_json(
+        self,
+        *,
+        system: str,
+        messages: Sequence[LLMMessage],
+        schema: type[BaseModel],
+        max_tokens: int,
+    ) -> LLMResponse:
+        """One completion constrained to `schema` by the provider's structured-output mode."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    async def aclose(self) -> None:
+        """Release network resources held by the provider."""
+
+    # ── Public API ──────────────────────────────────────────────────────────────
+
     async def complete(
         self,
         *,
@@ -85,10 +154,9 @@ class BaseLLMProvider(abc.ABC):
         ``max_tokens`` caps the generated output. ``temperature`` is a hint:
         providers whose models do not accept sampling parameters ignore it.
         """
-
-    @abc.abstractmethod
-    async def aclose(self) -> None:
-        """Release network resources held by the provider."""
+        return await self._complete(
+            system=system, messages=messages, max_tokens=max_tokens, temperature=temperature
+        )
 
     async def complete_text(
         self,
@@ -106,6 +174,85 @@ class BaseLLMProvider(abc.ABC):
             temperature=temperature,
         )
         return response.text.strip()
+
+    async def complete_with_tools(
+        self,
+        *,
+        system: str,
+        messages: Sequence[ChatMessage],
+        tools: Sequence[ToolSpec],
+        max_tokens: int = 4096,
+        temperature: float | None = None,
+    ) -> LLMResult:
+        """One model turn that may call tools; the caller runs them and loops."""
+        return await self._complete_with_tools(
+            system=system,
+            messages=messages,
+            tools=tools,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+
+    async def complete_structured(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        schema: type[M],
+        max_tokens: int = 4096,
+        max_attempts: int = 3,
+    ) -> M:
+        """A validated `schema` instance, or LLMStructuredOutputError after `max_attempts`.
+
+        Uses the provider's native structured-output mode when it has one. If that
+        fails, or its output does not validate, it falls back to asking for JSON in
+        the prompt and retrying with the validation errors.
+        """
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be at least 1")
+        prompt_system = system + json_instructions(schema.model_json_schema())
+        conversation: list[LLMMessage] = [LLMMessage(role="user", content=prompt)]
+        native = self.supports_native_structured
+        problem = "no attempt made"
+
+        for _ in range(max_attempts):
+            if native:
+                try:
+                    response = await self._complete_native_json(
+                        system=system, messages=conversation, schema=schema, max_tokens=max_tokens
+                    )
+                except (LLMProviderError, NotImplementedError) as exc:
+                    logger.warning("%s native structured output failed: %s", self, exc)
+                    problem, native = str(exc), False
+                    continue
+            else:
+                response = await self.complete(
+                    system=prompt_system,
+                    messages=conversation,
+                    max_tokens=max_tokens,
+                    temperature=0.0,
+                )
+            try:
+                return schema.model_validate_json(strip_code_fence(response.text))
+            except ValidationError as exc:
+                problem = str(exc)[:_MAX_ERROR_CHARS]
+                native = False
+                conversation = [
+                    *conversation,
+                    LLMMessage(role="assistant", content=response.text),
+                    LLMMessage(
+                        role="user",
+                        content=(
+                            f"That reply did not match the schema:\n{problem}\n"
+                            "Reply again with only the corrected JSON object."
+                        ),
+                    ),
+                ]
+
+        raise LLMStructuredOutputError(
+            self.provider_name,
+            f"no valid {schema.__name__} after {max_attempts} attempts: {problem}",
+        )
 
     async def __aenter__(self) -> BaseLLMProvider:
         return self

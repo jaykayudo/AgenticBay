@@ -16,6 +16,8 @@ class DeepSeekProvider(OpenAICompatibleProvider):
     """
 
     provider_name = "deepseek"
+    # DeepSeek's JSON mode guarantees a JSON object, not a schema.
+    structured_mode = "json_object"
 
     def __init__(
         self,

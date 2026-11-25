@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from app.agents.orchestrator.llm import OrchestratorLLM
-from app.llm import BaseLLMProvider, LLMMessage, LLMResponse
+from app.llm import BaseLLMProvider, LLMMessage, LLMResponse, LLMResult
 
 pytestmark = [pytest.mark.asyncio]
 
@@ -37,7 +37,7 @@ class FakeProvider(BaseLLMProvider):
         self.text = text
         self.calls: list[dict[str, Any]] = []
 
-    async def complete(
+    async def _complete(
         self,
         *,
         system: str,
@@ -54,6 +54,9 @@ class FakeProvider(BaseLLMProvider):
             }
         )
         return LLMResponse(text=self.text, model=self.model)
+
+    async def _complete_with_tools(self, **kwargs: Any) -> LLMResult:
+        raise NotImplementedError
 
     async def aclose(self) -> None:
         pass
