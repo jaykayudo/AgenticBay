@@ -58,7 +58,7 @@ from app.models.invoices import (
 )
 from app.models.jobs import Job, JobStatus
 from app.models.ledger import LedgerAccountKind, LedgerDirection, LedgerTxType
-from app.models.payments import CustodyWallet
+from app.models.payments import CustodyWallet, PlatformWallet
 from app.models.user_wallets import UserPlatformWallet
 from app.notifications.sender import NotificationSender, session_url
 from app.outbox import OutboxWriter
@@ -159,6 +159,10 @@ class Matcher:
         if wallet is not None:
             await self._topup(deposit, wallet, booked=ours is not None)
             return MatchOutcome(deposit_id, DepositMatchStatus.TOPUP)
+        own = await self._own_wallet(deposit)
+        if own is not None:
+            await self._own_topup(deposit, own, booked=ours is not None)
+            return MatchOutcome(deposit_id, DepositMatchStatus.TOPUP)
         candidate = await candidate_invoice(self.db, deposit)
         if candidate is None:
             await self._orphan(deposit)
@@ -215,6 +219,55 @@ class Matcher:
             )
         await refresh_wallet(self.db, wallet.custody_wallet_id)
         await refresh_activation(self.db, wallet)
+
+    async def _own_wallet(self, deposit: ChainDeposit) -> PlatformWallet | None:
+        wallet: PlatformWallet | None = await self.db.scalar(
+            select(PlatformWallet)
+            .join(CustodyWallet, CustodyWallet.id == PlatformWallet.custody_wallet_id)
+            .where(
+                CustodyWallet.chain == deposit.chain, CustodyWallet.address == deposit.to_address
+            )
+        )
+        return wallet
+
+    async def _own_topup(
+        self, deposit: ChainDeposit, wallet: PlatformWallet, *, booked: bool
+    ) -> None:
+        """Money into the platform's FEES or GAS wallet. Our own transfers (fees, sweeps,
+        gas funding) are booked already; anything else is a DEPOSIT."""
+        deposit.match_status = DepositMatchStatus.TOPUP
+        deposit.matched_at = datetime.now(UTC)
+        await self.db.flush()
+        if not booked:
+            sender = await account(
+                self.db,
+                chain=deposit.chain,
+                token=deposit.token,
+                address=deposit.from_address,
+                kind=LedgerAccountKind.EXTERNAL,
+            )
+            target = await account(
+                self.db,
+                chain=deposit.chain,
+                token=deposit.token,
+                address=deposit.to_address,
+                kind=LedgerAccountKind.CUSTODIAL,
+                custody_wallet_id=wallet.custody_wallet_id,
+            )
+            amount = int(deposit.amount_base)
+            await self.ledger.post(
+                LedgerTxType.DEPOSIT,
+                chain=deposit.chain,
+                token=deposit.token,
+                postings=[Posting(sender, -amount), Posting(target, amount)],
+                idempotency_key=f"deposit:{deposit.id}",
+                direction=LedgerDirection.INBOUND,
+                deposit_id=deposit.id,
+                tx_hash=deposit.tx_hash,
+                event_index=deposit.event_index,
+                explorer_url=get_gateway(deposit.chain).config.explorer_url(deposit.tx_hash),
+            )
+        await refresh_wallet(self.db, wallet.custody_wallet_id)
 
     async def _lock(self, invoice_id: uuid.UUID) -> Invoice:
         invoice = await self.db.get(
@@ -332,7 +385,7 @@ class Matcher:
         job_id = invoice.job_id
         job = await JobService(self.db, self.out).paid(job_id)
         if job is None:
-            # The job ended while the money was on its way: it's refunded (Phase 9).
+            # The job ended while the money was on its way: it's refunded.
             self._refund(invoice, int(invoice.received_base), "JOB_ENDED")
             return
         OutboxWriter.add(
