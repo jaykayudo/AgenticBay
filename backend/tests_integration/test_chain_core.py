@@ -50,6 +50,8 @@ async def wipe_payments() -> None:
         await db.execute(text("UPDATE disputes SET invoice_id = NULL"))
         await db.execute(text("UPDATE ledger_transactions SET transfer_id = NULL"))
         for table in (
+            "approval_requests",
+            "treasury_addresses",
             "transfers",
             "user_platform_wallets",
             "custody_wallet_balances",
