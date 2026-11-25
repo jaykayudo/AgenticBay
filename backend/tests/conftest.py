@@ -27,6 +27,7 @@ os.environ["RESEND_API_KEY"] = ""
 
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -57,8 +58,8 @@ from app.models.jobs import Job, JobStatus  # noqa: E402
 from app.models.sessions import ConnectionType, Session, SessionPhase  # noqa: E402
 from app.models.users import User, UserRole, UserStatus  # noqa: E402
 from app.notifications import delivery  # noqa: E402
+from app.payments.core.enums import Chain  # noqa: E402
 from app.repositories.agent_repo import AgentRepository  # noqa: E402
-from app.repositories.invoice_repo import InvoiceRepository  # noqa: E402
 from app.repositories.job_repo import JobRepository  # noqa: E402
 from app.repositories.session_repo import SessionRepository  # noqa: E402
 from app.repositories.user_repo import UserRepository  # noqa: E402
@@ -201,21 +202,25 @@ async def make_invoice(
     session: AsyncSession,
     job_id: uuid.UUID,
     session_id: uuid.UUID,
-    payer_user_id: uuid.UUID,
-    service_agent_id: uuid.UUID,
+    user_id: uuid.UUID,
+    agent_id: uuid.UUID,
     **kwargs,
 ) -> Invoice:
-    amount = kwargs.pop("amount", Decimal("10.000000"))
+    """An invoice row (no items or deposit target): 10 USDC on Arc, pending."""
     defaults: dict = dict(
         job_id=job_id,
         session_id=session_id,
-        payer_user_id=payer_user_id,
-        service_agent_id=service_agent_id,
-        amount=amount,
-        marketplace_fee=Decimal("0.500000"),
-        agent_payout=Decimal("9.500000"),
-        currency="USDC",
+        user_id=user_id,
+        agent_id=agent_id,
+        chain=Chain.ARC,
+        token="USDC",
         status=InvoiceStatus.PENDING,
+        total_base=Decimal(10_000_000),
+        received_base=Decimal(0),
+        expires_at=datetime.now(UTC) + timedelta(hours=2),
     )
     defaults.update(kwargs)
-    return await InvoiceRepository(session).create(**defaults)
+    invoice = Invoice(**defaults)
+    session.add(invoice)
+    await session.flush()
+    return invoice

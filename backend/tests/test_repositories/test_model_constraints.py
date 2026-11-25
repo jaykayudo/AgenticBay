@@ -277,23 +277,20 @@ async def test_auth_provider_duplicate_provider_uid_rejected(db_session: AsyncSe
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Invoice — unique job_id (one invoice per job)
+# Invoice — several per job (GAP-DATA-02)
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-async def test_invoice_unique_per_job(db_session: AsyncSession) -> None:
+async def test_a_job_may_have_several_invoices(db_session: AsyncSession) -> None:
     user = await make_user(db_session)
     agent = await make_agent(db_session, user.id)
     sess = await make_session(db_session, user.id)
     job = await make_job(db_session, sess.id, user.id, agent.id)
 
-    # First invoice succeeds
-    await make_invoice(db_session, job.id, sess.id, user.id, agent.id)
+    first = await make_invoice(db_session, job.id, sess.id, user.id, agent.id)
+    second = await make_invoice(db_session, job.id, sess.id, user.id, agent.id)
 
-    # Second invoice for the same job must fail
-    async with db_session.begin_nested():
-        with pytest.raises(IntegrityError):
-            await make_invoice(db_session, job.id, sess.id, user.id, agent.id)
+    assert first.id != second.id
 
 
 # ──────────────────────────────────────────────────────────────────────────────

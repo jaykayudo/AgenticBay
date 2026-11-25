@@ -177,8 +177,15 @@ class AgentAction(BaseModel):
         JSONB, default=dict, server_default="{}", nullable=False
     )
 
-    # Per-action price in USDC; None means free or bundled in agent pricing
+    # Per-action price in USDC for display and search; None means QUOTED or free
     price: Mapped[Decimal | None] = mapped_column(Numeric(precision=20, scale=6), nullable=True)
+    # From capabilities v2 (D-20, D-48): {"model": "FIXED"|"QUOTED", "amount"?, "token"}.
+    # FIXED amounts are enforced on PAYMENT (PRICE_MISMATCH otherwise).
+    pricing: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # [{"chain", "token"}] the action accepts; a subset of the payout-address chains
+    accepted_payment: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
 
     # How long a paid job of this action may take before it is cancelled;
     # None → the platform setting jobs.default_max_duration_minutes.

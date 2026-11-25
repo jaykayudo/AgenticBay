@@ -188,10 +188,11 @@ def upgrade() -> None:
             op.execute(f"CREATE TABLE {table} ({ddl})")
     for statement in INDEXES:
         op.execute(statement)
-    op.execute(
-        "ALTER TABLE invoices ADD CONSTRAINT fk_invoices_escrow_wallet_id "
-        "FOREIGN KEY (escrow_wallet_id) REFERENCES escrow_wallets(id) ON DELETE SET NULL"
-    )
+    if "escrow_wallet_id" in _columns("invoices"):  # not on a fresh database (0001, Phase 7)
+        op.execute(
+            "ALTER TABLE invoices ADD CONSTRAINT fk_invoices_escrow_wallet_id "
+            "FOREIGN KEY (escrow_wallet_id) REFERENCES escrow_wallets(id) ON DELETE SET NULL"
+        )
 
     for table in ("users", "agents"):
         op.execute(f"DROP INDEX IF EXISTS ix_{table}_wallet_address")

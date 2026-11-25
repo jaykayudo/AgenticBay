@@ -14,7 +14,6 @@ from app.models.base import BaseModel
 if TYPE_CHECKING:
     from app.models.api_keys import ApiKey
     from app.models.auth import AuthSession, UserAuthProvider
-    from app.models.wallets import WalletTransaction
 
 
 class UserRole(enum.StrEnum):
@@ -84,9 +83,6 @@ class User(BaseModel):
     # Relationships
     api_keys: Mapped[list[ApiKey]] = relationship(
         "ApiKey", back_populates="user", cascade="all, delete-orphan"
-    )
-    wallet_transactions: Mapped[list[WalletTransaction]] = relationship(
-        "WalletTransaction", back_populates="user", cascade="all, delete-orphan"
     )
     auth_providers: Mapped[list[UserAuthProvider]] = relationship(
         "UserAuthProvider", back_populates="user", cascade="all, delete-orphan"

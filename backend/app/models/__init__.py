@@ -12,10 +12,33 @@ from app.models.auth import AuthProviderType, UserAuthProvider
 from app.models.auth_session import AuthSession
 from app.models.base import Base, BaseModel
 from app.models.deployment import DeploymentMeta
+from app.models.deposits import (
+    ChainDeposit,
+    DepositConfirmation,
+    DepositMatchStatus,
+    DepositSource,
+    IndexerCursor,
+    SimulatedDepositDetail,
+)
 from app.models.disputes import Dispute, DisputeNote, DisputeOutcome, DisputeReason, DisputeStatus
-from app.models.invoices import Invoice, InvoiceStatus
+from app.models.invoices import (
+    Invoice,
+    InvoiceDepositTarget,
+    InvoiceItem,
+    InvoiceItemKind,
+    InvoiceStatus,
+)
 from app.models.jobs import CancelOutcome, CancelReason, Job, JobStatus
+from app.models.ledger import (
+    LedgerAccount,
+    LedgerAccountKind,
+    LedgerEntry,
+    LedgerTransaction,
+    LedgerTxStatus,
+    LedgerTxType,
+)
 from app.models.llm_usage import LLMUsageRecord
+from app.models.network_fees import NetworkFee, NetworkFeeHistory
 from app.models.notifications import Notification, NotificationType
 from app.models.outbox import OutboxEvent
 from app.models.payments import (
@@ -45,13 +68,7 @@ from app.models.sessions import (
 )
 from app.models.task_runs import TaskRun
 from app.models.users import User, UserRole, UserStatus
-from app.models.wallets import (
-    EscrowWallet,
-    EscrowWalletStatus,
-    TransactionStatus,
-    TransactionType,
-    WalletTransaction,
-)
+from app.models.wallets import EscrowWallet, EscrowWalletStatus
 
 __all__ = [
     # Admin
@@ -85,9 +102,6 @@ __all__ = [
     # Wallets
     "EscrowWallet",
     "EscrowWalletStatus",
-    "WalletTransaction",
-    "TransactionType",
-    "TransactionStatus",
     # Agents
     "Agent",
     "AgentAction",
@@ -124,9 +138,26 @@ __all__ = [
     "DisputeOutcome",
     "DisputeReason",
     "DisputeStatus",
-    # Invoices
+    # Invoices, deposits, ledger, network fees
     "Invoice",
+    "InvoiceDepositTarget",
+    "InvoiceItem",
+    "InvoiceItemKind",
     "InvoiceStatus",
+    "ChainDeposit",
+    "DepositConfirmation",
+    "DepositMatchStatus",
+    "DepositSource",
+    "IndexerCursor",
+    "SimulatedDepositDetail",
+    "LedgerAccount",
+    "LedgerAccountKind",
+    "LedgerEntry",
+    "LedgerTransaction",
+    "LedgerTxStatus",
+    "LedgerTxType",
+    "NetworkFee",
+    "NetworkFeeHistory",
     # Spending
     # Reviews
     "Review",

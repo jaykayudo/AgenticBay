@@ -41,8 +41,15 @@ def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS agent_spending")
     op.execute("DROP TABLE IF EXISTS registered_agents")
     op.execute("DROP TABLE IF EXISTS messages")  # recreated by 0017's downgrade
+    op.execute("DROP TABLE IF EXISTS wallet_transactions")  # recreated by 0022's downgrade
+    # The pre-Phase-7 invoices table (0022's downgrade) still points at escrow_wallets;
+    # the current models don't, so drop_all wouldn't order them.
+    op.execute("ALTER TABLE IF EXISTS invoices DROP CONSTRAINT IF EXISTS invoices_escrow_wallet_id_fkey")
+    op.execute("ALTER TABLE IF EXISTS invoices DROP CONSTRAINT IF EXISTS fk_invoices_escrow_wallet_id")
     Base.metadata.drop_all(bind=bind, checkfirst=True)
     op.execute("DROP TYPE IF EXISTS agent_type")
+    op.execute("DROP TYPE IF EXISTS transaction_type")
+    op.execute("DROP TYPE IF EXISTS transaction_status")
 
 
 def _create_agent_embeddings_table() -> None:

@@ -162,8 +162,10 @@ class Job(BaseModel):
     buyer: Mapped[User] = relationship("User", foreign_keys=[buyer_id])
     agent: Mapped[Agent] = relationship("Agent", foreign_keys=[agent_id])
     action_ref: Mapped[AgentAction | None] = relationship("AgentAction", foreign_keys=[action_id])
-    # One-to-one with Invoice (uselist=False)
-    invoice: Mapped[Invoice | None] = relationship("Invoice", back_populates="job", uselist=False)
+    # Several per job: a replaced invoice, or a follow-up one (GAP-DATA-02)
+    invoices: Mapped[list[Invoice]] = relationship(
+        "Invoice", back_populates="job", order_by="Invoice.created_at"
+    )
 
     def __repr__(self) -> str:
         return f"<Job id={self.id} seq={self.seq} status={self.status} agent_id={self.agent_id}>"

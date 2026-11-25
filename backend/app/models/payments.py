@@ -254,6 +254,9 @@ class SimTransfer(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True)
     signature: Mapped[str | None] = mapped_column(Text, nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Dev deposits: who made it and the test scenario (shown on the admin deposit page)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    scenario: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = _created()
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
