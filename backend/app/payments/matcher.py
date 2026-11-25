@@ -13,13 +13,15 @@ never confirms the newer invoice (the date rule).
 | Result                                          | Effect                                 |
 |-------------------------------------------------|----------------------------------------|
 | received ≥ total − dust, invoice open           | PAID; job IN_PROGRESS; PAYMENT_CONFIRMED to both agents; `invoice.paid` |
-| 0 < received < total − dust                     | PARTIALLY_PAID; INVOICE_PARTIALLY_PAID to the user agent |
+| 0 < received < total − dust                     | PARTIALLY_PAID, payable longer; INVOICE_PARTIALLY_PAID to the user agent |
 | received > total                                | PAID, plus `refund.requested` (EXCESS) |
 | invoice already paid                            | EXCESS, `refund.requested` (EXCESS)     |
 | after expiry or cancel                          | LATE, `refund.requested` (LATE)         |
 | no invoice                                      | ORPHAN: the admin deposits queue        |
 
-SEEN deposits only set `invoices.detected_at` ("detected, confirming").
+SEEN deposits only set `invoices.detected_at` ("detected, confirming"). Final
+deposits that change an invoice (partly paid, paid) also send INVOICE_UPDATE, the
+provisional invoice-card update with a payment request for what's still due.
 Every FINAL deposit is posted to the ledger: into the invoice's escrow
 sub-account, or (orphans) into the escrow address's `unmatched` sub-account.
 """
@@ -29,7 +31,7 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import or_, select
@@ -38,7 +40,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.admin.notifier import MONEY_ROLES, AdminNotifier
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.platform_settings import DEPOSIT_DUST_THRESHOLD, platform_settings
+from app.core.platform_settings import (
+    DEPOSIT_DUST_THRESHOLD,
+    INVOICES_PARTIAL_EXTENSION_MINUTES,
+    platform_settings,
+)
 from app.core.transitions import transition
 from app.models.agents import Agent
 from app.models.deposits import ChainDeposit, DepositConfirmation, DepositMatchStatus
@@ -64,7 +70,9 @@ from app.payments.invoices import (
     INVOICE_PAID,
     REFUND_REQUESTED,
     InvoiceService,
+    deposit_target_of,
     money,
+    serialize_invoice,
 )
 from app.payments.ledger import (
     UNMATCHED_SUB_REF,
@@ -341,6 +349,7 @@ class Matcher:
         )
         if excess > 0:
             self._refund(invoice, excess, "EXCESS")
+        await self._card(invoice)
 
     async def _partially_paid(self, invoice: Invoice, received: int, total: int) -> None:
         await transition(
@@ -351,6 +360,7 @@ class Matcher:
             machine=INVOICE_MACHINE,
             from_states={InvoiceStatus.PENDING},
         )
+        await self._extend(invoice)
         job = await self.db.get(Job, invoice.job_id)
         await self.out.to_user(
             invoice.session_id,
@@ -360,9 +370,11 @@ class Matcher:
                 "received": money(invoice, received),
                 "remaining": money(invoice, total - received),
                 "token": invoice.token,
+                "expires_at": aware(invoice.expires_at).isoformat(),
             },
             job_id=invoice.job_id,
         )
+        await self._card(invoice)
         if job is not None:
             agent = await self.db.get(Agent, invoice.agent_id)
             NotificationSender(self.db).invoice_event(
@@ -381,6 +393,52 @@ class Matcher:
                 expires_at=invoice.expires_at.strftime("%Y-%m-%d %H:%M UTC"),
                 session_url=session_url(job.session_id),
             )
+
+    async def _extend(self, invoice: Invoice) -> None:
+        """A partly paid invoice stays payable at least
+        `invoices.partial_payment_extension_minutes` from now (replaces C-6's "never
+        extended" for partly paid invoices)."""
+        minutes = await platform_settings.get(self.db, INVOICES_PARTIAL_EXTENSION_MINUTES)
+        if not minutes:
+            return
+        extended = datetime.now(UTC) + timedelta(minutes=minutes)
+        if extended > aware(invoice.expires_at):
+            invoice.expires_at = extended
+            await self.db.flush()
+
+    async def _card(self, invoice: Invoice) -> None:
+        """INVOICE_UPDATE for the user agent's invoice card, on final deposits only.
+
+        Provisional: the invoice's state plus a payment request for what's still due.
+        The card's shape is settled with the frontend (Phase 13).
+        """
+        await self.db.refresh(
+            invoice, ["status", "received_base", "expires_at", "paid_at", "detected_at"]
+        )
+        remaining = int(invoice.total_base) - int(invoice.received_base)
+        request = None
+        if remaining > 0 and invoice.status in OPEN_INVOICE_STATUSES:
+            gateway = get_gateway(invoice.chain)
+            built = gateway.payment_request(
+                deposit_target_of(invoice), Money(remaining, gateway.config.token(invoice.token))
+            )
+            request = {
+                "amount": built.amount,
+                "token": built.token,
+                "address": built.address,
+                "to_ref": built.to_ref or None,
+                "uri": built.uri,
+            }
+        await self.out.to_user(
+            invoice.session_id,
+            "INVOICE_UPDATE",
+            {
+                "invoice": serialize_invoice(invoice),
+                "payment_request": request,
+                "provisional": True,
+            },
+            job_id=invoice.job_id,
+        )
 
     def _refund(self, invoice: Invoice, amount: int, reason: str) -> None:
         OutboxWriter.add(

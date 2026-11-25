@@ -214,6 +214,13 @@ JOBS_DEFAULT_MAX_DURATION_MINUTES = define(
 INVOICES_EXPIRY_MINUTES = define(
     "invoices.expiry_minutes", PositiveInt, 120, "Minutes an unpaid invoice stays payable (7)."
 )
+INVOICES_PARTIAL_EXTENSION_MINUTES = define(
+    "invoices.partial_payment_extension_minutes",
+    NonNegativeInt,
+    60,
+    "When part of an invoice arrives, it stays payable at least this many minutes from "
+    "then (0 = never extended) (7).",
+)
 INVOICE_MIN_AMOUNT: Setting[AmountMap] = define(
     "invoice.min_amount",
     AmountMap,

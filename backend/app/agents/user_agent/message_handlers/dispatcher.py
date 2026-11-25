@@ -13,6 +13,7 @@ from app.agents.user_agent.message_handlers.job_handlers import (
 from app.agents.user_agent.message_handlers.payment_handler import (
     InvoiceExpiredHandler,
     InvoicePartiallyPaidHandler,
+    InvoiceUpdateHandler,
     PaymentChainRequiredHandler,
     PaymentConfirmedHandler,
     PaymentRequiredHandler,
@@ -32,6 +33,7 @@ _HANDLER_MAP: dict[str, Any] = {
     "PAYMENT_CONFIRMED": PaymentConfirmedHandler,
     "INVOICE_PARTIALLY_PAID": InvoicePartiallyPaidHandler,
     "INVOICE_EXPIRED": InvoiceExpiredHandler,
+    "INVOICE_UPDATE": InvoiceUpdateHandler,
     "PAYMENT_CHAIN_REQUIRED": PaymentChainRequiredHandler,
     "JOB_UPDATE": JobUpdateHandler,
     "JOB_DONE": JobDoneHandler,

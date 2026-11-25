@@ -243,12 +243,14 @@ class InvoiceExpiredResponse(BaseMessage):
 
 
 class InvoicePartiallyPaidData(BaseModel):
-    """Payload of INVOICE_PARTIALLY_PAID: what arrived and what is still due."""
+    """Payload of INVOICE_PARTIALLY_PAID: what arrived, what is still due, and until
+    when (a partial payment extends the invoice)."""
 
     invoice_id: str
     received: str
     remaining: str
     token: str
+    expires_at: str | None = None
 
 
 class InvoicePartiallyPaidResponse(BaseMessage):
@@ -256,6 +258,23 @@ class InvoicePartiallyPaidResponse(BaseMessage):
 
     type: Literal["INVOICE_PARTIALLY_PAID"]
     data: InvoicePartiallyPaidData
+
+
+class InvoiceUpdateData(BaseModel):
+    """Payload of INVOICE_UPDATE (provisional; the card is designed in Phase 13)."""
+
+    invoice: dict[str, Any]
+    # What's still due, ready for a wallet or QR code; None once nothing is due
+    payment_request: dict[str, Any] | None = None
+    provisional: bool = True
+
+
+class InvoiceUpdateResponse(BaseMessage):
+    """Orchestrator → user agent: an invoice changed after a final deposit (partly paid,
+    paid); the chat's invoice card shows the new state."""
+
+    type: Literal["INVOICE_UPDATE"]
+    data: InvoiceUpdateData
 
 
 class ServiceAgentResponse(BaseMessage):
@@ -293,6 +312,7 @@ OrchestratorToUserMessage = (
     | PaymentConfirmedResponse
     | InvoiceExpiredResponse
     | InvoicePartiallyPaidResponse
+    | InvoiceUpdateResponse
     | ServiceAgentResponse
     | ErrorResponse
 )

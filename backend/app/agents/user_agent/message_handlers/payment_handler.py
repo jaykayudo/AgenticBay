@@ -79,11 +79,21 @@ class InvoicePartiallyPaidHandler(_Handler):
         """Tell the user how much is still due."""
         data = message.get("data", {})
         await self._forward(message)
+        until = f" (it stays payable until {data['expires_at']})" if data.get("expires_at") else ""
         await self._tell(
             f"Part of invoice {data.get('invoice_id')} arrived: {data.get('received')} "
             f"{data.get('token')}. {data.get('remaining')} {data.get('token')} is still due, to "
-            "the same address, before the invoice expires. Tell the user."
+            f"the same address and reference{until}. Tell the user to complete the payment "
+            "to proceed."
         )
+
+
+class InvoiceUpdateHandler(_Handler):
+    """INVOICE_UPDATE: the invoice card's new state; shown, no model turn."""
+
+    async def handle(self, message: dict[str, Any]) -> None:
+        """Forward to the chat; INVOICE_PARTIALLY_PAID or PAYMENT_CONFIRMED explain it."""
+        await self._forward(message)
 
 
 class InvoiceExpiredHandler(_Handler):

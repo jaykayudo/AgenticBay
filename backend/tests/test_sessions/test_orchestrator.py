@@ -458,10 +458,9 @@ async def test_a_deposit_pays_the_invoice_and_both_agents_hear_it(
     assert job.status == JobStatus.IN_PROGRESS and job.paid_at is not None
     assert invoice.status == InvoiceStatus.PAID
     confirmed = {"invoice_id": str(invoice.id), "job_id": str(job.id)}
-    assert (await to_user(factory, session.id))[-1] == {
-        "type": "PAYMENT_CONFIRMED",
-        "data": confirmed,
-    }
+    confirmation, card = (await to_user(factory, session.id))[-2:]
+    assert confirmation == {"type": "PAYMENT_CONFIRMED", "data": confirmed}
+    assert card["type"] == "INVOICE_UPDATE" and card["data"]["invoice"]["status"] == "PAID"
     assert (await to_service(factory, session.id))[-1] == {
         "type": "PAYMENT_CONFIRMED",
         "data": confirmed,

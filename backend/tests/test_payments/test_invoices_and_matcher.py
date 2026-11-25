@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.platform_settings import (
     DEPOSIT_DUST_THRESHOLD,
     INVOICE_MIN_AMOUNT,
+    INVOICES_PARTIAL_EXTENSION_MINUTES,
     platform_settings,
 )
 from app.indexers import sink
@@ -36,6 +37,7 @@ from app.models.ledger import (
 )
 from app.models.network_fees import NetworkFeeHistory
 from app.models.outbox import OutboxEvent
+from app.models.sessions import MessageDirection, SessionMessage
 from app.models.wallets import EscrowWallet, EscrowWalletStatus
 from app.outbox.dispatcher import dispatch_pending
 from app.payments.core.enums import Chain
@@ -43,7 +45,7 @@ from app.payments.core.escrow import release_cooldowns
 from app.payments.custody.service import bootstrap_escrow
 from app.payments.invoices import CreatedInvoice, InvoiceError, InvoiceService, ItemRequest
 from app.payments.ledger import LedgerError, LedgerService, Posting, account, recompute_balances
-from app.payments.matcher import attach_orphan, expire_due, match_deposit, match_pending
+from app.payments.matcher import attach_orphan, aware, expire_due, match_deposit, match_pending
 from app.payments.network_fees import NetworkFeeError, network_fee_base, set_network_fee
 from app.sessions.outbound import Outbound
 from tests.test_payments.conftest import make_job
@@ -561,3 +563,64 @@ async def test_the_outbox_path_matches_and_notifies(factory: Factory, db: AsyncS
     assert "notification.requested:invoice_paid" in types
     assert "notification.requested:payment_received" in types
     assert await match_pending(factory=factory) == 0
+
+
+# ── Partial payments: longer to pay, and the invoice card (follow-up to Phase 7) ──
+
+
+async def to_user_messages(factory: Factory, session_id: uuid.UUID) -> list[dict]:
+    async with factory() as db:
+        rows = await db.scalars(
+            select(SessionMessage)
+            .where(
+                SessionMessage.session_id == session_id,
+                SessionMessage.direction == MessageDirection.ORC_TO_UA,
+            )
+            .order_by(SessionMessage.seq)
+        )
+        return [dict(r.payload) for r in rows]
+
+
+async def test_a_partial_payment_extends_the_invoice_and_updates_the_card(
+    factory: Factory, db: AsyncSession
+) -> None:
+    job = await make_job(db)
+    created = await issue(factory, job)
+    async with factory() as db2:  # nearly expired
+        row = await db2.get(Invoice, created.invoice.id)
+        row.expires_at = datetime.now(UTC) + timedelta(minutes=1)
+        await db2.commit()
+
+    await pay(factory, created, 400_000, tx_hash="0xpending", confirmation=DepositConfirmation.SEEN)
+    assert [m["type"] for m in await to_user_messages(factory, job.session_id)] == [], (
+        "a deposit that isn't final changes nothing on the card"
+    )
+    await pay(factory, created, 400_000, tx_hash="0xpending")  # now final
+
+    invoice = await reload(factory, Invoice, created.invoice.id)
+    assert aware(invoice.expires_at) > datetime.now(UTC) + timedelta(minutes=59)
+    partial, update = await to_user_messages(factory, job.session_id)
+    assert partial["type"] == "INVOICE_PARTIALLY_PAID"
+    assert partial["data"]["remaining"] == "0.6" and partial["data"]["expires_at"]
+    assert update["type"] == "INVOICE_UPDATE" and update["data"]["provisional"] is True
+    assert update["data"]["invoice"]["status"] == "PARTIALLY_PAID"
+    request = update["data"]["payment_request"]
+    assert (request["amount"], request["address"]) == ("0.6", created.target.address)
+    assert request["uri"].startswith("ethereum:")
+
+    await pay(factory, created, 600_000)
+
+    final = (await to_user_messages(factory, job.session_id))[-1]
+    assert final["type"] == "INVOICE_UPDATE"
+    assert final["data"]["invoice"]["status"] == "PAID" and final["data"]["payment_request"] is None
+
+
+async def test_the_extension_can_be_switched_off(factory: Factory, db: AsyncSession) -> None:
+    await platform_settings.set(db, INVOICES_PARTIAL_EXTENSION_MINUTES, 0, reason="t")
+    job = await make_job(db)
+    created = await issue(factory, job)
+    before = (await reload(factory, Invoice, created.invoice.id)).expires_at
+
+    await pay(factory, created, 400_000)
+
+    assert (await reload(factory, Invoice, created.invoice.id)).expires_at == before

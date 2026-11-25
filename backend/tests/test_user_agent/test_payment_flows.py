@@ -91,3 +91,20 @@ def test_the_old_payment_tools_are_gone() -> None:
     assert "report_payment" not in agent.tools
     assert "request_payment_confirmation" not in agent.tools
     assert "choose_payment_chain" in agent.tools
+
+
+@pytest.mark.asyncio
+async def test_an_invoice_update_is_shown_without_a_model_turn() -> None:
+    update = {
+        "type": "INVOICE_UPDATE",
+        "data": {
+            "invoice": {"invoiceId": "inv-1", "status": "PARTIALLY_PAID"},
+            "provisional": True,
+        },
+    }
+    agent, user_ws, _ = build_agent([])
+
+    await agent.handle_orchestrator_message(update)
+
+    assert user_ws.messages == [update]
+    assert user_texts(await agent.memory.get_messages_for_llm()) == []
