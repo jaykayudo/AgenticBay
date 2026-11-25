@@ -67,6 +67,13 @@ from app.models.sessions import (
     SessionPhase,
 )
 from app.models.task_runs import TaskRun
+from app.models.transfers import Transfer, TransferKind, TransferStatus
+from app.models.user_wallets import (
+    ActivationStatus,
+    CustodyWalletBalance,
+    UserConnectedAddress,
+    UserPlatformWallet,
+)
 from app.models.users import User, UserRole, UserStatus
 from app.models.wallets import EscrowWallet, EscrowWalletStatus
 
@@ -158,6 +165,14 @@ __all__ = [
     "LedgerTxType",
     "NetworkFee",
     "NetworkFeeHistory",
+    # Transfers and user wallets
+    "Transfer",
+    "TransferKind",
+    "TransferStatus",
+    "ActivationStatus",
+    "CustodyWalletBalance",
+    "UserConnectedAddress",
+    "UserPlatformWallet",
     # Spending
     # Reviews
     "Review",

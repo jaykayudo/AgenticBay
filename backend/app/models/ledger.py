@@ -127,7 +127,16 @@ class LedgerTransaction(Base):
     job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True
     )
-    transfer_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)  # Phase 8
+    transfer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "transfers.id",
+            ondelete="RESTRICT",
+            use_alter=True,
+            name="fk_ledger_transactions_transfer_id",
+        ),
+        nullable=True,
+        index=True,
+    )
     deposit_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("chain_deposits.id", ondelete="RESTRICT"), nullable=True, index=True
     )

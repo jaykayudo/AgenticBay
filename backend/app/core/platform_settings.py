@@ -252,6 +252,28 @@ DISPUTES_REMINDER_HOURS = define(
 WALLETS_BALANCE_POLL_MINUTES = define(
     "wallets.balance_poll_minutes", PositiveInt, 5, "Minutes between on-chain balance polls (8)."
 )
+WALLETS_WITHDRAW_DAILY_LIMIT: Setting[AmountMap] = define(
+    "wallets.withdraw_daily_limit",
+    AmountMap,
+    {},
+    "Most a user may withdraw per chain and token per day, in base units; missing = no limit (8).",
+    scope=SettingScope.MONEY,
+)
+WALLETS_MIN_NATIVE_BALANCE: Setting[dict[str, str]] = define(
+    "wallets.min_native_balance",
+    dict[str, BaseUnits],
+    {"ARC": "10000", "SOLANA": "1000000", "STELLAR": "15000000"},
+    "Native balance per chain (base units) a platform wallet needs for gas (and, on Stellar, "
+    "its reserve); below it the wallet is flagged low on gas (8).",
+    scope=SettingScope.MONEY,
+)
+TRANSFERS_MAX_ATTEMPTS = define(
+    "transfers.max_attempts",
+    PositiveInt,
+    5,
+    "Send attempts before a transfer is FAILED and FINANCE and SUPERADMIN are alerted (8).",
+    scope=SettingScope.MONEY,
+)
 ESCROW_COOLDOWN_DAYS = define(
     "escrow.cooldown_days",
     NonNegativeInt,
