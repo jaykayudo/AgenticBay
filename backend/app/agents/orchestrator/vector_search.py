@@ -54,6 +54,15 @@ class VectorSearch:
         """Embed an agent's text for indexing."""
         return await self._embed_document(text)
 
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """Embed many agents' texts for indexing, batched by the provider."""
+        return await self.embeddings.embed_documents(texts)
+
+    @property
+    def embedding_model(self) -> str:
+        """The model current vectors are made with; search only compares these."""
+        return self.embeddings.model
+
     # ──────────────────────────────────────────
     # PRIVATE: Health filter
     # ──────────────────────────────────────────
@@ -100,10 +109,11 @@ class VectorSearch:
         top_k: int,
         filters: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        # $1 = embedding, $2 = top_k; extra filter params start at $3
-        filter_clause = "WHERE ae.status = 'ACTIVE'"
-        params: list[Any] = [str(embedding), top_k]
-        param_idx = 3
+        # $1 = embedding, $2 = top_k, $3 = embedding model; extra filter params start at $4.
+        # Only vectors from the current model are comparable (D-28).
+        filter_clause = "WHERE ae.status = 'ACTIVE' AND ae.embedding_model = $3"
+        params: list[Any] = [str(embedding), top_k, self.embedding_model]
+        param_idx = 4
 
         if filters:
             if filters.get("category"):

@@ -1,6 +1,9 @@
 """Operator commands: `uv run python -m app.cli <command>`.
 
 reindex-status                Copy every agent's status into the search index.
+reindex-embeddings [--all] [--batch-size N]
+                              Re-embed index rows made with another model than
+                              EMBEDDING_MODEL (--all: every row). Run after changing it.
 settings list                 Every platform setting: value, default, description.
 settings get KEY              One setting's current value (JSON).
 settings set KEY JSON [--reason TEXT]
@@ -45,7 +48,7 @@ from app.core.platform_settings import (
 from app.models.admin import AdminRole, AdminUser
 from app.notifications.push import generate_vapid_keys
 from app.outbox.dispatcher import list_failed, retry_failed
-from app.services.agent_index_service import RESYNC_ALL_STATUSES
+from app.services.agent_index_service import RESYNC_ALL_STATUSES, reindex_embeddings
 
 
 async def reindex_status() -> int:
@@ -55,6 +58,14 @@ async def reindex_status() -> int:
         await db.commit()
     changed = int(getattr(result, "rowcount", 0) or 0)
     print(f"reindex-status: {changed} index row(s) updated")
+    return 0
+
+
+async def reindex_embeddings_command(include_current: bool, batch_size: int) -> int:
+    """Re-embed stale index rows with the current embedding model; prints the count."""
+    report = await reindex_embeddings(include_current=include_current, batch_size=batch_size)
+    dimension = f", dimension {report.dimension}" if report.dimension else ""
+    print(f"reindex-embeddings: {report.updated} row(s) re-embedded with {report.model}{dimension}")
     return 0
 
 
@@ -189,6 +200,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("reindex-status")
+    reindex_cmd = commands.add_parser("reindex-embeddings")
+    reindex_cmd.add_argument("--all", action="store_true", dest="include_current")
+    reindex_cmd.add_argument("--batch-size", type=int, default=64)
     settings_cmd = commands.add_parser("settings").add_subparsers(dest="action", required=True)
     settings_cmd.add_parser("list")
     get_cmd = settings_cmd.add_parser("get")
@@ -226,6 +240,8 @@ def _parser() -> argparse.ArgumentParser:
 def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
     if args.command == "reindex-status":
         return reindex_status()
+    if args.command == "reindex-embeddings":
+        return reindex_embeddings_command(args.include_current, args.batch_size)
     if args.command == "admin":
         if args.action == "list":
             return admin_list()

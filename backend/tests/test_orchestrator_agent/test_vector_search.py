@@ -254,3 +254,17 @@ async def test_embed_document_uses_document_input_type() -> None:
     call_kwargs = vs._vo.embed.call_args.kwargs
     assert call_kwargs.get("input_type") == "document"
     assert call_kwargs.get("texts") == ["AgentName. The description"]
+
+
+async def test_search_only_compares_vectors_of_the_current_model() -> None:
+    vs = _make_vs()
+    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.1]))
+    ctx, conn_mock = _fake_conn([])
+
+    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
+        await vs.search("query", filters={"category": "legal"})
+
+    sql, *params = conn_mock.fetch.call_args[0]
+    assert "ae.embedding_model = $3" in sql
+    assert "ae.category = $4" in sql
+    assert params[2:] == ["voyage-test", "legal"]

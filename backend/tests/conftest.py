@@ -118,7 +118,8 @@ async def agent_embeddings(db_session: AsyncSession) -> AsyncSession:
             CREATE TABLE agent_embeddings (
                 agent_id TEXT PRIMARY KEY, name TEXT, description TEXT, category TEXT,
                 tags TEXT, rating REAL, pricing TEXT, status TEXT NOT NULL DEFAULT 'ACTIVE',
-                embedding TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                embedding TEXT, embedding_model TEXT, dimension INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
