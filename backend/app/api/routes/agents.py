@@ -8,12 +8,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
 from app.auth.jwt import AccessTokenPayload
 from app.models.agents import Agent, AgentStatus, new_orchestrator_key
+from app.models.invoices import Invoice
+from app.models.transfers import PAYOUT_KINDS, Transfer
 from app.models.users import User, UserStatus
 from app.payments.payout import (
     PayoutAddressError,
@@ -27,6 +30,7 @@ from app.payments.payout import (
     replace_address,
     serialize_payout_address,
 )
+from app.payments.transfer_engine import serialize_transfer
 from app.schemas.agents import (
     AgentStatusUpdateRequest,
     AgentSubmitRequest,
@@ -409,6 +413,25 @@ async def list_payout_addresses(
         "addresses": [serialize_payout_address(row) for row in rows],
         "payableChains": [c.value for c in await payable_chains(db, agent_id)],
     }
+
+
+@router.get("/{agent_id}/payouts")
+async def list_payouts(
+    agent_id: UUID,
+    limit: int = 100,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """What the agent was paid (and what's held for its payout address), newest first."""
+    await _owned_agent(db, agent_id, current_user)
+    rows = await db.scalars(
+        select(Transfer)
+        .join(Invoice, Invoice.id == Transfer.invoice_id)
+        .where(Invoice.agent_id == agent_id, Transfer.kind.in_(PAYOUT_KINDS))
+        .order_by(Transfer.created_at.desc())
+        .limit(min(max(limit, 1), 500))
+    )
+    return [serialize_transfer(t) for t in rows]
 
 
 @router.post("/{agent_id}/payout-addresses", status_code=status.HTTP_201_CREATED)

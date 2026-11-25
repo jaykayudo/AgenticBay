@@ -24,6 +24,7 @@ from app.models.admin import AdminRole
 from app.models.transfers import Transfer, TransferKind, TransferStatus
 from app.models.user_wallets import UserConnectedAddress, UserPlatformWallet
 from app.models.users import User
+from app.payments.approvals import on_transfer_cancelled
 from app.payments.balances import find_drift
 from app.payments.core.enums import Chain
 from app.payments.platform_wallets import serialize_wallet
@@ -72,6 +73,8 @@ async def _act(
         done = await retry(db, transfer_id, admin_id=admin.admin.id)
     else:
         done = await cancel(db, transfer_id, admin_id=admin.admin.id)
+        if done:
+            await on_transfer_cancelled(db, transfer_id)
     if not done:
         raise HTTPException(status_code=409, detail=f"A {before} transfer can't be {action}ed.")
     audit.record(

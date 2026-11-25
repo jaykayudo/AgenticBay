@@ -10,7 +10,8 @@ Paying (Phase 8):
 - `GET /invoices/{id}/payment-request?address=`: what an external wallet needs
   (EIP-681, Solana Pay or SEP-7 URI, also the QR payload) for the remaining amount.
 - `PUT /invoices/{id}/refund-address`: confirm where a refund goes after a manual
-  transfer; a deposit's sender is only a suggestion until confirmed (D-44).
+  transfer; a deposit's sender is only a suggestion until confirmed (D-44). A
+  refund held for want of an address is sent at once.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from app.payments.invoices import deposit_target_of, money, serialize_invoice
 from app.payments.matcher import match_for_invoice
 from app.payments.pay import PaymentActor, PaymentAuthorizationService
 from app.payments.platform_wallets import WalletError
+from app.payments.refunds import RefundService
 from app.payments.registry import get_gateway
 from app.sessions.errors import SessionError
 from app.sessions.service import SessionService
@@ -252,5 +254,7 @@ async def confirm_refund_address(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     invoice.refund_address = address
     invoice.refund_address_source = RefundAddressSource.CONFIRMED
+    await db.flush()
+    await RefundService(db).resume(invoice)  # a refund held for this address goes now
     await db.commit()
     return await invoice_detail(db, await _own_invoice(db, invoice_id, user))
