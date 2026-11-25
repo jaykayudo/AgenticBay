@@ -138,20 +138,6 @@ class RunAgentActionTool(Tool):
         return {"status": "sent", "message": _SENT}
 
 
-class ReportPaymentTool(_ProtocolTool):
-    """Tell the orchestrator an invoice was paid (until Phase 8's pay_invoice)."""
-
-    name = "report_payment"
-    message_type = "PAYMENT_SUCCESSFUL"
-    next_state = AgentState.ACTIVE
-    description = (
-        "Report that the user paid an invoice, so the orchestrator checks the escrow and "
-        "tells the agent to start. Only after the user approved the payment (or auto-pay "
-        "covers it)."
-    )
-    input_schema = _object({"invoice_id": {"type": "string"}}, ["invoice_id"])
-
-
 class AcceptJobTool(_ProtocolTool):
     """Accept a delivered job."""
 

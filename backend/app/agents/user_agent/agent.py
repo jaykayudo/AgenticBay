@@ -11,19 +11,18 @@ from app.agents.user_agent.memory import SessionMemory
 from app.agents.user_agent.message_handlers.dispatcher import OrchestratorMessageDispatcher
 from app.agents.user_agent.system_prompt import SYSTEM_PROMPT
 from app.agents.user_agent.tools.api_request import ApiRequestTool
-from app.agents.user_agent.tools.payment_confirm import RequestPaymentConfirmationTool
 from app.agents.user_agent.tools.protocol import (
     AcceptJobTool,
     CancelJobTool,
     CloseSessionTool,
     ConnectAgentTool,
     DisputeJobTool,
-    ReportPaymentTool,
     RunAgentActionTool,
     SearchAgentsTool,
 )
 from app.agents.user_agent.tools.session_tools import (
     CheckPromptFitTool,
+    ChoosePaymentChainTool,
     SubmitReviewTool,
     SuggestReviewTool,
 )
@@ -45,13 +44,11 @@ _STOPPING_TOOLS = frozenset(
         "search_agents",
         "connect_agent",
         "run_agent_action",
-        "report_payment",
         "accept_job",
         "cancel_job",
         "dispute_job",
         "close_session",
         "suggest_review",
-        "request_payment_confirmation",
         "user_prompt",
     }
 )
@@ -264,7 +261,6 @@ class MarketplaceUserAgent:
             SearchAgentsTool(self),
             ConnectAgentTool(self),
             RunAgentActionTool(self),
-            ReportPaymentTool(self),
             AcceptJobTool(self),
             CancelJobTool(self),
             DisputeJobTool(self),
@@ -273,7 +269,7 @@ class MarketplaceUserAgent:
             SuggestReviewTool(self),
             SubmitReviewTool(self),
             UserFeedbackTool(self),
-            RequestPaymentConfirmationTool(self),
+            ChoosePaymentChainTool(self),
             UserPromptTool(self),
             ApiRequestTool(self),
         ]

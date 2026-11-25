@@ -8,6 +8,14 @@ if TYPE_CHECKING:
     from app.agents.user_agent.agent import MarketplaceUserAgent
 
 
+def _price(pricing: dict[str, Any] | None) -> str:
+    if not pricing:
+        return "free"
+    if pricing.get("model") == "QUOTED":
+        return "quoted by the agent per job"
+    return f"{pricing.get('amount')} {pricing.get('token', 'USDC')}"
+
+
 class ConnectHandler:
     """Handles CONNECT: the service agent is connected."""
 
@@ -22,11 +30,26 @@ class ConnectHandler:
         self.agent.connected_actions = list(data.get("actions") or [])
         self.agent.state = AgentState.CONNECTED
 
+        options = data.get("payment_options") or {}
+        prices = "\n".join(
+            f"  - {a.get('name')}: {_price(a.get('pricing'))}" for a in self.agent.connected_actions
+        )
+        chains = ", ".join(options.get("chains") or []) or "none"
+        selected = options.get("selected")
         context = (
             f"Successfully connected to service agent (id={agent_id}).\n"
             f"Capability document:\n{capabilities}\n\n"
-            "Pick the action that does the user's request and call run_agent_action with "
+            f"Prices:\n{prices or '  (none listed)'}\n"
+            f"Payable on: {chains}"
+            + (f" (the user chose {selected})" if selected else "")
+            + "\n\nPick the action that does the user's request and call run_agent_action with "
             "arguments that match its schema."
+            + (
+                " The agent can be paid on several chains: ask the user which one and call "
+                "choose_payment_chain before starting a paid action."
+                if not selected and len(options.get("chains") or []) > 1
+                else ""
+            )
         )
 
         await self.agent.memory.add_system_context(context)

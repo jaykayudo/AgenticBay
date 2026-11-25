@@ -12,6 +12,8 @@ from app.models.reviews import ReviewAuthorKind
 from app.models.sessions import Session
 from app.models.users import User
 from app.sessions.errors import SessionError
+from app.sessions.outbound import Outbound
+from app.sessions.payment_chain import choose_payment_chain
 from app.sessions.reviews import submit_review
 from app.sessions.routing import check_prompt_fit
 
@@ -69,6 +71,35 @@ class CheckPromptFitTool(Tool):
             else None,
             "ask_user": result.ask_user,
         }
+
+
+class ChoosePaymentChainTool(Tool):
+    """Choose the chain the session pays on (C-1)."""
+
+    name = "choose_payment_chain"
+    description = (
+        "Set the chain the user pays this agent on, after the user picked it (they need a "
+        "wallet with USDC there). Only chains the agent can be paid on are accepted; it can't "
+        "change while an invoice is open."
+    )
+    input_schema = _object(
+        {"chain": {"type": "string", "enum": ["ARC", "SOLANA", "STELLAR"]}}, ["chain"]
+    )
+
+    async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Store the choice on the session."""
+        async with AsyncSessionLocal() as db:
+            session = await db.get(Session, uuid.UUID(self.agent.session_id))
+            if session is None:
+                return {"error": "Session not found."}
+            out = Outbound(db)
+            try:
+                chain = await choose_payment_chain(db, out, session, input["chain"])
+            except SessionError as exc:
+                return {"error": exc.message}
+            await db.commit()
+        await out.flush()
+        return {"status": "ok", "payment_chain": chain}
 
 
 class SuggestReviewTool(Tool):

@@ -129,7 +129,6 @@ _TYPED = {
         "run_agent_action",
         lambda d: {"action": d["command"], "arguments": d.get("arguments", {})},
     ),
-    "PAYMENT_SUCCESSFUL": ("report_payment", lambda d: {"invoice_id": d["invoice_id"]}),
     "ACCEPT": ("accept_job", lambda d: {"job_id": d["job_id"]}),
     "CANCEL": ("cancel_job", lambda d: {"job_id": d["job_id"]}),
 }

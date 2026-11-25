@@ -11,8 +11,11 @@ from app.agents.user_agent.message_handlers.job_handlers import (
     SessionClosedHandler,
 )
 from app.agents.user_agent.message_handlers.payment_handler import (
+    InvoiceExpiredHandler,
+    InvoicePartiallyPaidHandler,
+    PaymentChainRequiredHandler,
     PaymentConfirmedHandler,
-    PaymentHandler,
+    PaymentRequiredHandler,
 )
 from app.agents.user_agent.message_handlers.search_handler import SearchHandler
 from app.agents.user_agent.message_handlers.service_handler import ServiceHandler
@@ -25,8 +28,11 @@ _HANDLER_MAP: dict[str, Any] = {
     "SEARCH_AGENT": SearchHandler,
     "CONNECT": ConnectHandler,
     "SERVICE_AGENT": ServiceHandler,
-    "PAYMENT": PaymentHandler,
-    "PAYMENT_SUCCESSFUL": PaymentConfirmedHandler,
+    "PAYMENT_REQUIRED": PaymentRequiredHandler,
+    "PAYMENT_CONFIRMED": PaymentConfirmedHandler,
+    "INVOICE_PARTIALLY_PAID": InvoicePartiallyPaidHandler,
+    "INVOICE_EXPIRED": InvoiceExpiredHandler,
+    "PAYMENT_CHAIN_REQUIRED": PaymentChainRequiredHandler,
     "JOB_UPDATE": JobUpdateHandler,
     "JOB_DONE": JobDoneHandler,
     "SESSION_CLOSED": SessionClosedHandler,
