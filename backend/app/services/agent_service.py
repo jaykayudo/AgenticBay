@@ -20,6 +20,7 @@ from app.payments.payout import (
     payable_chains,
 )
 from app.payments.registry import enabled_chains
+from app.payments.tiers import TierPolicy
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_index_service import AgentIndexService
 from app.services.agent_validator import (
@@ -31,6 +32,7 @@ from app.services.agent_validator import (
 from app.services.capabilities import (
     CapabilitiesError,
     check_accepted_payment,
+    check_funding,
     parse_capabilities,
     sync_actions,
 )
@@ -301,11 +303,15 @@ class AgentService:
         return updated_agent
 
     async def apply_capabilities(self, agent: Agent, document: dict[str, Any]) -> None:
-        """Validate capabilities v2 against the payout chains and store its actions."""
+        """Validate capabilities v2 against the payout chains and the agent's tier (a
+        funded action needs LEVEL_2+, within its cap), and store its actions."""
         try:
             capabilities = parse_capabilities(document)
             payout_chains = {p.chain for p in await active_addresses(self.db, agent.id)}
             check_accepted_payment(capabilities, payout_chains)
+            check_funding(
+                capabilities, agent.tier, await TierPolicy(self.db).principal_cap(agent.tier)
+            )
         except CapabilitiesError as exc:
             raise AgentValidationError(str(exc)) from exc
         await sync_actions(self.db, agent, capabilities)

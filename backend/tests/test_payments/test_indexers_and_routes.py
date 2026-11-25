@@ -207,7 +207,8 @@ def test_a_valid_document_parses() -> None:
     ("doc", "message"),
     [
         ({"message": "old v1 text"}, "schema_version"),
-        (document(funding={"required": True}), "funded services"),
+        (document(funding={"required": True}), "funding"),
+        (document(funding={"required": True, "max_principal": "0"}), "above 0"),
         (document(pricing={"model": "FIXED", "token": "USDC"}), "needs an amount"),
         (
             document(pricing={"model": "QUOTED", "amount": "1", "token": "USDC"}),

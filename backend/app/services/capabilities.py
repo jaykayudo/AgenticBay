@@ -21,7 +21,12 @@
   null for a free action.
 - `accepted_payment` is required for a priced action and must be a subset of the
   chains the agent has payout addresses on.
-- `funding` must be null until funded services arrive (Phase 10).
+- `funding` (Phase 10, D-47): `{"required": true, "max_principal": "500.00",
+  "purpose": "purchase"}` lets the action take the user's money as a PRINCIPAL
+  invoice line. Only an agent at LEVEL_2 or above may declare it, with
+  `max_principal` ≤ its tier cap (`check_funding`, at verification). The cap is
+  checked again on every invoice, so a demotion takes effect without the agent
+  editing its capabilities; CONNECT therefore doesn't refuse a stale block.
 
 It is checked at verification and again whenever the orchestrator refreshes it
 (CONNECT); the listed actions and their pricing are stored on `agent_actions`.
@@ -37,7 +42,7 @@ from jsonschema import Draft202012Validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.agents import Agent, AgentAction
+from app.models.agents import Agent, AgentAction, AgentTier
 from app.payments.core.enums import Chain
 
 DECIMAL = r"^(0|[1-9]\d*)(\.\d+)?$"
@@ -89,7 +94,21 @@ CAPABILITIES_SCHEMA: dict[str, Any] = {
                         },
                     },
                     "max_duration_minutes": {"type": ["integer", "null"], "minimum": 1},
-                    "funding": {},
+                    "funding": {
+                        "anyOf": [
+                            {"type": "null"},
+                            {
+                                "type": "object",
+                                "required": ["required", "max_principal"],
+                                "additionalProperties": False,
+                                "properties": {
+                                    "required": {"type": "boolean"},
+                                    "max_principal": {"type": "string", "pattern": DECIMAL},
+                                    "purpose": {"type": "string", "maxLength": 64},
+                                },
+                            },
+                        ]
+                    },
                 },
             },
         },
@@ -114,6 +133,12 @@ class ActionSpec:
     pricing: dict[str, Any] | None
     accepted_payment: list[dict[str, str]]
     max_duration_minutes: int | None
+    funding: dict[str, Any] | None = None
+
+    @property
+    def max_principal(self) -> Decimal | None:
+        """The action's declared principal ceiling, if it is funded."""
+        return Decimal(self.funding["max_principal"]) if self.funding else None
 
     @property
     def chains(self) -> set[Chain]:
@@ -140,11 +165,8 @@ def parse_capabilities(document: Any) -> Capabilities:
             "priced actions; see the SDK's capabilities() helper."
         )
     for action in document.get("actions") or []:
-        if isinstance(action, dict) and action.get("funding") not in (None, {}):
-            raise CapabilitiesError(
-                f"Action {action.get('command')!r}: funded services aren't supported yet "
-                '("funding" must be null).'
-            )
+        if isinstance(action, dict) and action.get("funding") == {}:
+            action["funding"] = None  # an empty block means "not funded"
     errors = sorted(_VALIDATOR.iter_errors(document), key=lambda e: list(e.path))
     if errors:
         details = "; ".join(
@@ -180,9 +202,48 @@ def parse_capabilities(document: Any) -> Capabilities:
                 pricing=pricing,
                 accepted_payment=list(item.get("accepted_payment") or []),
                 max_duration_minutes=item.get("max_duration_minutes"),
+                funding=_funding(command, item.get("funding"), pricing),
             )
         )
     return Capabilities(message=document["message"], actions=actions, raw=document)
+
+
+def _funding(
+    command: str, funding: dict[str, Any] | None, pricing: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    if funding is None:
+        return None
+    if Decimal(funding["max_principal"]) <= 0:
+        raise CapabilitiesError(f"Action {command!r}: funding.max_principal must be above 0.")
+    if pricing is None:
+        raise CapabilitiesError(
+            f"Action {command!r}: a funded action needs a price and accepted_payment "
+            "(the principal is paid on the same invoice as the service fee)."
+        )
+    return {
+        "required": bool(funding["required"]),
+        "max_principal": funding["max_principal"],
+        "purpose": funding.get("purpose") or "",
+    }
+
+
+def check_funding(capabilities: Capabilities, tier: AgentTier, cap: Decimal) -> None:
+    """Funded actions need tier LEVEL_2 or above and `max_principal` ≤ the tier cap."""
+    for action in capabilities.actions:
+        ceiling = action.max_principal
+        if ceiling is None:
+            continue
+        if tier.level < 2:
+            raise CapabilitiesError(
+                f"Action {action.command!r} declares funding, but funded services need tier "
+                f"LEVEL_2 or above (this agent is {tier.value}). Remove the funding block, or "
+                "ask the platform to review the agent for LEVEL_2."
+            )
+        if ceiling > cap:
+            raise CapabilitiesError(
+                f"Action {action.command!r}: funding.max_principal {ceiling:f} is above this "
+                f"agent's {tier.value} cap of {cap.normalize():f} USDC."
+            )
 
 
 def check_accepted_payment(capabilities: Capabilities, payout_chains: set[Chain]) -> None:
@@ -220,6 +281,7 @@ async def sync_actions(db: AsyncSession, agent: Agent, capabilities: Capabilitie
         row.pricing = spec.pricing
         row.accepted_payment = spec.accepted_payment
         row.max_duration_minutes = spec.max_duration_minutes
+        row.funding = spec.funding
         row.price = (
             Decimal(spec.pricing["amount"])
             if spec.pricing and spec.pricing["model"] == "FIXED"
@@ -257,6 +319,7 @@ __all__ = [
     "Capabilities",
     "CapabilitiesError",
     "check_accepted_payment",
+    "check_funding",
     "parse_capabilities",
     "price_range",
     "sync_actions",
