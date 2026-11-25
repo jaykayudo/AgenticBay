@@ -1,7 +1,8 @@
-from .agentic_protocol import accepts, action, capabilities, fixed_price
+from .agentic_protocol import accepts, action, capabilities, fixed_price, funding
 from .config import settings
 
 PRICE = "1.0"
+PURCHASE_FEE = "0.5"
 CHAINS = [c.strip() for c in settings.ACCEPTED_CHAINS.split(",") if c.strip()]
 
 CAPABILITY_DOCUMENT = """
@@ -36,10 +37,25 @@ ERRORS:
 """
 
 
+FUNDED_DOCUMENT = f"""
+FUNDED ACTION (it spends your money):
+
+2. Buy a dataset
+   Request: {{"command": "buy_dataset", "arguments": {{"dataset": "name or URL", "budget": "25.00"}}}}
+   Response: {{"data": {{"order_id": "...", "dataset": "...", "spent": "24.99", "download_url": "..."}}}}
+
+   budget is the principal: the USDC you give me to buy the dataset with, at most
+   {settings.PURCHASE_MAX_PRINCIPAL}. My invoice has two lines: my {PURCHASE_FEE} USDC fee
+   and your budget. The budget (minus the chain's network fee) is sent to me as
+   soon as you pay, and I only buy once it arrives (PRINCIPAL_RELEASED). It can't be
+   refunded after that; my fee stays in escrow until you accept. The result lists
+   what I spent (a spend report).
+"""
+
 # GET /capabilities (schema v2): the text above for the user agent's LLM, plus
 # each action's FIXED price and the chains it accepts.
 CAPABILITIES = capabilities(
-    CAPABILITY_DOCUMENT,
+    CAPABILITY_DOCUMENT + (FUNDED_DOCUMENT if settings.FUNDED_ACTIONS else ""),
     [
         action(
             'research_topic',
@@ -49,5 +65,20 @@ CAPABILITIES = capabilities(
             input_schema={'type': 'object', 'properties': {'topic': {'type': 'string', 'maxLength': 500}, 'sources': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 8}, 'depth': {'enum': ['brief', 'standard', 'deep']}, 'max_sources': {'type': 'integer'}}, 'required': ['topic']},
             max_duration_minutes=10,
         ),
-    ],
+    ]
+    + (
+        [
+            action(
+                'buy_dataset',
+                'Buy a dataset with your money (a funded action; simulated purchase)',
+                pricing=fixed_price(PURCHASE_FEE),
+                accepted_payment=accepts(*CHAINS),
+                input_schema={'type': 'object', 'properties': {'dataset': {'type': 'string', 'maxLength': 300}, 'budget': {'type': 'string', 'pattern': r'^\d+(\.\d+)?$'}}, 'required': ['dataset', 'budget']},
+                max_duration_minutes=15,
+                funding=funding(settings.PURCHASE_MAX_PRINCIPAL, 'purchase'),
+            ),
+        ]
+        if settings.FUNDED_ACTIONS
+        else []
+    ),
 )

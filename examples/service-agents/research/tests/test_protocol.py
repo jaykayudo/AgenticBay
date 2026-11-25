@@ -167,7 +167,7 @@ async def test_payment_confirmed_starts_the_paid_work(monkeypatch: pytest.Monkey
     await client._handle_message(json.dumps(notice))
     await client._work
 
-    assert seen == [("payment_confirmed", {"invoice_id": "inv-1"})]
+    assert seen == [("payment_confirmed", {"invoice_id": "inv-1", "job_id": "j9"})]
     assert socket.sent == [{"type": "JOB_DONE", "data": {"message": "ok", "details": {}, "job_id": "j9"}}]
 
 

@@ -129,13 +129,20 @@ class OrchestratorWSClient:
 
     async def _handle_notice(self, msg: dict[str, Any]) -> None:
         kind, data = msg.get("type"), msg.get("data", {})
+        state = self.session_manager.get(self.session_id)
+        if state is not None and state.funding.on_notice(msg):
+            # A funded job's principal arrived: the waiting purchase goes ahead
+            logger.info("[%s] Principal released for job %s", self.session_id, data.get("job_id"))
+            return
         if kind == "PAYMENT_CONFIRMED":
             # The invoice is paid on chain (the orchestrator saw the deposit): start.
             job_id = data.get("job_id")
             self._work_job = job_id
             self._work = asyncio.create_task(
                 self._run_command(
-                    "payment_confirmed", {"invoice_id": data.get("invoice_id")}, job_id
+                    "payment_confirmed",
+                    {"invoice_id": data.get("invoice_id"), "job_id": job_id},
+                    job_id,
                 )
             )
         elif kind == "INVOICE_EXPIRED":
