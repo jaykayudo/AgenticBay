@@ -211,6 +211,92 @@ SAMPLE_DATA["admin_ledger_drift"] = {
     "difference_base": "1",
 }
 SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
+_PAYOUT = {
+    "transfer_id": "t-1",
+    "agent_id": "a-1",
+    "agent_name": "Summarizer",
+    "job_id": "j-1",
+    "seq": 1,
+    "chain": "STELLAR",
+    "token": "USDC",
+    "amount": "9.49",
+    "to_address": "GABC",
+    "explorer_url": "https://explorer/tx/1",
+    "detail": "Add a USDC trustline to the account.",
+    "dashboard_url": "https://app/dashboard/agents/a-1/payouts",
+}
+SAMPLE_DATA["payout_sent"] = SAMPLE_DATA["payout_held"] = _PAYOUT
+_REFUND = {
+    "invoice_id": "inv-1",
+    "job_id": "j-1",
+    "seq": 1,
+    "agent_name": "Summarizer",
+    "chain": "SOLANA",
+    "token": "USDC",
+    "amount": "4.99",
+    "hold_until": "2026-11-26 10:00 UTC",
+    "invoice_url": "https://app/invoices/inv-1",
+    "support_url": "https://app/support",
+    "to_address": "So1ana",
+    "explorer_url": "",
+}
+for _event in ("refund_issued", "refund_held", "refund_hold_ending", "refund_moved_to_support"):
+    SAMPLE_DATA[_event] = _REFUND
+SAMPLE_DATA["dispute_resolved"] = {
+    "dispute_id": "d",
+    "job_id": "j",
+    "seq": 1,
+    "agent_name": "Summarizer",
+    "outcome": "SPLIT",
+    "agent_amount": "6",
+    "user_amount": "4",
+    "token": "USDC",
+    "note": "Half the summary was wrong.",
+}
+SAMPLE_DATA["admin_approval_requested"] = {
+    "kind": "FEE_WITHDRAWAL",
+    "summary": "10 USDC on ARC from FEES platform_fee to 0xabc (Treasury)",
+    "reason": "Monthly sweep",
+    "requested_by": "fin@ops.io",
+    "admin_url": "https://app/admin/approvals/1",
+}
+SAMPLE_DATA["admin_approval_decided"] = {
+    **SAMPLE_DATA["admin_approval_requested"],
+    "decision": "rejected",
+    "decided_by": "root@ops.io",
+    "note": "Wrong address",
+}
+SAMPLE_DATA["admin_invoice_releasing"] = {
+    "invoice_id": "inv-1",
+    "chain": "ARC",
+    "hours": 6,
+    "since": "2026-11-25 10:00 UTC",
+    "admin_url": "https://app/admin/invoices/inv-1",
+}
+SAMPLE_DATA["admin_escrow_residue"] = {
+    "invoice_id": "inv-1",
+    "status": "DISBURSED",
+    "chain": "ARC",
+    "token": "USDC",
+    "address": "0xabc",
+    "balance": "10000",
+    "admin_url": "https://app/admin/invoices/inv-1",
+}
+SAMPLE_DATA["admin_low_gas_wallet"] = {
+    "chain": "SOLANA",
+    "address": "So1ana",
+    "token": "SOL",
+    "balance": "1000",
+    "threshold": "50000000",
+}
+SAMPLE_DATA["admin_network_fee_drift"] = {
+    "chain": "ARC",
+    "token": "USDC",
+    "collected": "10000",
+    "gas_spent": "20000",
+    "ratio": "0.50",
+    "threshold": "1.00",
+}
 
 
 @pytest.fixture

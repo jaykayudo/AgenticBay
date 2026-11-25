@@ -1,0 +1,5 @@
+Subject: Escrow money left on a {{ status }} invoice ({{ chain }})
+
+Invoice {{ invoice_id }} is {{ status }}, but its escrow sub-account on {{ address }} still holds {{ balance }} {{ token }} and nothing is on its way out.
+
+Look into it: {{ admin_url }}

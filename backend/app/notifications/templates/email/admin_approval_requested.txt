@@ -1,0 +1,7 @@
+Subject: Approval needed: {{ kind }}
+
+{{ requested_by }} asks for {{ kind }}: {{ summary }}
+
+Reason: {{ reason }}
+
+Another superadmin approves or rejects it: {{ admin_url }}

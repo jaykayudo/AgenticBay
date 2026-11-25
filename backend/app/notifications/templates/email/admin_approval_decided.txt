@@ -1,0 +1,7 @@
+Subject: Your {{ kind }} request was {{ decision }}
+
+{{ decided_by }} {{ decision }} your request: {{ summary }}
+{% if note %}
+Note: {{ note }}{% endif %}
+
+{{ admin_url }}

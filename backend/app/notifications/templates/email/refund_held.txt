@@ -1,0 +1,7 @@
+Subject: Where should we send your refund of {{ amount }} {{ token }}?
+
+We owe you a refund of {{ amount }} {{ token }} for job #{{ seq }} ({{ agent_name }}), but we don't know where to send it on {{ chain }}.
+
+Add a {{ chain }} refund address, or create a {{ chain }} wallet here, before {{ hold_until }}: {{ invoice_url }}
+
+After that the money is kept safe with support; contact them to receive it.

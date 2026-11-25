@@ -1,0 +1,5 @@
+Subject: Your refund of {{ amount }} {{ token }} still needs an address
+
+Your refund of {{ amount }} {{ token }} for job #{{ seq }} is waiting. Add a {{ chain }} refund address before {{ hold_until }}: {{ invoice_url }}
+
+After that, contact support to receive it.

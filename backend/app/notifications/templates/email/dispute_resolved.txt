@@ -1,0 +1,7 @@
+Subject: The dispute on job #{{ seq }} was resolved
+
+An admin resolved the dispute on job #{{ seq }} of {{ agent_name }} ({{ outcome }}).
+
+The agent gets {{ agent_amount }} {{ token }}; the user gets {{ user_amount }} {{ token }}. Network and platform fees are deducted from each payment.
+{% if note %}
+Note: {{ note }}{% endif %}

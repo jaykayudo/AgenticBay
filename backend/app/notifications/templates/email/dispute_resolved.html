@@ -1,0 +1,3 @@
+<p>An admin resolved the dispute on job #{{ seq }} of {{ agent_name }} ({{ outcome }}).</p>
+<p>The agent gets <strong>{{ agent_amount }} {{ token }}</strong>; the user gets <strong>{{ user_amount }} {{ token }}</strong>. Network and platform fees are deducted from each payment.</p>
+{% if note %}<p>Note: {{ note }}</p>{% endif %}

@@ -1,0 +1,5 @@
+Subject: Refund of {{ amount }} {{ token }} sent
+
+Your refund for job #{{ seq }} ({{ agent_name }}) was sent to {{ to_address }} on {{ chain }}.
+{% if explorer_url %}
+Transaction: {{ explorer_url }}{% endif %}

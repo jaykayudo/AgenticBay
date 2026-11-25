@@ -1,0 +1,5 @@
+Subject: Invoice releasing for over {{ hours }} hours on {{ chain }}
+
+Invoice {{ invoice_id }} has been RELEASING since {{ since }}: one of its payout or fee transfers is not confirmed.
+
+Check its transfers: {{ admin_url }}

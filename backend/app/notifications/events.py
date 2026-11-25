@@ -348,6 +348,84 @@ _EVENTS = [
         ),
         high_priority=True,
     ),
+    # Payouts, refunds and disputes (Phase 9)
+    EventSpec(
+        "payout_sent",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.PAYOUT_SENT,
+        inapp_title="{{ agent_name }} was paid {{ amount }} {{ token }}",
+        inapp_body="For job #{{ seq }}, sent to {{ to_address }} on {{ chain }}.",
+    ),
+    EventSpec(
+        "payout_held",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.PAYOUT_HELD,
+        inapp_title="A payout of {{ amount }} {{ token }} to {{ agent_name }} is waiting",
+        inapp_body=(
+            "{{ agent_name }}'s {{ chain }} payout address can't receive it: {{ detail }} "
+            "Fix or replace the address and it goes out."
+        ),
+        high_priority=True,
+    ),
+    EventSpec(
+        "refund_issued",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.REFUND_ISSUED,
+        inapp_title="Refund of {{ amount }} {{ token }} sent",
+        inapp_body="Sent to {{ to_address }} on {{ chain }} (job #{{ seq }}, {{ agent_name }}).",
+    ),
+    EventSpec(
+        "refund_held",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.REFUND_HELD,
+        inapp_title="Where should we send your refund of {{ amount }} {{ token }}?",
+        inapp_body=(
+            "Add a {{ chain }} refund address before {{ hold_until }}, or create a {{ chain }} "
+            "wallet here; after that, contact support to get it."
+        ),
+        mandatory=True,
+        high_priority=True,
+    ),
+    EventSpec(
+        "refund_hold_ending",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.REFUND_HELD,
+        inapp_title="Your refund of {{ amount }} {{ token }} is waiting for an address",
+        inapp_body=(
+            "Add a {{ chain }} refund address before {{ hold_until }}; after that, contact "
+            "support to get it."
+        ),
+        mandatory=True,
+        high_priority=True,
+    ),
+    EventSpec(
+        "refund_moved_to_support",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.REFUND_UNCLAIMED,
+        inapp_title="Your refund of {{ amount }} {{ token }} is with support",
+        inapp_body=(
+            "We kept it safe because no address was given. Contact support with invoice "
+            "{{ invoice_id }} and a {{ chain }} address to receive it."
+        ),
+        mandatory=True,
+    ),
+    EventSpec(
+        "dispute_resolved",
+        Category.JOBS,
+        _ALL,
+        NotificationType.DISPUTE_RESOLVED,
+        inapp_title="The dispute on job #{{ seq }} was resolved",
+        inapp_body=(
+            "{{ agent_name }} gets {{ agent_amount }} {{ token }}, the user gets "
+            "{{ user_amount }} {{ token }}. {{ note }}"
+        ),
+    ),
     # Admin alerts (AdminNotifier): email only, straight to admin addresses.
     EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
@@ -356,6 +434,12 @@ _EVENTS = [
     EventSpec("admin_indexer_stale", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_transfer_failed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_ledger_drift", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_approval_requested", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_approval_decided", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_invoice_releasing", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_escrow_residue", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_low_gas_wallet", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_network_fee_drift", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Free text from an admin (OPS or SUPERADMIN), in-app only.
     EventSpec(
         "admin_message",

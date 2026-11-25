@@ -336,6 +336,29 @@ class NotificationSender:
         """The assistant may not pay this one alone: the user confirms it."""
         self.notify("payment_needs_confirmation", user_id, data)
 
+    # ── Payouts, refunds and disputes (Phase 9) ──────────────────────────────────
+
+    PAYOUT_EVENTS = frozenset({"payout_sent", "payout_held"})
+    REFUND_EVENTS = frozenset(
+        {"refund_issued", "refund_held", "refund_hold_ending", "refund_moved_to_support"}
+    )
+
+    def payout_event(self, event: str, owner_id: uuid.UUID, **data: Any) -> None:
+        """An agent's payout was sent, or waits for a payout address that can receive it."""
+        if event not in self.PAYOUT_EVENTS:
+            raise ValueError(f"{event} is not a payout event")
+        self.notify(event, owner_id, data)
+
+    def refund_event(self, event: str, user_id: uuid.UUID, **data: Any) -> None:
+        """A refund was sent, is held for an address, or moved to support."""
+        if event not in self.REFUND_EVENTS:
+            raise ValueError(f"{event} is not a refund event")
+        self.notify(event, user_id, data)
+
+    def dispute_resolved(self, user_id: uuid.UUID, **data: Any) -> None:
+        """An admin resolved a dispute (sent to the user and to the agent's owner)."""
+        self.notify("dispute_resolved", user_id, data)
+
     # ── Admin ────────────────────────────────────────────────────────────────────
 
     def admin_message(

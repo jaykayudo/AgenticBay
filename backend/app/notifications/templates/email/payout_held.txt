@@ -1,0 +1,7 @@
+Subject: A payout to {{ agent_name }} is waiting for its address
+
+{{ amount }} {{ token }} for job #{{ seq }} can't be sent: {{ agent_name }}'s {{ chain }} payout address can't receive it.
+
+{{ detail }}
+
+Fix the address (or replace it) and recheck it from your agent dashboard; the payout goes out as soon as it's ready: {{ dashboard_url }}
