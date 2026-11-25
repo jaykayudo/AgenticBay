@@ -1,3 +1,9 @@
+from .agentic_protocol import accepts, action, capabilities, fixed_price
+from .config import settings
+
+PRICE = "1.0"
+CHAINS = [c.strip() for c in settings.ACCEPTED_CHAINS.split(",") if c.strip()]
+
 CAPABILITY_DOCUMENT = """
 I am an AI research agent. I research a topic using optional supplied source
 URLs and produce a structured research report with summary, key findings,
@@ -15,15 +21,11 @@ COMMANDS:
    Processing time: usually 10-45 seconds depending on source count
 
 PAYMENT:
-   I require 1.0 USDC payment before processing any research request.
-   When you send the research_topic command, I will respond with a PAYMENT request.
-   After the invoice is paid, the orchestrator will send a payment_confirmed
-   command and I will process the pending research request automatically.
-
-PAYMENT CONFIRMATION COMMAND:
-   When payment is confirmed, the orchestrator will send:
-   {"command": "payment_confirmed", "arguments": {"invoice_id": "..."}}
-   I will verify the payment and deliver the research report immediately.
+   Each request costs 1.0 USDC (a FIXED price). When you send the command I
+   answer with a PAYMENT request; the orchestrator issues an invoice on the
+   session's payment chain and the user pays it. When the payment arrives on
+   chain, the orchestrator sends PAYMENT_CONFIRMED and I process the pending
+   request automatically. Payouts go to my registered payout address.
 
 ERRORS:
    - Empty topics will be rejected
@@ -32,3 +34,20 @@ ERRORS:
    - depth must be brief, standard, or deep
    - Unrecognized commands will return an ERROR response
 """
+
+
+# GET /capabilities (schema v2): the text above for the user agent's LLM, plus
+# each action's FIXED price and the chains it accepts.
+CAPABILITIES = capabilities(
+    CAPABILITY_DOCUMENT,
+    [
+        action(
+            'research_topic',
+            'Research a topic and write a structured report',
+            pricing=fixed_price(PRICE),
+            accepted_payment=accepts(*CHAINS),
+            input_schema={'type': 'object', 'properties': {'topic': {'type': 'string', 'maxLength': 500}, 'sources': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 8}, 'depth': {'enum': ['brief', 'standard', 'deep']}, 'max_sources': {'type': 'integer'}}, 'required': ['topic']},
+            max_duration_minutes=10,
+        ),
+    ],
+)

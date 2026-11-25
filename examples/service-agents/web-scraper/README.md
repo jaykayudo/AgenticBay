@@ -27,7 +27,7 @@ python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env and fill in ORCHESTRATOR_API_KEY and AGENT_WALLET_ADDRESS
+# Edit .env and fill in ORCHESTRATOR_API_KEY
 uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
 ```
 
@@ -50,7 +50,7 @@ docker compose up --build
 | Variable | Required | Description |
 |---|---|---|
 | `ORCHESTRATOR_API_KEY` | Yes | Shared secret the orchestrator uses to call your HTTP endpoints |
-| `AGENT_WALLET_ADDRESS` | Yes | Wallet address that receives USDC payments |
+| `ACCEPTED_CHAINS` | No (default `ARC`) | Chains the actions accept payment on, comma-separated; each needs a payout address in your listing |
 | `AGENT_ID` | No | Assigned by the marketplace after registration |
 | `PORT` | No | Server port, default `5000` |
 | `LOG_LEVEL` | No | Logging level, default `INFO` |
@@ -129,13 +129,11 @@ This returns page metadata, headings, Open Graph tags, Twitter card tags,
 JSON-LD, HTML tables, links, and a short text preview.
 
 Each command returns a `PAYMENT` response first. After payment is confirmed, the
-orchestrator sends:
+orchestrator sends a `PAYMENT_CONFIRMED` notice once the payment arrives on chain
+(the orchestrator's indexer sees the deposit; nobody reports it):
 
 ```json
-{
-  "command": "payment_confirmed",
-  "arguments": {"invoice_id": "inv-123"}
-}
+{"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-123", "job_id": "job-1"}}
 ```
 
 The agent then processes the pending URL and returns `JOB_DONE`.

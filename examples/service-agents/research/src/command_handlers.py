@@ -3,8 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .config import settings
-from .payment_verifier import verify_invoice_payment
+from .agentic_protocol import payment
 from .researcher import ResearchError, run_research, validate_research_request
 from .session_manager import SessionManager
 
@@ -47,14 +46,7 @@ async def _handle_research_topic(
 
     if not state.paid:
         state.pending_research = request_or_error
-        return {
-            "type": "PAYMENT",
-            "data": {
-                "amount": RESEARCH_PRICE,
-                "address": settings.AGENT_WALLET_ADDRESS,
-                "description": "Payment for AI research report (1.0 USDC)",
-            },
-        }
+        return payment(RESEARCH_PRICE, "Payment for AI research report (1.0 USDC)")
 
     result = await _execute_research(request_or_error)
     if "error" in result:
@@ -85,12 +77,6 @@ async def _handle_payment_confirmed(
     if state is None:
         return {"type": "ERROR", "data": {"message": "Session not found"}}
 
-    verified = await verify_invoice_payment(
-        wallet_address=settings.AGENT_WALLET_ADDRESS,
-        expected_amount=float(RESEARCH_PRICE),
-    )
-    if not verified:
-        return {"type": "ERROR", "data": {"message": "Payment verification failed"}}
 
     session_manager.mark_paid(session_id, invoice_id)
 

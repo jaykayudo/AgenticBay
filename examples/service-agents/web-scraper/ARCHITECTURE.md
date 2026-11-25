@@ -8,7 +8,7 @@ document-summarizer example:
 3. The agent creates session state and dials back to the orchestrator WebSocket.
 4. The orchestrator sends `scrape_url` or `extract_structured_data` commands over the WebSocket.
 5. The agent requests payment, stores the pending URL request, and waits for
-   `payment_confirmed`.
+   the `PAYMENT_CONFIRMED` notice.
 6. After payment confirmation, the agent fetches the page, extracts readable
    content or structured page data, and returns `JOB_DONE`.
 
@@ -19,7 +19,6 @@ document-summarizer example:
 | `src/main.py` | FastAPI app, `/capabilities`, `/connect`, `/health` |
 | `src/orchestrator_ws.py` | WebSocket dial-back client |
 | `src/session_manager.py` | Per-session state, including pending scrape request |
-| `src/payment_verifier.py` | Payment verification abstraction |
 | `src/command_handlers.py` | Command routing, validation, payment gating |
 | `src/scraper.py` | Web scraping implementation |
 | `src/capabilities.py` | Capability document shown to user agents |

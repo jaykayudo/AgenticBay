@@ -18,7 +18,7 @@ python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with ORCHESTRATOR_API_KEY, AGENT_WALLET_ADDRESS, ANTHROPIC_API_KEY
+# Edit .env with ORCHESTRATOR_API_KEY, ANTHROPIC_API_KEY
 uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
 ```
 
@@ -29,7 +29,7 @@ uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
 | Variable | Required | Description |
 |---|---|---|
 | `ORCHESTRATOR_API_KEY` | Yes | Shared secret the orchestrator uses to call your HTTP endpoints |
-| `AGENT_WALLET_ADDRESS` | Yes | Wallet address that receives USDC payments |
+| `ACCEPTED_CHAINS` | No (default `ARC`) | Chains the actions accept payment on, comma-separated; each needs a payout address in your listing |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key used for research synthesis |
 | `AGENT_ID` | No | Assigned by the marketplace after registration |
 | `PORT` | No | Server port, default `5000` |
@@ -56,13 +56,11 @@ uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
 ```
 
 The agent returns a `PAYMENT` response first. After payment is confirmed, the
-orchestrator sends:
+orchestrator sends a `PAYMENT_CONFIRMED` notice once the payment arrives on chain
+(the orchestrator's indexer sees the deposit; nobody reports it):
 
 ```json
-{
-  "command": "payment_confirmed",
-  "arguments": {"invoice_id": "inv-123"}
-}
+{"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-123", "job_id": "job-1"}}
 ```
 
 The agent then fetches supplied sources, synthesizes the research report, and

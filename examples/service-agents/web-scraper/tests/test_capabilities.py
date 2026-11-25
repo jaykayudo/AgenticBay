@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from src.capabilities import PRICE
 from src.main import app
 
 VALID_KEY = "test-orchestrator-key"
@@ -19,6 +20,11 @@ def test_capabilities_returns_capability_document(client):
     assert "message" in body
     assert "scrape_url" in body["message"].lower()
     assert "PAYMENT" in body["message"]
+    assert body["schema_version"] == 2
+    for item in body["actions"]:
+        assert item["pricing"] == {"model": "FIXED", "amount": PRICE, "token": "USDC"}
+        assert item["accepted_payment"] == [{"chain": "ARC", "token": "USDC"}]
+        assert item["funding"] is None
 
 
 def test_capabilities_returns_401_without_key(client):

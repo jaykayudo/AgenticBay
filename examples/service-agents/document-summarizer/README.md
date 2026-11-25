@@ -33,7 +33,7 @@ pip install -r requirements.txt
 
 # 4. Configure environment
 cp .env.example .env
-# Edit .env — fill in ORCHESTRATOR_API_KEY, AGENT_WALLET_ADDRESS, ANTHROPIC_API_KEY
+# Edit .env — fill in ORCHESTRATOR_API_KEY, ANTHROPIC_API_KEY
 
 # 5. Run
 uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
@@ -70,7 +70,7 @@ All tests use fakes and mocks — no real API keys or network connections requir
 | Variable | Required | Description |
 |---|---|---|
 | `ORCHESTRATOR_API_KEY` | Yes | Shared secret the orchestrator uses to call your HTTP endpoints |
-| `AGENT_WALLET_ADDRESS` | Yes | Circle wallet address that receives USDC payments |
+| `ACCEPTED_CHAINS` | No (default `ARC`) | Chains the actions accept payment on, comma-separated; each needs a payout address in your listing |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude summarization |
 | `AGENT_ID` | No | Assigned by the marketplace after registration |
 | `PORT` | No | Server port (default: 5000) |
@@ -156,11 +156,11 @@ Orchestrator → Document Summarizer: POST /connect  (creates session)
 Document Summarizer → Orchestrator: connects WebSocket to /ws/service/{session_id}
 
 Orchestrator → Document Summarizer (WS): {"command": "summarize", "arguments": {"document": "..."}}
-Document Summarizer → Orchestrator (WS): {"type": "PAYMENT", "data": {"amount": "0.5", "address": "0x..."}}
+Document Summarizer → Orchestrator (WS): {"type": "PAYMENT", "data": {"items": [{"kind": "SERVICE_FEE", "amount": "0.5", "token": "USDC"}]}}
 
-[User pays 0.5 USDC — orchestrator confirms escrow]
+[User pays 0.5 USDC to the invoice's escrow address; the indexer sees the deposit]
 
-Orchestrator → Document Summarizer (WS): {"command": "payment_confirmed", "arguments": {"invoice_id": "inv-123"}}
+Orchestrator → Document Summarizer (WS): {"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-123", "job_id": "job-1"}}
 Document Summarizer → Orchestrator (WS): {"type": "JOB_DONE", "data": {"details": {"summary": "..."}}}
 
 Orchestrator → User Agent: delivers summary

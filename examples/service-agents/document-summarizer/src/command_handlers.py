@@ -3,8 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .config import settings
-from .payment_verifier import verify_invoice_payment
+from .agentic_protocol import payment
 from .session_manager import SessionManager
 from .summarizer import summarize_document
 
@@ -59,14 +58,7 @@ async def _handle_summarize(
 
     if not state.paid:
         state.pending_document = document
-        return {
-            "type": "PAYMENT",
-            "data": {
-                "amount": SUMMARIZATION_PRICE,
-                "address": settings.AGENT_WALLET_ADDRESS,
-                "description": "Payment for document summarization (0.5 USDC)",
-            },
-        }
+        return payment(SUMMARIZATION_PRICE, "Payment for document summarization (0.5 USDC)")
 
     # Already paid — process immediately
     summary = await summarize_document(document)
@@ -99,12 +91,6 @@ async def _handle_payment_confirmed(
     if state is None:
         return {"type": "ERROR", "data": {"message": "Session not found"}}
 
-    verified = await verify_invoice_payment(
-        wallet_address=settings.AGENT_WALLET_ADDRESS,
-        expected_amount=float(SUMMARIZATION_PRICE),
-    )
-    if not verified:
-        return {"type": "ERROR", "data": {"message": "Payment verification failed"}}
 
     session_manager.mark_paid(session_id, invoice_id)
 

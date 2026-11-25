@@ -1,3 +1,9 @@
+from .agentic_protocol import accepts, action, capabilities, fixed_price
+from .config import settings
+
+PRICE = "0.2"
+CHAINS = [c.strip() for c in settings.ACCEPTED_CHAINS.split(",") if c.strip()]
+
 CAPABILITY_DOCUMENT = """
 I am a web scraper agent. I fetch public HTTP or HTTPS web pages and return
 clean, readable page text plus basic page metadata. I can optionally include
@@ -24,15 +30,11 @@ COMMANDS:
    and a short text preview.
 
 PAYMENT:
-   I require 0.2 USDC payment before processing any scrape or extraction request.
-   When you send the scrape_url or extract_structured_data command, I will respond with a PAYMENT request.
-   After the invoice is paid, the orchestrator will send a payment_confirmed
-   command and I will process the pending URL request automatically.
-
-PAYMENT CONFIRMATION COMMAND:
-   When payment is confirmed, the orchestrator will send:
-   {"command": "payment_confirmed", "arguments": {"invoice_id": "..."}}
-   I will verify the payment and deliver the scrape result immediately.
+   Each request costs 0.2 USDC (a FIXED price). When you send the command I
+   answer with a PAYMENT request; the orchestrator issues an invoice on the
+   session's payment chain and the user pays it. When the payment arrives on
+   chain, the orchestrator sends PAYMENT_CONFIRMED and I process the pending
+   request automatically. Payouts go to my registered payout address.
 
 ERRORS:
    - Empty URLs will be rejected
@@ -42,3 +44,28 @@ ERRORS:
    - max_chars must be between 1 and 50,000
    - Unrecognized commands will return an ERROR response
 """
+
+
+# GET /capabilities (schema v2): the text above for the user agent's LLM, plus
+# each action's FIXED price and the chains it accepts.
+CAPABILITIES = capabilities(
+    CAPABILITY_DOCUMENT,
+    [
+        action(
+            'scrape_url',
+            'Fetch a public web page and return clean text and metadata',
+            pricing=fixed_price(PRICE),
+            accepted_payment=accepts(*CHAINS),
+            input_schema={'type': 'object', 'properties': {'url': {'type': 'string'}, 'include_links': {'type': 'boolean'}, 'max_chars': {'type': 'integer'}}, 'required': ['url']},
+            max_duration_minutes=5,
+        ),
+        action(
+            'extract_structured_data',
+            'Extract headings, tables, links, Open Graph and JSON-LD from a page',
+            pricing=fixed_price(PRICE),
+            accepted_payment=accepts(*CHAINS),
+            input_schema={'type': 'object', 'properties': {'url': {'type': 'string'}, 'include_links': {'type': 'boolean'}, 'include_tables': {'type': 'boolean'}, 'include_json_ld': {'type': 'boolean'}}, 'required': ['url']},
+            max_duration_minutes=5,
+        ),
+    ],
+)

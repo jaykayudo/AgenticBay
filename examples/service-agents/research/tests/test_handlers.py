@@ -50,8 +50,9 @@ async def test_valid_topic_without_payment_returns_payment_response(mgr):
     )
 
     assert result["type"] == "PAYMENT"
-    assert result["data"]["amount"] == RESEARCH_PRICE
-    assert "address" in result["data"]
+    assert result["data"]["items"][0]["amount"] == RESEARCH_PRICE
+    assert "address" not in result["data"], "payouts go to the registered address"
+    assert result["data"]["items"][0]["kind"] == "SERVICE_FEE"
 
 
 @pytest.mark.asyncio
@@ -98,9 +99,6 @@ async def test_payment_confirmed_missing_invoice_id_returns_error(mgr):
 async def test_payment_confirmed_without_pending_research_returns_progress(
     mgr, monkeypatch
 ):
-    monkeypatch.setattr(
-        "src.command_handlers.verify_invoice_payment", lambda **_: _true()
-    )
     result = await handle_command(
         "sess-1", "payment_confirmed", {"invoice_id": "inv-001"}, mgr
     )
@@ -113,13 +111,10 @@ async def test_payment_confirmed_without_pending_research_returns_progress(
 async def test_payment_confirmed_with_pending_research_returns_job_done(
     mgr, monkeypatch
 ):
-    async def fake_verify(**_):
-        return True
 
     async def fake_run_research(**_):
         return {"topic": "AI", "report": '{"summary":"Paid"}'}
 
-    monkeypatch.setattr("src.command_handlers.verify_invoice_payment", fake_verify)
     monkeypatch.setattr("src.command_handlers.run_research", fake_run_research)
 
     state = mgr.get("sess-1")
@@ -138,9 +133,6 @@ async def test_payment_confirmed_with_pending_research_returns_job_done(
 
 @pytest.mark.asyncio
 async def test_payment_confirmed_marks_paid_invoice_id(mgr, monkeypatch):
-    monkeypatch.setattr(
-        "src.command_handlers.verify_invoice_payment", lambda **_: _true()
-    )
     await handle_command("sess-1", "payment_confirmed", {"invoice_id": "inv-xyz"}, mgr)
 
     state = mgr.get("sess-1")

@@ -152,3 +152,33 @@ async def test_disputes_get_one_reply(monkeypatch: pytest.MonkeyPatch) -> None:
 
     (reply,) = socket.sent
     assert reply["type"] == "DISPUTE_RESPONSE" and reply["data"]["dispute_id"] == "d1"
+
+
+@pytest.mark.asyncio
+async def test_payment_confirmed_starts_the_paid_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    async def run(**kw: Any) -> dict[str, Any]:
+        seen.append((kw["command"], kw["arguments"]))
+        return {"type": "JOB_DONE", "data": {"message": "ok", "details": {}}}
+
+    client, socket = socket_client(monkeypatch, run)
+    notice = {"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-1", "job_id": "j9"}, "seq": 1}
+    await client._handle_message(json.dumps(notice))
+    await client._work
+
+    assert seen == [("payment_confirmed", {"invoice_id": "inv-1"})]
+    assert socket.sent == [{"type": "JOB_DONE", "data": {"message": "ok", "details": {}, "job_id": "j9"}}]
+
+
+def test_payment_v2_has_no_payout_address() -> None:
+    from src.agentic_protocol import payment
+
+    message = payment("2.50", "Summary")
+    assert message == {
+        "type": "PAYMENT",
+        "data": {
+            "items": [{"kind": "SERVICE_FEE", "amount": "2.50", "token": "USDC"}],
+            "description": "Summary",
+        },
+    }

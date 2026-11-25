@@ -10,7 +10,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agentic_protocol import verify_connect
-from .capabilities import CAPABILITY_DOCUMENT
+from .capabilities import CAPABILITIES
 from .models import ServiceConnectRequest
 from .orchestrator_ws import OrchestratorWSClient
 from .session_manager import SessionManager
@@ -59,7 +59,7 @@ def _verify_orchestrator_key(key: str) -> None:
 @app.get("/capabilities")
 async def capabilities(x_orchestrator_key: str = Header(...)) -> dict:
     _verify_orchestrator_key(x_orchestrator_key)
-    return {"message": CAPABILITY_DOCUMENT}
+    return CAPABILITIES
 
 
 @app.post("/connect", status_code=status.HTTP_200_OK)
