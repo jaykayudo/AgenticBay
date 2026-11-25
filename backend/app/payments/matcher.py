@@ -47,11 +47,17 @@ from app.models.invoices import (
     Invoice,
     InvoiceDepositTarget,
     InvoiceStatus,
+    PayerKind,
+    RefundAddressSource,
 )
 from app.models.jobs import Job, JobStatus
 from app.models.ledger import LedgerAccountKind, LedgerDirection, LedgerTxType
+from app.models.payments import CustodyWallet
+from app.models.user_wallets import UserPlatformWallet
 from app.notifications.sender import NotificationSender, session_url
 from app.outbox import OutboxWriter
+from app.payments.balances import refresh_wallet
+from app.payments.connect import is_connected
 from app.payments.core.money import Money, format_amount
 from app.payments.invoices import (
     INVOICE_MACHINE,
@@ -67,7 +73,9 @@ from app.payments.ledger import (
     account,
     invoice_sub_ref,
 )
+from app.payments.platform_wallets import refresh_activation
 from app.payments.registry import get_gateway
+from app.payments.transfer_engine import confirm_by_tx_hash
 from app.sessions.jobs import JobService
 from app.sessions.outbound import Outbound, unit_of_work
 
@@ -137,12 +145,68 @@ class Matcher:
             return MatchOutcome(deposit_id, None)
         if deposit.match_status != DepositMatchStatus.UNMATCHED:
             return MatchOutcome(deposit_id, deposit.match_status, deposit.invoice_id)
+        # One of our own transfers landing: confirm it; its ledger is already booked.
+        ours = await confirm_by_tx_hash(self.db, deposit.chain, deposit.tx_hash)
+        wallet = await self._platform_wallet(deposit)
+        if wallet is not None:
+            await self._topup(deposit, wallet, booked=ours is not None)
+            return MatchOutcome(deposit_id, DepositMatchStatus.TOPUP)
         candidate = await candidate_invoice(self.db, deposit)
         if candidate is None:
             await self._orphan(deposit)
             return MatchOutcome(deposit_id, DepositMatchStatus.ORPHAN)
         invoice = await self._lock(candidate.id)
-        return await self.apply(deposit, invoice, via_adjustment=False)
+        return await self.apply(deposit, invoice, via_adjustment=ours is not None)
+
+    async def _platform_wallet(self, deposit: ChainDeposit) -> UserPlatformWallet | None:
+        wallet: UserPlatformWallet | None = await self.db.scalar(
+            select(UserPlatformWallet)
+            .join(CustodyWallet, CustodyWallet.id == UserPlatformWallet.custody_wallet_id)
+            .where(
+                CustodyWallet.chain == deposit.chain, CustodyWallet.address == deposit.to_address
+            )
+        )
+        return wallet
+
+    async def _topup(
+        self, deposit: ChainDeposit, wallet: UserPlatformWallet, *, booked: bool
+    ) -> None:
+        """A deposit into a user platform wallet: DEPOSIT in the ledger, balance refreshed."""
+        deposit.match_status = DepositMatchStatus.TOPUP
+        deposit.matched_at = datetime.now(UTC)
+        await self.db.flush()
+        if not booked:
+            sender = await account(
+                self.db,
+                chain=deposit.chain,
+                token=deposit.token,
+                address=deposit.from_address,
+                kind=LedgerAccountKind.EXTERNAL,
+            )
+            target = await account(
+                self.db,
+                chain=deposit.chain,
+                token=deposit.token,
+                address=deposit.to_address,
+                kind=LedgerAccountKind.CUSTODIAL,
+                custody_wallet_id=wallet.custody_wallet_id,
+                user_id=wallet.user_id,
+            )
+            amount = int(deposit.amount_base)
+            await self.ledger.post(
+                LedgerTxType.DEPOSIT,
+                chain=deposit.chain,
+                token=deposit.token,
+                postings=[Posting(sender, -amount), Posting(target, amount)],
+                idempotency_key=f"deposit:{deposit.id}",
+                direction=LedgerDirection.INBOUND,
+                deposit_id=deposit.id,
+                tx_hash=deposit.tx_hash,
+                event_index=deposit.event_index,
+                explorer_url=get_gateway(deposit.chain).config.explorer_url(deposit.tx_hash),
+            )
+        await refresh_wallet(self.db, wallet.custody_wallet_id)
+        await refresh_activation(self.db, wallet)
 
     async def _lock(self, invoice_id: uuid.UUID) -> Invoice:
         invoice = await self.db.get(
@@ -181,6 +245,7 @@ class Matcher:
         invoice.received_base = Decimal(received)
         if invoice.detected_at is None:
             invoice.detected_at = now
+        await self._capture_refund_address(deposit, invoice)
         await self.db.flush()
         if not via_adjustment:
             await self._post_payment(deposit, invoice)
@@ -194,6 +259,20 @@ class Matcher:
             self._refund(invoice, amount, status.value)
         refreshed = await self._lock(invoice.id)
         return MatchOutcome(deposit.id, status, invoice.id, refreshed.status)
+
+    async def _capture_refund_address(self, deposit: ChainDeposit, invoice: Invoice) -> None:
+        """A payment from the user's connected wallet makes it the refund address (D-44).
+
+        A manual transfer's `from_address` isn't used until the user confirms it.
+        """
+        if invoice.refund_address is not None:
+            return
+        if await is_connected(self.db, invoice.user_id, deposit.chain, deposit.from_address):
+            invoice.refund_address = deposit.from_address
+            invoice.refund_address_source = RefundAddressSource.CONNECTED
+            invoice.payer_kind = PayerKind.CONNECTED
+        elif invoice.payer_kind is None:
+            invoice.payer_kind = PayerKind.MANUAL
 
     async def _post_payment(self, deposit: ChainDeposit, invoice: Invoice) -> None:
         config = get_gateway(deposit.chain).config

@@ -1,6 +1,6 @@
 """The simulated chain's indexer (LOCAL and DEMO): `sim_transfers` → `chain_deposits`.
 
-The stream polls new transfers into watched escrow addresses (PENDING ones are
+The stream polls new transfers into watched addresses (escrow and user platform wallets) (PENDING ones are
 stored as SEEN, CONFIRMED ones as FINAL); its cursor is the last transfer's
 `(created_at, id)`. The sweep settles matured simulated transfers, then stores
 every CONFIRMED transfer into a watched address that isn't FINAL yet, so a
@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.indexers import cursors
 from app.indexers.base import Beat, ChainIndexer, DepositWriter
 from app.indexers.sink import ObservedDeposit
-from app.indexers.watchlist import escrow_addresses
+from app.indexers.watchlist import watched_addresses
 from app.models.deposits import ChainDeposit, DepositConfirmation, DepositSource
 from app.models.payments import SimTransfer
 from app.payments.core.enums import Chain, TransferState
@@ -73,7 +73,7 @@ class SimulatedIndexer(ChainIndexer):
     async def poll(self, writer: DepositWriter) -> int:
         """Store transfers after the cursor; returns how many were stored or finalized."""
         async with self.factory() as db:
-            watched = await escrow_addresses(db, self.chain)
+            watched = await watched_addresses(db, self.chain)
             if not watched:
                 return 0
             stmt = select(SimTransfer).where(
@@ -121,7 +121,7 @@ class SimulatedIndexer(ChainIndexer):
             await confirm_due(db)
             await db.commit()
         async with self.factory() as db:
-            watched = await escrow_addresses(db, self.chain)
+            watched = await watched_addresses(db, self.chain)
             if not watched:
                 return 0
             final = select(ChainDeposit.tx_hash).where(
