@@ -3,8 +3,9 @@
 - `deposit.observed` → the matcher, in the dispatcher's transaction; its protocol
   messages are delivered after that commits. It is idempotent, so a retry is safe.
 - `invoice.paid` → the user's `invoice_paid` and the agent owner's
-  `payment_received` notifications. PAYMENT_CONFIRMED itself goes to both agents
-  through the session log in the matcher's transaction (GAP-ORC-11).
+  `payment_received` notifications, and the PRINCIPAL line (funded services,
+  Phase 10) released to the agent at once. PAYMENT_CONFIRMED itself goes to both
+  agents through the session log in the matcher's transaction (GAP-ORC-11).
 - `invoice.created` → nothing to do on the simulated chain; Phase 11 starts
   watching the address with the provider here.
 
@@ -66,10 +67,14 @@ async def on_invoice_created(db: AsyncSession, event: OutboxEvent) -> None:
 
 @outbox_handler(INVOICE_PAID)
 async def on_invoice_paid(db: AsyncSession, event: OutboxEvent) -> None:
-    """Tell the user their payment arrived and the agent's owner they were paid."""
+    """Tell the user their payment arrived and the agent's owner they were paid;
+    send a funded job's principal to the agent now (D-17)."""
     invoice = await db.get(Invoice, uuid.UUID(event.payload["invoice_id"]))
     if invoice is None:
         return
+    out = Outbound(db)
+    await ReleaseService(db, out).release_principal(invoice.id)
+    deliver_after_commit(db, out)
     job = await db.get(Job, invoice.job_id)
     agent = await db.get(Agent, invoice.agent_id)
     if job is None or agent is None:

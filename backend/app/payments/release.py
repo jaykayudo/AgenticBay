@@ -15,6 +15,15 @@ and fee transfers are confirmed, and the job → SETTLED when no invoice is left
 pay out; REFUNDING → REFUNDED likewise. A pooled escrow address goes to COOLDOWN
 once the invoice is finished and its sub-account is zero.
 
+Principal (funded services, Phase 10, D-17): on `invoice.paid` the PRINCIPAL line
+goes to the agent's payout address at once as PRINCIPAL_RELEASE (PR − N, with the
+Phase 9 HELD rules); its N stays at the escrow address in `network_fee_due` for
+the sweep once the release confirms. Then PRINCIPAL_RELEASED reaches the service
+agent (and the user's chat) and the user gets `principal_released`. The service
+fee on the same invoice still waits for acceptance; a principal-only top-up
+invoice (D-49) goes RELEASING → DISBURSED with its release. Released principal is
+the agent's: refunds and disputes only cover what is still in escrow (D-53).
+
 Dispute resolution: FINANCE or SUPERADMIN splits the escrowed service fee between
 the agent and the user; the platform fee is charged on the agent's share only,
 and each leg sent loses the network fee N (both go to FEES with the fee
@@ -50,7 +59,7 @@ from app.models.transfers import (
     TransferKind,
     TransferStatus,
 )
-from app.notifications.sender import NotificationSender
+from app.notifications.sender import NotificationSender, session_url
 from app.payments import approvals
 from app.payments.accounts import (
     NETWORK_FEE_SUB_REF,
@@ -58,6 +67,7 @@ from app.payments.accounts import (
     escrow_account,
     escrow_wallet_of,
     external_account,
+    network_fee_due_account,
     placeholder_account,
     platform_account,
     platform_custody,
@@ -67,15 +77,19 @@ from app.payments.core.money import MoneyError, parse_amount
 from app.payments.invoices import (
     INVOICE_MACHINE,
     InvoiceService,
+    leg_network_fee_base,
     money,
+    principal_base,
+    principal_network_fee_base,
     service_fee_base,
+    service_network_fee_base,
     service_platform_fee_base,
 )
-from app.payments.ledger import Posting, confirmed_balance, pending_out
+from app.payments.ledger import LedgerService, Posting, confirmed_balance, pending_out
 from app.payments.payout import current_address, payout_address_for
 from app.payments.refunds import RefundService
 from app.payments.registry import get_gateway
-from app.payments.transfer_engine import create_transfer, release_hold, retarget
+from app.payments.transfer_engine import cancel, create_transfer, release_hold, retarget
 from app.sessions.errors import InvalidPhaseError, NotFoundError, SessionError
 from app.sessions.jobs import JobService
 from app.sessions.outbound import Outbound
@@ -83,6 +97,7 @@ from app.sessions.outbound import Outbound
 logger = logging.getLogger(__name__)
 
 RELEASE_KINDS = frozenset({*PAYOUT_KINDS, TransferKind.PLATFORM_FEE})
+PRINCIPAL_RELEASED = "PRINCIPAL_RELEASED"
 FINISHED_INVOICE_STATUSES = frozenset(
     {
         InvoiceStatus.DISBURSED,
@@ -151,23 +166,62 @@ class ReleaseService:
 
     async def refund_job(self, job_id: uuid.UUID, outcome: CancelOutcome | None) -> int:
         """`job.cancelled` (by its cancel outcome) and `job.failed` (outcome None: the
-        service fee back). NO_REFUND pays the agent, who kept working."""
+        service fee back). NO_REFUND pays the agent, who kept working.
+
+        Principal the agent already has (a release in flight or confirmed) isn't
+        refundable; a principal release still HELD for a payout address is cancelled,
+        and principal never sent goes back to the user with the refund.
+        """
         handled = 0
         for invoice in await self._paid_invoices(job_id):
             if outcome == CancelOutcome.NO_REFUND:
-                handled += int(await self.release_invoice(invoice))
+                await self.release_principal(invoice.id)
+                if service_fee_base(invoice) > 0:
+                    handled += int(await self.release_invoice(invoice))
                 continue
-            received = int(invoice.received_base)
+            released = await self._principal_committed(invoice, cancel_held=True)
+            unreleased = principal_base(invoice) - released
+            received = int(invoice.received_base) - released
             if outcome == CancelOutcome.REFUND_ALL:
-                amount, reason = min(received, int(invoice.total_base)), outcome.value
+                amount = min(received, int(invoice.total_base) - released)
+                reason = outcome.value
             else:
-                amount = min(service_fee_base(invoice), received)
+                amount = min(min(service_fee_base(invoice), received) + unreleased, received)
                 reason = outcome.value if outcome else "JOB_FAILED"
+            if amount <= 0 and service_fee_base(invoice) == 0:
+                continue  # a top-up whose principal is the agent's: nothing to refund
             await RefundService(self.db).request(
                 invoice, amount, reason, key=f"refund:{invoice.id}:{reason}"
             )
             handled += 1
         return handled
+
+    async def _principal_transfer(self, invoice_id: uuid.UUID) -> Transfer | None:
+        transfer: Transfer | None = await self.db.scalar(
+            select(Transfer)
+            .where(
+                Transfer.invoice_id == invoice_id,
+                Transfer.kind == TransferKind.PRINCIPAL_RELEASE,
+                Transfer.status != TransferStatus.CANCELLED,
+            )
+            .with_for_update()
+        )
+        return transfer
+
+    async def _principal_committed(self, invoice: Invoice, *, cancel_held: bool) -> int:
+        """The principal that left (or is leaving) escrow for the agent, in base units.
+
+        With `cancel_held`, a release still HELD (never sent) is cancelled first, so
+        that principal is refunded instead.
+        """
+        transfer = await self._principal_transfer(invoice.id)
+        if transfer is None:
+            return 0
+        if cancel_held and transfer.status == TransferStatus.HELD:
+            await cancel(self.db, transfer.id, admin_id=None)
+            logger.info("Cancelled the held principal release of invoice %s", invoice.id)
+            return 0
+        return principal_base(invoice)
 
     # ── Releasing an invoice ───────────────────────────────────────────────────
 
@@ -185,7 +239,7 @@ class ReleaseService:
         invoice = await self._lock(invoice.id)
         service = min(service_fee_base(invoice), int(invoice.received_base))
         platform_fee = service_platform_fee_base(invoice)
-        network_fee = int(invoice.network_fee_base)
+        network_fee = service_network_fee_base(invoice)
         payout = service - platform_fee - network_fee
         if payout <= 0:  # an underpaid invoice (dust) that no longer covers the fees
             payout = 0
@@ -291,6 +345,96 @@ class ReleaseService:
             from_sub_ref=escrow.sub_ref,
         )
 
+    # ── Principal (funded services) ────────────────────────────────────────────
+
+    async def release_principal(self, invoice_id: uuid.UUID) -> Transfer | None:
+        """`invoice.paid`: the PRINCIPAL line, minus its N, to the agent now (D-17).
+
+        Once per invoice. Skipped when the invoice is being refunded (the principal
+        goes back with it). A principal-only invoice (a top-up) moves to RELEASING and
+        is DISBURSED once the release confirms; a mixed one stays PAID, its service
+        fee waiting for acceptance.
+        """
+        invoice = await self._lock(invoice_id)
+        principal = principal_base(invoice)
+        if principal <= 0 or invoice.status not in (InvoiceStatus.PAID, InvoiceStatus.RELEASING):
+            return None
+        existing = await self._principal_transfer(invoice.id)
+        if existing is not None:
+            return existing
+        if service_fee_base(invoice) == 0 and invoice.status == InvoiceStatus.PAID:
+            await transition(
+                self.db,
+                Invoice,
+                invoice.id,
+                InvoiceStatus.RELEASING,
+                machine=INVOICE_MACHINE,
+                from_states={InvoiceStatus.PAID},
+            )
+            invoice = await self._lock(invoice.id)
+        network_fee = principal_network_fee_base(invoice)
+        return await self.payout_leg(
+            invoice,
+            kind=TransferKind.PRINCIPAL_RELEASE,
+            ledger_type=LedgerTxType.PRINCIPAL_RELEASE,
+            amount=principal - network_fee,
+            network_fee=network_fee,
+            key=f"principal:{invoice.id}",
+        )
+
+    async def _principal_released(self, invoice: Invoice, transfer: Transfer) -> None:
+        """The release confirmed: its N to `network_fee_due`, then tell everyone."""
+        network_fee = int(transfer.network_fee_base)
+        if network_fee > 0:
+            escrow = await escrow_account(self.db, invoice)
+            due = await network_fee_due_account(
+                self.db, await escrow_wallet_of(self.db, invoice), invoice.token
+            )
+            await LedgerService(self.db).post(
+                LedgerTxType.ADJUSTMENT,
+                chain=invoice.chain,
+                token=invoice.token,
+                postings=[Posting(escrow, -network_fee), Posting(due, network_fee)],
+                idempotency_key=f"principal-fee:{transfer.id}",
+                invoice_id=invoice.id,
+                job_id=invoice.job_id,
+                metadata={"action": "network_fee_due", "reason": "PRINCIPAL_RELEASE"},
+            )
+        config = get_gateway(transfer.chain).config
+        explorer = config.explorer_url(transfer.tx_hash) if transfer.tx_hash else ""
+        data = {
+            "invoice_id": str(invoice.id),
+            "job_id": str(invoice.job_id),
+            "chain": invoice.chain.value,
+            "token": invoice.token,
+            "amount": money(invoice, transfer.amount_base),
+            "principal": money(invoice, int(transfer.amount_base) + network_fee),
+            "network_fee": money(invoice, network_fee),
+            "to_address": transfer.to_address,
+            "tx_hash": transfer.tx_hash,
+            "explorer_url": explorer,
+        }
+        message = {"type": PRINCIPAL_RELEASED, "data": data}
+        await self.out.to_service(invoice.session_id, message, job_id=invoice.job_id)
+        await self.out.to_user(invoice.session_id, PRINCIPAL_RELEASED, data, job_id=invoice.job_id)
+        agent = await self.db.get(Agent, invoice.agent_id)
+        job = await self.db.get(Job, invoice.job_id)
+        NotificationSender(self.db).principal_released(
+            invoice.user_id,
+            invoice_id=invoice.id,
+            job_id=invoice.job_id,
+            session_id=invoice.session_id,
+            seq=job.seq if job else 0,
+            agent_name=agent.name if agent else "The agent",
+            chain=data["chain"],
+            token=data["token"],
+            amount=data["amount"],
+            principal=data["principal"],
+            network_fee=data["network_fee"],
+            explorer_url=explorer,
+            session_url=session_url(invoice.session_id),
+        )
+
     # ── Held payouts ───────────────────────────────────────────────────────────
 
     async def resume_payouts(self, agent_id: uuid.UUID, chain: Chain, token: str) -> int:
@@ -362,6 +506,8 @@ class ReleaseService:
         if transfer.invoice_id is None:
             return
         invoice = await self._lock(transfer.invoice_id)
+        if transfer.kind == TransferKind.PRINCIPAL_RELEASE:
+            await self._principal_released(invoice, transfer)
         if transfer.kind in PAYOUT_KINDS:
             await self.notify_payout(transfer, "payout_sent")
         elif transfer.kind in REFUND_KINDS or transfer.kind == TransferKind.REFUND_RESOLVED:
@@ -490,7 +636,9 @@ async def resolve_dispute(
     job = await db.get(Job, dispute.job_id, populate_existing=True)
     assert job is not None
     service = ReleaseService(db, out)
-    invoices = await service._paid_invoices(job.id)
+    # Only the escrowed service fee is disputed: released principal is the agent's,
+    # and a top-up (principal only) has no service fee (D-53)
+    invoices = [i for i in await service._paid_invoices(job.id) if service_fee_base(i) > 0]
     if len(invoices) > 1:
         raise ResolutionError(
             "MULTIPLE_INVOICES", "The job has several paid invoices; resolve them by hand."
@@ -519,7 +667,7 @@ async def resolve_dispute(
             (i.fee_rate_bps for i in invoice.items if i.kind == InvoiceItemKind.SERVICE_FEE), 0
         )
         platform_fee = platform_fee_on(agent_base, bps)
-        network_fee = int(invoice.network_fee_base)
+        network_fee = leg_network_fee_base(invoice)
         release = agent_base - platform_fee - network_fee if agent_base else 0
         refund = user_base - network_fee if user_base else 0
         if (agent_base and release <= 0) or (user_base and refund <= 0):
@@ -556,7 +704,7 @@ async def _resolve_money(
     refund: int,
     platform_fee: int,
 ) -> None:
-    network_fee = int(invoice.network_fee_base)
+    network_fee = leg_network_fee_base(invoice)
     legs = int(agent_base > 0) + int(user_base > 0)
     target = InvoiceStatus.RELEASING if agent_base else InvoiceStatus.REFUNDING
     if not await transition(
@@ -619,6 +767,7 @@ async def _notify_resolved(
 
 __all__ = [
     "FINISHED_INVOICE_STATUSES",
+    "PRINCIPAL_RELEASED",
     "RELEASE_KINDS",
     "ReleaseService",
     "ResolutionError",

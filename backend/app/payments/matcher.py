@@ -383,7 +383,7 @@ class Matcher:
         if not moved:
             return
         job_id = invoice.job_id
-        job = await JobService(self.db, self.out).paid(job_id)
+        job = await JobService(self.db, self.out).paid(job_id) or await self._running(job_id)
         if job is None:
             # The job ended while the money was on its way: it's refunded.
             self._refund(invoice, int(invoice.received_base), "JOB_ENDED")
@@ -403,6 +403,11 @@ class Matcher:
         if excess > 0:
             self._refund(invoice, excess, "EXCESS")
         await self._card(invoice)
+
+    async def _running(self, job_id: uuid.UUID) -> Job | None:
+        """A principal top-up (D-49) is paid while its job is IN_PROGRESS."""
+        job = await self.db.get(Job, job_id, populate_existing=True)
+        return job if job is not None and job.status == JobStatus.IN_PROGRESS else None
 
     async def _partially_paid(self, invoice: Invoice, received: int, total: int) -> None:
         await transition(

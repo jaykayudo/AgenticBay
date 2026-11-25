@@ -74,7 +74,10 @@ IN_FLIGHT_STATUSES = frozenset({TransferStatus.SUBMITTING, TransferStatus.SUBMIT
 HOLD_PAYOUT_ADDRESS = "PAYOUT_ADDRESS_NOT_READY"
 HOLD_REFUND_ADDRESS = "REFUND_ADDRESS_MISSING"
 
-PAYOUT_KINDS = frozenset({TransferKind.ESCROW_RELEASE, TransferKind.DISPUTE_RELEASE})
+# Transfers to the agent's payout address (HELD while it can't receive)
+PAYOUT_KINDS = frozenset(
+    {TransferKind.ESCROW_RELEASE, TransferKind.DISPUTE_RELEASE, TransferKind.PRINCIPAL_RELEASE}
+)
 REFUND_KINDS = frozenset({TransferKind.REFUND, TransferKind.DISPUTE_REFUND})
 
 

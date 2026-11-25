@@ -71,7 +71,7 @@ from app.payments.accounts import (
     platform_custody,
     unclaimed_sub_ref,
 )
-from app.payments.invoices import INVOICE_MACHINE, money
+from app.payments.invoices import INVOICE_MACHINE, leg_network_fee_base, money
 from app.payments.ledger import LedgerService, Posting, account, available
 from app.payments.platform_wallets import platform_wallet
 from app.payments.transfer_engine import cancel, create_transfer, release_hold, retarget
@@ -173,7 +173,7 @@ class RefundService:
             if whole:
                 await self._refunded(invoice)
             return None
-        network_fee = int(invoice.network_fee_base)
+        network_fee = leg_network_fee_base(invoice)
         kept = min(network_fee, amount)
         if kept > 0:
             wallet = await escrow_wallet_of(self.db, invoice)
