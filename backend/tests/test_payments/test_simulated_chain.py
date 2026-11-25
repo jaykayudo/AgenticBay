@@ -6,7 +6,6 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -20,8 +19,6 @@ from app.api.deps import get_session
 from app.core.platform_settings import SIM_FAILURE_RATE, platform_settings
 from app.main import app
 from app.models.agents import Agent, AgentStatus
-from app.models.invoices import Invoice, InvoiceStatus
-from app.models.jobs import Job, JobStatus
 from app.models.payments import (
     AgentPayoutAddress,
     PayoutReadinessCheck,
@@ -29,7 +26,6 @@ from app.models.payments import (
     SimTransfer,
     SimulatedCustodyWallet,
 )
-from app.models.sessions import Session, SessionPhase
 from app.models.users import User, UserRole, UserStatus
 from app.models.wallets import EscrowWallet, EscrowWalletStatus
 from app.payments.core.encoding import normalize_evm, normalize_solana, normalize_stellar
@@ -51,7 +47,6 @@ from app.payments.payout import (
 )
 from app.payments.providers.simulated import state
 from app.payments.registry import get_gateway
-from app.services.invoice_service import InvoiceService
 
 Factory = async_sessionmaker[AsyncSession]
 ARC_PAYOUT = "0x52908400098527886E0F7030069857D2E4169EE7"
@@ -310,100 +305,6 @@ async def test_bad_payout_addresses_are_refused(
 ) -> None:
     with pytest.raises(PayoutAddressError, match=message):
         await add_address(db, agent.id, chain=chain, address=address)
-
-
-# ── Invoices on the chain layer ───────────────────────────────────────────────
-
-
-async def test_invoice_uses_pooled_escrow_and_confirms_by_balance(
-    factory: Factory, db: AsyncSession, agent: Agent
-) -> None:
-    await add_address(db, agent.id, chain="ARC", address=ARC_PAYOUT)
-    session = Session(user_id=agent.owner_id, phase=SessionPhase.IN_JOB, agent_id=agent.id)
-    db.add(session)
-    await db.flush()
-    job = Job(
-        session_id=session.id,
-        seq=1,
-        buyer_id=agent.owner_id,
-        agent_id=agent.id,
-        status=JobStatus.CREATED,
-        arguments={},
-    )
-    db.add(job)
-    await db.commit()
-    service = InvoiceService(factory)
-
-    created = await service.create_invoice(
-        session_id=str(session.id),
-        job_id=str(job.id),
-        payer_user_id=str(agent.owner_id),
-        service_agent_id=str(agent.id),
-        amount="0.5",
-        description="Summary",
-    )
-
-    invoice = created.invoice
-    assert created.target.chain == Chain.ARC and created.request.amount == "0.5"
-    assert created.request.uri.startswith("ethereum:")
-    assert invoice.payee_wallet_address == ARC_PAYOUT
-    assert (invoice.amount, invoice.marketplace_fee, invoice.agent_payout) == (
-        Decimal("0.5"),
-        Decimal("0.025"),
-        Decimal("0.475"),
-    )
-    assert not await service.confirm_payment(str(invoice.id))
-
-    async with factory() as other:
-        await state.record_transfer(
-            other,
-            chain=Chain.ARC,
-            from_address="0x" + "11" * 20,
-            to_address=created.target.address,
-            to_ref="",
-            token="USDC",
-            amount=500_000,
-            external=True,
-        )
-        await other.commit()
-
-    assert await service.confirm_payment(str(invoice.id))
-    async with factory() as check:
-        paid = await check.get(Invoice, invoice.id)
-        assert paid is not None and paid.status == InvoiceStatus.PENDING_RELEASE
-
-
-async def test_expired_invoices_release_their_escrow(
-    factory: Factory, db: AsyncSession, agent: Agent
-) -> None:
-    await add_address(db, agent.id, chain="ARC", address=ARC_PAYOUT)
-    session = Session(user_id=agent.owner_id, phase=SessionPhase.IN_JOB, agent_id=agent.id)
-    db.add(session)
-    await db.flush()
-    job = Job(
-        session_id=session.id, seq=1, buyer_id=agent.owner_id, agent_id=agent.id, arguments={}
-    )
-    db.add(job)
-    await db.commit()
-    service = InvoiceService(factory)
-    created = await service.create_invoice(
-        session_id=str(session.id),
-        job_id=str(job.id),
-        payer_user_id=str(agent.owner_id),
-        service_agent_id=str(agent.id),
-        amount="1",
-        description="x",
-    )
-    async with factory() as other:
-        row = await other.get(Invoice, created.invoice.id)
-        assert row is not None
-        row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
-        await other.commit()
-
-    assert await service.expire_unpaid_invoices() == 1
-    async with factory() as check:
-        escrow = await check.get(EscrowWallet, created.target.escrow_wallet_id)
-        assert escrow is not None and escrow.status == EscrowWalletStatus.COOLDOWN
 
 
 # ── Dev routes ────────────────────────────────────────────────────────────────

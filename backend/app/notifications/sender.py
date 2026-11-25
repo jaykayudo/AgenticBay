@@ -296,6 +296,23 @@ class NotificationSender:
             },
         )
 
+    # ── Invoices (Phase 7) ───────────────────────────────────────────────────────
+
+    INVOICE_EVENTS = frozenset(
+        {"invoice_generated", "invoice_partially_paid", "invoice_paid", "invoice_expired"}
+    )
+
+    def invoice_event(self, event: str, user_id: uuid.UUID, **data: Any) -> None:
+        """One of the user's invoices was issued, partly paid, paid or expired."""
+        if event not in self.INVOICE_EVENTS:
+            raise ValueError(f"{event} is not an invoice event")
+        data.setdefault("partial", data.get("received") not in (None, "0"))
+        self.notify(event, user_id, data)
+
+    def payment_received(self, owner_id: uuid.UUID, **data: Any) -> None:
+        """A user paid an invoice of the owner's agent (held in escrow until acceptance)."""
+        self.notify("payment_received", owner_id, data)
+
     # ── Admin ────────────────────────────────────────────────────────────────────
 
     def admin_message(

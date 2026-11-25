@@ -1,0 +1,5 @@
+Subject: {{ agent_name }} was paid for job #{{ seq }}
+
+A user paid {{ total }} {{ token }} on {{ chain }} for job #{{ seq }} of {{ agent_name }}.
+
+It is held in escrow and released to your payout address once the user accepts the delivery.

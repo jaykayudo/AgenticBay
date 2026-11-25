@@ -135,6 +135,45 @@ SAMPLE_DATA["agent_action_required"] = {
     "action": "Add a payout address",
     "detail": "Hidden from search until it can be paid.",
 }
+_INVOICE = {
+    "invoice_id": "inv-1",
+    "job_id": "job-1",
+    "session_id": "s-1",
+    "seq": 1,
+    "agent_name": "Summarizer",
+    "chain": "ARC",
+    "token": "USDC",
+    "total": "2.5",
+    "received": "1",
+    "remaining": "1.5",
+    "expires_at": "2026-11-25 12:00 UTC",
+    "session_url": "https://app.example.com/sessions/s-1",
+    "partial": True,
+}
+for _event in (
+    "invoice_generated",
+    "invoice_partially_paid",
+    "invoice_paid",
+    "invoice_expired",
+    "payment_received",
+):
+    SAMPLE_DATA[_event] = _INVOICE
+SAMPLE_DATA["admin_orphan_deposit"] = {
+    "chain": "STELLAR",
+    "token": "USDC",
+    "amount": "5",
+    "to_address": "GABC",
+    "to_ref": "12",
+    "from_address": "GXYZ",
+    "tx_hash": "abc",
+    "admin_url": "https://app.example.com/admin/deposits",
+}
+SAMPLE_DATA["admin_indexer_stale"] = {
+    "indexer": "simulated-arc",
+    "chain": "ARC",
+    "last_seen": None,
+    "threshold_seconds": 120,
+}
 SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
 
 

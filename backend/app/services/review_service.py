@@ -9,10 +9,10 @@ from sqlalchemy.orm import selectinload
 
 from app.models.admin import AdminUser
 from app.models.agents import Agent, AgentStatus
-from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
 from app.models.users import User, UserStatus
 from app.notifications.sender import NotificationSender
+from app.payments.invoices import paid_volume
 from app.services.agent_index_service import AgentIndexService
 
 
@@ -102,17 +102,7 @@ class ReviewService:
         active_jobs = await self.db.scalar(
             select(func.count()).select_from(Job).where(Job.completed_at.is_(None))
         )
-        volume = await self.db.scalar(
-            select(func.coalesce(func.sum(Invoice.amount), 0)).where(
-                Invoice.status.in_(
-                    [
-                        InvoiceStatus.PENDING_RELEASE,
-                        InvoiceStatus.DISBURSING,
-                        InvoiceStatus.DISBURSED,
-                    ]
-                )
-            )
-        )
+        volume = await paid_volume(self.db)
         return {
             "users": int(users or 0),
             "agents": int(agents or 0),

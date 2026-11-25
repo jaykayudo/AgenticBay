@@ -24,6 +24,7 @@ HANDLER_MODULES = [
     "app.notifications.handlers",
     "app.admin.notifier",
     "app.sessions.reviews",
+    "app.payments.handlers",
 ]
 
 

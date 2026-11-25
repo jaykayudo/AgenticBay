@@ -8,11 +8,13 @@ and is replayed, in order, when it reconnects.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import AsyncSessionLocal
@@ -21,7 +23,7 @@ from app.sessions import cache, messages
 from app.sessions.peers import DIRECTION_TO, SERVICE, USER, Peer
 from app.sessions.relay import session_relay
 
-__all__ = ["SERVICE", "USER", "Outbound", "Peer", "unit_of_work"]
+__all__ = ["SERVICE", "USER", "Outbound", "Peer", "deliver_after_commit", "unit_of_work"]
 
 
 class Outbound:
@@ -88,6 +90,22 @@ class Outbound:
         woken, self._woken = self._woken, set()
         for session_id, peer in woken:
             await session_relay.wake(session_id, peer)
+
+
+_PENDING_FLUSHES: set[asyncio.Task[None]] = set()
+
+
+def deliver_after_commit(db: AsyncSession, out: Outbound) -> None:
+    """For code that doesn't commit itself (an outbox handler): wake the peers once
+    the caller's transaction commits."""
+
+    def _after_commit(session: Any) -> None:
+        del session
+        task = asyncio.get_running_loop().create_task(out.flush())
+        _PENDING_FLUSHES.add(task)
+        task.add_done_callback(_PENDING_FLUSHES.discard)
+
+    event.listen(db.sync_session, "after_commit", _after_commit, once=True)
 
 
 @asynccontextmanager

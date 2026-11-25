@@ -5,17 +5,34 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete, text
 
 from app.core.database import AsyncSessionLocal
+from app.models.agents import Agent
+from app.models.invoices import Invoice
+from app.models.jobs import Job
+from app.models.sessions import Session
+from app.models.users import User, UserRole, UserStatus
 from app.payments.core.enums import Chain
 from app.payments.core.types import DepositTarget
 from app.payments.custody.service import bootstrap_escrow, bootstrap_platform
 from app.payments.registry import get_gateway
 
 CHAIN_TABLES = (
+    "ledger_entries",
+    "ledger_transactions",
+    "ledger_accounts",
+    "simulated_deposit_details",
+    "chain_deposits",
+    "invoice_deposit_targets",
+    "invoice_items",
+    "network_fee_history",
+    "network_fees",
+    "indexer_cursors",
     "escrow_wallets",
     "platform_wallets",
     "simulated_custody_wallets",
@@ -26,35 +43,98 @@ CHAIN_TABLES = (
 )
 
 
-async def _wipe() -> None:
+async def wipe_payments() -> None:
+    """Every chain, ledger and invoice row (the test database is dedicated)."""
     async with AsyncSessionLocal() as db:
-        await db.execute(text("UPDATE invoices SET escrow_wallet_id = NULL"))
-        for table in CHAIN_TABLES:
+        await db.execute(text("UPDATE escrow_wallets SET locked_invoice_id = NULL"))
+        await db.execute(text("UPDATE disputes SET invoice_id = NULL"))
+        for table in CHAIN_TABLES[:9]:
+            await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
+        await db.execute(text("DELETE FROM invoices"))
+        for table in CHAIN_TABLES[9:]:
             await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
         await db.commit()
 
 
 @pytest.fixture(autouse=True)
 async def clean_chain() -> AsyncGenerator[None, None]:
-    await _wipe()
+    await wipe_payments()
     yield
-    await _wipe()
+    await wipe_payments()
 
 
-async def _allocate(chain: Chain, hold: float) -> DepositTarget:
+@pytest.fixture
+async def invoice_ids() -> AsyncGenerator[list[uuid.UUID], None]:
+    """Five real invoices (a pooled address records the invoice holding it)."""
     async with AsyncSessionLocal() as db:
-        target = await get_gateway(chain).escrow.allocate(db, uuid.uuid4())
+        user = User(
+            email=f"{uuid.uuid4().hex[:8]}@x.com", role=UserRole.BUYER, status=UserStatus.ACTIVE
+        )
+        db.add(user)
+        await db.flush()
+        agent = Agent(
+            owner_id=user.id,
+            name="Pool",
+            slug=f"pool-{uuid.uuid4().hex[:8]}",
+            description="d",
+            base_url=f"https://{uuid.uuid4().hex[:8]}.example.com",
+            categories=[],
+            tags=[],
+            pricing_summary={},
+        )
+        db.add(agent)
+        await db.flush()
+        session = Session(user_id=user.id, agent_id=agent.id)
+        db.add(session)
+        await db.flush()
+        job = Job(session_id=session.id, seq=1, buyer_id=user.id, agent_id=agent.id, arguments={})
+        db.add(job)
+        await db.flush()
+        ids = []
+        for _ in range(5):
+            invoice = Invoice(
+                job_id=job.id,
+                session_id=session.id,
+                user_id=user.id,
+                agent_id=agent.id,
+                chain=Chain.ARC,
+                token="USDC",
+                total_base=Decimal(1),
+                received_base=Decimal(0),
+                expires_at=datetime.now(UTC),
+            )
+            db.add(invoice)
+            await db.flush()
+            ids.append(invoice.id)
+        await db.commit()
+        user_id, agent_id = user.id, agent.id
+    yield ids
+    await wipe_payments()
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(Session).where(Session.user_id == user_id))
+        await db.execute(delete(Agent).where(Agent.id == agent_id))
+        await db.execute(delete(User).where(User.id == user_id))
+        await db.commit()
+
+
+async def _allocate(
+    chain: Chain, hold: float, invoice_id: uuid.UUID | None = None
+) -> DepositTarget:
+    async with AsyncSessionLocal() as db:
+        target = await get_gateway(chain).escrow.allocate(db, invoice_id or uuid.uuid4())
         await asyncio.sleep(hold)  # keep the row lock while the others try
         await db.commit()
         return target
 
 
-async def test_concurrent_pooled_allocations_get_distinct_addresses() -> None:
+async def test_concurrent_pooled_allocations_get_distinct_addresses(
+    invoice_ids: list[uuid.UUID],
+) -> None:
     async with AsyncSessionLocal() as db:
         await bootstrap_escrow(db, Chain.ARC, 3)
         await db.commit()
 
-    targets = await asyncio.gather(*(_allocate(Chain.ARC, 0.3) for _ in range(5)))
+    targets = await asyncio.gather(*(_allocate(Chain.ARC, 0.3, i) for i in invoice_ids))
 
     assert len({t.escrow_wallet_id for t in targets}) == 5
     assert len({t.address for t in targets}) == 5, "two from a grown pool"

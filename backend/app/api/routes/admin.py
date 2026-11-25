@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,6 +17,7 @@ from app.models.admin import AdminRole
 from app.models.agents import Agent
 from app.models.jobs import Job, JobStatus
 from app.models.users import User, UserRole, UserStatus
+from app.payments.invoices import money
 from app.services.review_service import (
     AgentReviewNotFoundError,
     AgentReviewStateError,
@@ -65,7 +65,8 @@ class JobAdminRead(APIModel):
     buyer_id: UUID = Field(alias="buyerId")
     agent_id: UUID = Field(alias="agentId")
     status: JobStatus
-    amount_usdc: Decimal | None = Field(alias="amountUsdc")
+    # The paid invoice's total in USDC (decimal string), if any
+    amount_usdc: str | None = Field(alias="amountUsdc")
     created_at: datetime = Field(alias="createdAt")
     started_at: datetime | None = Field(alias="startedAt")
     completed_at: datetime | None = Field(alias="completedAt")
@@ -133,7 +134,8 @@ def serialize_review_detail(agent: Agent) -> AgentReviewDetail:
 
 
 def serialize_job(job: Job) -> JobAdminRead:
-    amount = job.invoice.amount if job.invoice else None
+    paid = [i for i in job.invoices if i.paid_at is not None]
+    amount = money(paid[-1], paid[-1].total_base) if paid else None
     return JobAdminRead(
         id=job.id,
         sessionId=job.session_id,
@@ -268,7 +270,7 @@ async def list_admin_jobs(
     db: AsyncSession = Depends(get_session),
 ) -> list[JobAdminRead]:
     del admin
-    stmt = select(Job).options(selectinload(Job.invoice)).order_by(Job.created_at.desc())
+    stmt = select(Job).options(selectinload(Job.invoices)).order_by(Job.created_at.desc())
     if status_filter is not None:
         stmt = stmt.where(Job.status == status_filter)
     if buyer_id is not None:

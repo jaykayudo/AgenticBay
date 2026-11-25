@@ -27,6 +27,7 @@ from app.models.jobs import CancelOutcome, CancelReason, Job, JobStatus
 from app.models.sessions import CloseReason
 from app.notifications.sender import NotificationSender
 from app.outbox import OutboxWriter
+from app.payments.invoices import InvoiceService
 from app.sessions.errors import InvalidPhaseError, NotFoundError
 from app.sessions.outbound import Outbound
 from app.sessions.service import SessionService
@@ -167,16 +168,20 @@ class JobService:
         return await self._move(job_id, J.AWAITING_PAYMENT, {J.CREATED})
 
     async def paid(self, job_id: uuid.UUID) -> Job | None:
-        """AWAITING_PAYMENT → IN_PROGRESS; the delivery deadline starts now."""
+        """AWAITING_PAYMENT → IN_PROGRESS (the matcher saw the invoice paid); the
+        delivery deadline starts now."""
         job = await self.load(job_id)
         action = await self.db.get(AgentAction, job.action_id) if job.action_id else None
         now = datetime.now(UTC)
-        return await self._move(
+        moved = await self._move(
             job_id,
             J.IN_PROGRESS,
             {J.AWAITING_PAYMENT},
             {"paid_at": now, "deliver_deadline": now + await self.sessions.max_duration(action)},
         )
+        if moved is not None:
+            await self._update(moved)
+        return moved
 
     async def working(self, job_id: uuid.UUID) -> Job | None:
         """CREATED → IN_PROGRESS: the agent started a job that needs no payment."""
@@ -382,6 +387,8 @@ class JobService:
         )
         if job is None:
             return None
+        # Unpaid invoices of the job go with it; later deposits to them are refunded.
+        await InvoiceService(self.db).cancel_for_job(job.id)
         OutboxWriter.add(
             self.db,
             JOB_CANCELLED,

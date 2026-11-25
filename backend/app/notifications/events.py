@@ -224,10 +224,66 @@ _EVENTS = [
         inapp_title="{{ agent_name }} got a {{ rating }}-star review",
         inapp_body="{{ comment or 'No comment.' }}",
     ),
+    # Invoices (Phase 7)
+    EventSpec(
+        "invoice_generated",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.INVOICE_GENERATED,
+        inapp_title="Invoice for job #{{ seq }}: {{ total }} {{ token }}",
+        inapp_body=(
+            "Pay {{ total }} {{ token }} on {{ chain }} for {{ agent_name }} before "
+            "{{ expires_at }}."
+        ),
+    ),
+    EventSpec(
+        "invoice_partially_paid",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.INVOICE_PARTIALLY_PAID,
+        inapp_title="Part of the payment for job #{{ seq }} arrived",
+        inapp_body=(
+            "{{ received }} of {{ total }} {{ token }} arrived. Send {{ remaining }} {{ token }} "
+            "more before {{ expires_at }}."
+        ),
+        high_priority=True,
+    ),
+    EventSpec(
+        "invoice_paid",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.INVOICE_PAID,
+        inapp_title="Payment received for job #{{ seq }}",
+        inapp_body="{{ total }} {{ token }} arrived. {{ agent_name }} starts work now.",
+    ),
+    EventSpec(
+        "invoice_expired",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.INVOICE_EXPIRED,
+        inapp_title="The invoice for job #{{ seq }} expired",
+        inapp_body=(
+            "The invoice for {{ total }} {{ token }} expired before it was paid in full."
+            "{% if partial %} The {{ received }} {{ token }} that arrived is refunded.{% endif %}"
+        ),
+    ),
+    EventSpec(
+        "payment_received",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.PAYMENT_RECEIVED,
+        inapp_title="{{ agent_name }} was paid for job #{{ seq }}",
+        inapp_body=(
+            "{{ total }} {{ token }} is in escrow. It's released to your payout address once "
+            "the user accepts the delivery."
+        ),
+    ),
     # Admin alerts (AdminNotifier): email only, straight to admin addresses.
     EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_outbox_failed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_orphan_deposit", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_indexer_stale", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Free text from an admin (OPS or SUPERADMIN), in-app only.
     EventSpec(
         "admin_message",

@@ -1,0 +1,5 @@
+Subject: Part of the payment for job #{{ seq }} arrived
+
+{{ received }} of {{ total }} {{ token }} arrived for job #{{ seq }}.
+
+Send {{ remaining }} {{ token }} more to the same address before {{ expires_at }}: {{ session_url }}

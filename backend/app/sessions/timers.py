@@ -23,7 +23,6 @@ from app.core.platform_settings import (
     platform_settings,
 )
 from app.models.agents import Agent
-from app.models.invoices import Invoice
 from app.models.jobs import Job, JobStatus
 from app.models.sessions import CloseReason, Session, SessionPhase
 from app.notifications.sender import NotificationSender
@@ -80,7 +79,8 @@ async def auto_accept(*, now: datetime | None = None, factory: Factory = AsyncSe
 async def delivery_deadline(
     *, now: datetime | None = None, factory: Factory = AsyncSessionLocal
 ) -> dict[str, int]:
-    """Cancel jobs not delivered by their deadline; expire jobs whose invoice expired."""
+    """Cancel jobs not delivered by their deadline. (Unpaid jobs expire with their
+    invoice: `invoices.expire`.)"""
     current = now or datetime.now(UTC)
     overdue = await _ids(
         factory,
@@ -92,24 +92,11 @@ async def delivery_deadline(
         )
         .limit(_BATCH),
     )
-    unpaid = await _ids(
-        factory,
-        select(Job.id)
-        .join(Invoice, Invoice.job_id == Job.id)
-        .where(Job.status == JobStatus.AWAITING_PAYMENT, Invoice.expires_at <= current)
-        .limit(_BATCH),
-    )
 
     async def cancel(db: AsyncSession, out: Outbound, job_id: uuid.UUID) -> object:
         return await JobService(db, out).deadline_passed(job_id)
 
-    async def expire(db: AsyncSession, out: Outbound, job_id: uuid.UUID) -> object:
-        return await JobService(db, out).expire(job_id)
-
-    return {
-        "cancelled": await _each(overdue, cancel, factory, "jobs.delivery_deadline"),
-        "expired": await _each(unpaid, expire, factory, "jobs.delivery_deadline"),
-    }
+    return {"cancelled": await _each(overdue, cancel, factory, "jobs.delivery_deadline")}
 
 
 async def cancel_timeouts(

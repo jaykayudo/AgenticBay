@@ -1,0 +1,11 @@
+Subject: Unmatched deposit: {{ amount }} {{ token }} on {{ chain }}
+
+A deposit no invoice claims arrived.
+
+Chain: {{ chain }}
+Amount: {{ amount }} {{ token }}
+To: {{ to_address }}{% if to_ref %} (ref {{ to_ref }}){% endif %}
+From: {{ from_address }}
+Transaction: {{ tx_hash }}
+
+Attach it to an invoice or resolve it: {{ admin_url }}
