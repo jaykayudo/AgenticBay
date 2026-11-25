@@ -62,6 +62,11 @@ async def debit(db: AsyncSession, chain: Chain, address: str, token: str, amount
     row.balance_base = Decimal(held - amount)
 
 
+# Gas a simulated send costs, in the chain's native token's base units (Arc's native
+# token is USDC; the simulated chain keeps one USDC balance, in 6 decimals).
+SIM_GAS = {Chain.ARC: 1_000, Chain.SOLANA: 5_000, Chain.STELLAR: 100}
+
+
 async def confirm_due(db: AsyncSession, *, now: datetime | None = None) -> int:
     """Settle PENDING transfers older than `sim.confirm_delay_seconds`; returns how many.
 
@@ -97,6 +102,14 @@ async def confirm_due(db: AsyncSession, *, now: datetime | None = None) -> int:
         else:
             if not transfer.external:
                 await credit(db, transfer.chain, transfer.from_address, transfer.token, amount)
+                if transfer.fee_base and transfer.fee_token:
+                    await credit(
+                        db,
+                        transfer.chain,
+                        transfer.from_address,
+                        transfer.fee_token,
+                        int(transfer.fee_base),
+                    )
             transfer.status = TransferState.FAILED
             transfer.failure_reason = reason
     await db.flush()
@@ -117,10 +130,16 @@ async def record_transfer(
     signature: str | None = None,
     created_by: uuid.UUID | None = None,
     scenario: str | None = None,
+    fee: tuple[str, int] | None = None,
 ) -> SimTransfer:
     """A PENDING transfer; an internal one debits the sender now."""
     if not external:
         await debit(db, chain, from_address, token, amount)
+        if fee is not None:
+            try:
+                await debit(db, chain, from_address, fee[0], fee[1])
+            except SimulatedChainError as exc:
+                raise SimulatedChainError(f"not enough {fee[0]} for gas: {exc}") from exc
     transfer = SimTransfer(
         id=uuid.uuid4(),
         chain=chain,
@@ -136,9 +155,33 @@ async def record_transfer(
         signature=signature,
         created_by=created_by,
         scenario=scenario,
+        fee_base=Decimal(fee[1]) if fee else None,
+        fee_token=fee[0] if fee else None,
         # Set here (not by the database) so block times are exact to the microsecond.
         created_at=datetime.now(UTC),
     )
     db.add(transfer)
+    await db.flush()
+    return transfer
+
+
+async def fund(
+    db: AsyncSession, chain: Chain, address: str, token: str, amount: int
+) -> SimTransfer:
+    """A faucet top-up: an external transfer that is final at once (indexers see it)."""
+    transfer = await record_transfer(
+        db,
+        chain=chain,
+        from_address=f"faucet:{chain.value.lower()}",
+        to_address=address,
+        to_ref="",
+        token=token,
+        amount=amount,
+        external=True,
+        scenario="faucet",
+    )
+    await credit(db, chain, address, token, amount)
+    transfer.status = TransferState.CONFIRMED
+    transfer.confirmed_at = datetime.now(UTC)
     await db.flush()
     return transfer

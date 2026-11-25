@@ -49,6 +49,8 @@ class TransferStatus:
     state: TransferState
     tx_hash: str | None = None
     error: str | None = None
+    # The gas the sender paid, in the chain's native token (known once confirmed)
+    fee: Money | None = None
 
 
 @dataclass(frozen=True)

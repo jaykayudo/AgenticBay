@@ -118,7 +118,7 @@ async def simulate_fund(
     del user
     address = _address(payload.chain, payload.address)
     amount_text, amount = _money(payload.chain, payload.token, payload.amount)
-    await state.credit(db, payload.chain, address, payload.token.value, amount)
+    await state.fund(db, payload.chain, address, payload.token.value, amount)
     await db.commit()
     return {"address": address, "token": payload.token.value, "funded": amount_text}
 

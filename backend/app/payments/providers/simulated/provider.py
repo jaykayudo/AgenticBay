@@ -18,7 +18,7 @@ from app.models.payments import (
 from app.payments.core.addresses import AddressService
 from app.payments.core.config import ChainConfig
 from app.payments.core.encoding import evm_address, solana_address, stellar_address
-from app.payments.core.enums import Chain, ProviderKind, TokenSymbol
+from app.payments.core.enums import Chain, ProviderKind, TokenSymbol, TransferState
 from app.payments.core.money import Money
 from app.payments.core.tokens import TokenRef
 from app.payments.core.transfers import TransferService
@@ -57,8 +57,11 @@ class SimulatedWallets(WalletProvider):
         self.config = config
         self.keys = keys
 
-    async def create_wallet(self, db: AsyncSession, *, label: str) -> CustodyWalletRef:
-        """A new keypair, its custody rows, and open token accounts (trustline, ATA)."""
+    async def create_wallet(
+        self, db: AsyncSession, *, label: str, open_accounts: bool = True
+    ) -> CustodyWalletRef:
+        """A new keypair, its custody rows, and (unless the owner activates it) open
+        token accounts (trustline, ATA)."""
         key = await self.keys.create_key(
             db, f"sim:{self.config.chain}:{label}", _ALGORITHM[self.config.chain]
         )
@@ -69,8 +72,9 @@ class SimulatedWallets(WalletProvider):
         db.add(wallet)
         await db.flush()
         db.add(SimulatedCustodyWallet(custody_wallet_id=wallet.id, key_ref=key.id))
-        for symbol in self.config.tokens_by_symbol:
-            await state.balance_row(db, self.config.chain, address, symbol, create=True)
+        if open_accounts:
+            for symbol in self.config.tokens_by_symbol:
+                await state.balance_row(db, self.config.chain, address, symbol, create=True)
         await db.flush()
         return CustodyWalletRef(wallet.id, self.config.chain, ProviderKind.SIMULATED, address)
 
@@ -137,6 +141,42 @@ class SimulatedTransfers(TransferService):
             external=False,
             idempotency_key=idempotency_key,
             signature=signature.hex(),
+            fee=self._gas(),
+        )
+        return TransferRef(self.config.chain, str(transfer.id), transfer.tx_hash)
+
+    def _gas(self) -> tuple[str, int]:
+        return self.config.native_token.symbol.value, state.SIM_GAS[self.config.chain]
+
+    async def open_trustline(
+        self, db: AsyncSession, wallet: CustodyWalletRef, token: TokenRef, idempotency_key: str
+    ) -> TransferRef:
+        """Stellar `changeTrust`: opens the token's balance row, paid from the XLM."""
+        if self.config.chain != Chain.STELLAR:
+            raise NotImplementedError(f"{self.config.chain} has no trustlines")
+        existing = await db.scalar(
+            select(SimTransfer).where(SimTransfer.idempotency_key == idempotency_key)
+        )
+        if existing is not None:
+            return TransferRef(self.config.chain, str(existing.id), existing.tx_hash)
+        native = await state.balance_row(db, self.config.chain, wallet.address, "XLM")
+        if native is None or int(native.balance_base) <= 0:
+            raise state.SimulatedChainError("the Stellar account doesn't exist yet (no XLM)")
+        await state.balance_row(
+            db, self.config.chain, wallet.address, token.symbol.value, create=True
+        )
+        transfer = await state.record_transfer(
+            db,
+            chain=self.config.chain,
+            from_address=wallet.address,
+            to_address=wallet.address,
+            to_ref="",
+            token=token.symbol.value,
+            amount=0,
+            external=False,
+            idempotency_key=idempotency_key,
+            scenario="changeTrust",
+            fee=self._gas(),
         )
         return TransferRef(self.config.chain, str(transfer.id), transfer.tx_hash)
 
@@ -146,7 +186,10 @@ class SimulatedTransfers(TransferService):
         transfer = await db.get(SimTransfer, uuid.UUID(ref.id), populate_existing=True)
         if transfer is None:
             raise state.SimulatedChainError(f"no simulated transfer {ref.id}")
-        return TransferStatus(ref, transfer.status, transfer.tx_hash, transfer.failure_reason)
+        fee = None
+        if transfer.fee_base is not None and transfer.status == TransferState.CONFIRMED:
+            fee = Money(int(transfer.fee_base), self.config.native_token)
+        return TransferStatus(ref, transfer.status, transfer.tx_hash, transfer.failure_reason, fee)
 
 
 class SimulatedAddresses(AddressService):

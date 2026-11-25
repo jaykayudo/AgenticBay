@@ -13,6 +13,7 @@ from app.payments.core.encoding import (
     normalize_stellar,
 )
 from app.payments.core.enums import Chain
+from app.payments.core.signatures import verify_wallet_signature
 from app.payments.core.tokens import TokenRef
 from app.payments.core.types import Readiness
 
@@ -42,9 +43,9 @@ class AddressService(abc.ABC):
     async def check_can_receive(self, db: AsyncSession, address: str, token: TokenRef) -> Readiness:
         """Whether `address` can receive `token` now, and what to fix if not."""
 
-    async def verify_signature(self, address: str, message: bytes, signature: bytes) -> bool:
-        """Whether the address's key signed `message` (not needed yet: no ownership proof)."""
-        return False
+    def verify_signature(self, address: str, message: str, signature: str) -> bool:
+        """Whether the address's key signed `message` (wallet connect, D-39)."""
+        return verify_wallet_signature(self.chain, address, message, signature)
 
 
 __all__ = ["AddressFormatError", "AddressService", "normalize_address"]

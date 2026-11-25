@@ -37,7 +37,9 @@ class CircleWallets(WalletProvider):
         self.config = config
         self.client = client
 
-    async def create_wallet(self, db: AsyncSession, *, label: str) -> CustodyWalletRef:
+    async def create_wallet(
+        self, db: AsyncSession, *, label: str, open_accounts: bool = True
+    ) -> CustodyWalletRef:
         """A Circle wallet on this chain, recorded in the custody layer."""
         wallet = await self.client.create_wallet(
             name=label,

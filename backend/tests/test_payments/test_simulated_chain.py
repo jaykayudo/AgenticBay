@@ -141,7 +141,9 @@ async def test_signed_transfer_confirms_and_moves_balances(db: AsyncSession) -> 
     }
     assert balances.get("USDC") == 1_500_000
     left = await state.balance_row(db, Chain.ARC, source.address, "USDC")
-    assert left is not None and int(left.balance_base) == 500_000
+    gas = state.SIM_GAS[Chain.ARC]  # Arc pays gas in USDC
+    assert left is not None and int(left.balance_base) == 500_000 - gas
+    assert status.fee is not None and status.fee.amount_base == gas
 
     transfer = await db.get(SimTransfer, uuid.UUID(ref.id))
     custody = await db.get(SimulatedCustodyWallet, source.id)
@@ -161,14 +163,15 @@ async def test_insufficient_funds_and_simulated_failures(db: AsyncSession) -> No
     with pytest.raises(state.SimulatedChainError, match="insufficient"):
         await gateway.transfers.send(db, source, ARC_PAYOUT, "", usdc(Chain.ARC, 1), "k2")
 
-    await state.credit(db, Chain.ARC, source.address, "USDC", 10)
+    await state.credit(db, Chain.ARC, source.address, "USDC", 10 + state.SIM_GAS[Chain.ARC])
     await platform_settings.set(db, SIM_FAILURE_RATE, 1.0, reason="tests")
     ref = await gateway.transfers.send(db, source, ARC_PAYOUT, "", usdc(Chain.ARC, 10), "k3")
     status = await gateway.transfers.get(db, ref)
 
     assert status.state == TransferState.FAILED
     refunded = await state.balance_row(db, Chain.ARC, source.address, "USDC")
-    assert refunded is not None and int(refunded.balance_base) == 10, "the sender gets it back"
+    assert refunded is not None
+    assert int(refunded.balance_base) == 10 + state.SIM_GAS[Chain.ARC], "money and gas come back"
 
 
 async def test_stellar_transfer_without_a_trustline_fails(db: AsyncSession) -> None:
@@ -176,6 +179,7 @@ async def test_stellar_transfer_without_a_trustline_fails(db: AsyncSession) -> N
     (fees, _gas) = await bootstrap_platform(db, Chain.STELLAR)
     source = await custody_ref(db, fees.custody_wallet_id)
     await state.credit(db, Chain.STELLAR, source.address, "USDC", 100)
+    await state.credit(db, Chain.STELLAR, source.address, "XLM", 10_000_000)  # gas
     stranger = (await custody_ref(db, _gas.custody_wallet_id)).address
     row = await state.balance_row(db, Chain.STELLAR, stranger, "USDC")
     assert row is not None

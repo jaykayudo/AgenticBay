@@ -7,6 +7,7 @@ import abc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.payments.core.money import Money
+from app.payments.core.tokens import TokenRef
 from app.payments.core.types import CustodyWalletRef, TransferRef, TransferStatus
 
 
@@ -28,3 +29,9 @@ class TransferService(abc.ABC):
     @abc.abstractmethod
     async def get(self, db: AsyncSession, ref: TransferRef) -> TransferStatus:
         """The transfer's current state."""
+
+    async def open_trustline(
+        self, db: AsyncSession, wallet: CustodyWalletRef, token: TokenRef, idempotency_key: str
+    ) -> TransferRef:
+        """Stellar: submit `changeTrust(token)` from `wallet` (paid from its XLM)."""
+        raise NotImplementedError(f"{wallet.chain} has no trustlines")

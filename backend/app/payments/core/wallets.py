@@ -14,8 +14,14 @@ class WalletProvider(abc.ABC):
     """Creates custody wallets and reads balances."""
 
     @abc.abstractmethod
-    async def create_wallet(self, db: AsyncSession, *, label: str) -> CustodyWalletRef:
-        """A new custody wallet (its `custody_wallets` row and provider row)."""
+    async def create_wallet(
+        self, db: AsyncSession, *, label: str, open_accounts: bool = True
+    ) -> CustodyWalletRef:
+        """A new custody wallet (its `custody_wallets` row and provider row).
+
+        `open_accounts=False` leaves activation to the owner (user platform wallets):
+        on the simulated chain no token account, trustline or native balance exists yet.
+        """
 
     @abc.abstractmethod
     async def get_balances(self, db: AsyncSession, address: str) -> list[Money]:
