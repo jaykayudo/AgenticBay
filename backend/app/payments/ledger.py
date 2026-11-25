@@ -234,6 +234,29 @@ class LedgerService:
                 .execution_options(synchronize_session=False)
             )
 
+    async def retarget(self, tx_id: uuid.UUID, to: LedgerAccount) -> None:
+        """Point a not-yet-confirmed transaction's one credit at another account.
+
+        For a held payout or refund that waited for an address: the money hasn't
+        moved, so the destination entry may still change (same chain and token).
+        """
+        tx = await self.db.get(LedgerTransaction, tx_id, populate_existing=True)
+        if tx is None or tx.status not in (LedgerTxStatus.PENDING, LedgerTxStatus.SUBMITTED):
+            raise LedgerError("only a pending transaction can change its destination")
+        if to.chain != tx.chain or to.token != tx.token:
+            raise LedgerError("the new destination is on another chain or token")
+        credits = list(
+            await self.db.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.transaction_id == tx_id, LedgerEntry.amount_base > 0
+                )
+            )
+        )
+        if len(credits) != 1:
+            raise LedgerError("only a transaction with one credit can change its destination")
+        credits[0].account_id = to.id
+        await self.db.flush()
+
     async def balance(self, account_id: uuid.UUID) -> int:
         """The account's balance: the sum of its CONFIRMED entries."""
         total = await self.db.scalar(
@@ -245,6 +268,33 @@ class LedgerService:
             )
         )
         return int(total or 0)
+
+
+async def pending_out(db: AsyncSession, account_id: uuid.UUID) -> int:
+    """Money promised out of the account by transactions not confirmed yet."""
+    total = await db.scalar(
+        select(func.coalesce(func.sum(LedgerEntry.amount_base), 0))
+        .join(LedgerTransaction, LedgerTransaction.id == LedgerEntry.transaction_id)
+        .where(
+            LedgerEntry.account_id == account_id,
+            LedgerEntry.amount_base < 0,
+            LedgerTransaction.status.in_((LedgerTxStatus.PENDING, LedgerTxStatus.SUBMITTED)),
+        )
+    )
+    return -int(total or 0)
+
+
+async def confirmed_balance(db: AsyncSession, account_id: uuid.UUID) -> int:
+    """The account's cached balance, read fresh."""
+    value = await db.scalar(
+        select(LedgerAccount.balance_base).where(LedgerAccount.id == account_id)
+    )
+    return int(value or 0)
+
+
+async def available(db: AsyncSession, account_id: uuid.UUID) -> int:
+    """Confirmed balance minus what's already on its way out."""
+    return await confirmed_balance(db, account_id) - await pending_out(db, account_id)
 
 
 @dataclass(frozen=True)
@@ -291,6 +341,9 @@ __all__ = [
     "LedgerService",
     "Posting",
     "account",
+    "available",
+    "confirmed_balance",
     "invoice_sub_ref",
+    "pending_out",
     "recompute_balances",
 ]

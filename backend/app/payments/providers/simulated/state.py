@@ -106,7 +106,7 @@ async def confirm_due(db: AsyncSession, *, now: datetime | None = None) -> int:
                     await credit(
                         db,
                         transfer.chain,
-                        transfer.from_address,
+                        transfer.fee_payer_address or transfer.from_address,
                         transfer.fee_token,
                         int(transfer.fee_base),
                     )
@@ -131,13 +131,14 @@ async def record_transfer(
     created_by: uuid.UUID | None = None,
     scenario: str | None = None,
     fee: tuple[str, int] | None = None,
+    fee_payer_address: str | None = None,
 ) -> SimTransfer:
-    """A PENDING transfer; an internal one debits the sender now."""
+    """A PENDING transfer; an internal one debits the sender (and the gas payer) now."""
     if not external:
         await debit(db, chain, from_address, token, amount)
         if fee is not None:
             try:
-                await debit(db, chain, from_address, fee[0], fee[1])
+                await debit(db, chain, fee_payer_address or from_address, fee[0], fee[1])
             except SimulatedChainError as exc:
                 raise SimulatedChainError(f"not enough {fee[0]} for gas: {exc}") from exc
     transfer = SimTransfer(
@@ -157,6 +158,7 @@ async def record_transfer(
         scenario=scenario,
         fee_base=Decimal(fee[1]) if fee else None,
         fee_token=fee[0] if fee else None,
+        fee_payer_address=fee_payer_address,
         # Set here (not by the database) so block times are exact to the microsecond.
         created_at=datetime.now(UTC),
     )

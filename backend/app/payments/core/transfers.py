@@ -23,8 +23,13 @@ class TransferService(abc.ABC):
         to_ref: str,
         money: Money,
         idempotency_key: str,
+        fee_payer: CustodyWalletRef | None = None,
     ) -> TransferRef:
-        """Submit a transfer; a repeated key returns the first transfer."""
+        """Submit a transfer; a repeated key returns the first transfer.
+
+        `fee_payer` fronts the gas instead of the sender (the platform GAS wallet:
+        a Solana fee payer, a Stellar fee bump, an Arc paymaster).
+        """
 
     @abc.abstractmethod
     async def get(self, db: AsyncSession, ref: TransferRef) -> TransferStatus:

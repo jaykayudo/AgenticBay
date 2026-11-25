@@ -116,8 +116,13 @@ class CircleTransfers(TransferService):
         to_ref: str,
         money: Money,
         idempotency_key: str,
+        fee_payer: CustodyWalletRef | None = None,
     ) -> TransferRef:
-        """Submit the transfer (amount as a decimal string)."""
+        """Submit the transfer (amount as a decimal string).
+
+        Circle sponsors gas through its Gas Station, so `fee_payer` isn't passed on.
+        """
+        del fee_payer
         row = await db.get(CircleCustodyWallet, from_wallet.id)
         if row is None:
             raise LookupError("not a Circle custody wallet")

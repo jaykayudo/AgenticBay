@@ -107,8 +107,10 @@ class SimulatedTransfers(TransferService):
         to_ref: str,
         money: Money,
         idempotency_key: str,
+        fee_payer: CustodyWalletRef | None = None,
     ) -> TransferRef:
-        """Sign and record the transfer; the same key returns the first one."""
+        """Sign and record the transfer; the same key returns the first one. The gas
+        comes from `fee_payer` when given (the GAS wallet fronting escrow sends)."""
         existing = await db.scalar(
             select(SimTransfer).where(SimTransfer.idempotency_key == idempotency_key)
         )
@@ -142,6 +144,7 @@ class SimulatedTransfers(TransferService):
             idempotency_key=idempotency_key,
             signature=signature.hex(),
             fee=self._gas(),
+            fee_payer_address=fee_payer.address if fee_payer else None,
         )
         return TransferRef(self.config.chain, str(transfer.id), transfer.tx_hash)
 

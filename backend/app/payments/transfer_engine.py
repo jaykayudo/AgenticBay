@@ -20,13 +20,19 @@ The worker:
   SUPERADMIN are alerted; they retry or cancel it (a cancel voids the ledger hold).
 
 HELD transfers wait for an explicit `release_hold` (Phase 9: a payout address not
-ready, a refund address missing).
+ready, a refund address missing); `retarget` gives them their destination first.
+A payout the chain rejects because the address can't receive the token is HELD
+rather than retried (`transfer.held` tells the agent's owner).
+
+Gas: escrow and FEES sends are fronted by the chain's GAS wallet (the provider's
+fee payer); a user platform wallet, and the FEES wallet funding GAS, pay their own.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -50,13 +56,21 @@ from app.models.ledger import (
     LedgerTxStatus,
     LedgerTxType,
 )
-from app.models.payments import CustodyWallet
-from app.models.transfers import IN_FLIGHT_STATUSES, Transfer, TransferKind, TransferStatus
+from app.models.payments import CustodyWallet, PlatformWallet, PlatformWalletPurpose
+from app.models.transfers import (
+    HOLD_PAYOUT_ADDRESS,
+    IN_FLIGHT_STATUSES,
+    PAYOUT_KINDS,
+    Transfer,
+    TransferKind,
+    TransferStatus,
+)
 from app.models.user_wallets import ActivationStatus, UserPlatformWallet
+from app.models.wallets import EscrowWallet
 from app.notifications.sender import NotificationSender
 from app.outbox import OutboxWriter
 from app.payments.balances import refresh_wallet
-from app.payments.core.enums import Chain, TransferState
+from app.payments.core.enums import Chain, ReadinessStatus, TransferState
 from app.payments.core.money import Money, format_amount
 from app.payments.core.types import CustodyWalletRef, TransferRef
 from app.payments.ledger import LedgerService, Posting, account
@@ -67,6 +81,7 @@ logger = logging.getLogger(__name__)
 Factory = async_sessionmaker[AsyncSession]
 SETTLEMENT_TASK = "settlement.process"
 TRANSFER_CONFIRMED = "transfer.confirmed"
+TRANSFER_HELD = "transfer.held"
 _WAKE_REQUESTED = "settlement_requested"
 BACKOFF_BASE_SECONDS = 15
 BACKOFF_MAX_SECONDS = 1800
@@ -78,7 +93,7 @@ TRANSFER_MACHINE: StateMachine[TransferStatus] = StateMachine(
         T.PENDING: {T.SUBMITTING, T.CANCELLED, T.HELD},
         T.HELD: {T.PENDING, T.CANCELLED},
         T.SUBMITTING: {T.SUBMITTED, T.PENDING, T.FAILED, T.CONFIRMED},
-        T.SUBMITTED: {T.CONFIRMED, T.PENDING, T.FAILED},
+        T.SUBMITTED: {T.CONFIRMED, T.PENDING, T.FAILED, T.HELD},
         T.FAILED: {T.PENDING, T.CANCELLED},
     },
 )
@@ -109,6 +124,8 @@ async def create_transfer(
     ledger_type: LedgerTxType | None,
     from_account: LedgerAccount | None = None,
     to_account: LedgerAccount | None = None,
+    postings: Sequence[Posting] | None = None,
+    network_fee_base: int = 0,
     invoice_id: uuid.UUID | None = None,
     job_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
@@ -117,20 +134,29 @@ async def create_transfer(
     requested_by_admin_id: uuid.UUID | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> Transfer:
-    """Queue a transfer with its PENDING ledger transaction (the caller's transaction)."""
+    """Queue a transfer with its PENDING ledger transaction (the caller's transaction).
+
+    The ledger gets `from_account −amount · to_account +amount`, or `postings` when
+    one transfer credits several sub-accounts (the fee transfer: `platform_fee` and
+    `network_fee`) or debits several (the network fee sweep).
+    """
     existing = await db.scalar(select(Transfer).where(Transfer.idempotency_key == idempotency_key))
     if existing is not None:
         return existing
     chain = source.chain
     ledger_tx_id = None
     if ledger_type is not None:
-        if from_account is None or to_account is None or amount_base <= 0:
-            raise TransferError("a transfer that moves money needs both ledger accounts")
+        if postings is None:
+            if from_account is None or to_account is None:
+                raise TransferError("a transfer that moves money needs both ledger accounts")
+            postings = [Posting(from_account, -amount_base), Posting(to_account, amount_base)]
+        if amount_base <= 0:
+            raise TransferError("a transfer that moves money needs a positive amount")
         ledger_tx = await LedgerService(db).post(
             ledger_type,
             chain=chain,
             token=token,
-            postings=[Posting(from_account, -amount_base), Posting(to_account, amount_base)],
+            postings=postings,
             idempotency_key=f"transfer:{idempotency_key}",
             status=LedgerTxStatus.PENDING,
             direction=LedgerDirection.OUTBOUND,
@@ -146,9 +172,13 @@ async def create_transfer(
         token=token,
         from_custody_wallet_id=source.id,
         from_sub_ref=from_sub_ref,
+        gas_payer_custody_wallet_id=None
+        if kind == TransferKind.GAS_FUNDING
+        else await gas_payer_for(db, source),
         to_address=to_address,
         to_ref=to_ref or None,
         amount_base=amount_base,
+        network_fee_base=network_fee_base,
         status=TransferStatus.HELD if hold_reason else TransferStatus.PENDING,
         hold_reason=hold_reason,
         idempotency_key=idempotency_key,
@@ -169,6 +199,28 @@ async def create_transfer(
         await db.flush()
     db.sync_session.info[_WAKE_REQUESTED] = True
     return transfer
+
+
+async def gas_payer_for(db: AsyncSession, source: CustodyWallet) -> uuid.UUID | None:
+    """The chain's GAS wallet for escrow and FEES sends; None when the source pays."""
+    escrow = await db.scalar(
+        select(EscrowWallet.id).where(EscrowWallet.custody_wallet_id == source.id)
+    )
+    fees = await db.scalar(
+        select(PlatformWallet.id).where(
+            PlatformWallet.custody_wallet_id == source.id,
+            PlatformWallet.purpose == PlatformWalletPurpose.FEES,
+        )
+    )
+    if escrow is None and fees is None:
+        return None
+    gas: uuid.UUID | None = await db.scalar(
+        select(PlatformWallet.custody_wallet_id).where(
+            PlatformWallet.chain == source.chain,
+            PlatformWallet.purpose == PlatformWalletPurpose.GAS,
+        )
+    )
+    return gas
 
 
 def request_settlement() -> None:
@@ -276,6 +328,10 @@ async def _submit(factory: Factory, transfer_id: uuid.UUID, report: SettlementRe
                     db, _wallet_ref(wallet), gateway.config.token(transfer.token), provider_key
                 )
             else:
+                fee_payer = None
+                if transfer.gas_payer_custody_wallet_id is not None:
+                    payer = await db.get(CustodyWallet, transfer.gas_payer_custody_wallet_id)
+                    fee_payer = _wallet_ref(payer) if payer is not None else None
                 ref = await gateway.transfers.send(
                     db,
                     _wallet_ref(wallet),
@@ -283,6 +339,7 @@ async def _submit(factory: Factory, transfer_id: uuid.UUID, report: SettlementRe
                     transfer.to_ref or "",
                     Money(int(transfer.amount_base), gateway.config.token(transfer.token)),
                     provider_key,
+                    fee_payer=fee_payer,
                 )
             transfer.status = TransferStatus.SUBMITTED
             transfer.provider_ref = ref.id
@@ -373,14 +430,52 @@ async def _poll(factory: Factory, transfer_id: uuid.UUID, report: SettlementRepo
             if await confirm(db, transfer, fee=status.fee, tx_hash=status.tx_hash):
                 report.confirmed += 1
         elif status.state == TransferState.FAILED:
-            await _retry_or_fail(
-                db,
-                transfer.id,
-                status.error or "rejected by the chain",
-                report,
-                new_generation=True,
-            )
+            error = status.error or "rejected by the chain"
+            if not await _hold_unreceivable(db, transfer, error):
+                await _retry_or_fail(db, transfer.id, error, report, new_generation=True)
         await db.commit()
+
+
+async def _hold_unreceivable(db: AsyncSession, transfer: Transfer, error: str) -> bool:
+    """A rejected payout whose address can't receive the token waits (HELD) for the
+    owner to fix the address, instead of burning its attempts."""
+    if transfer.kind not in PAYOUT_KINDS:
+        return False
+    gateway = get_gateway(transfer.chain)
+    readiness = await gateway.addresses.check_can_receive(
+        db, transfer.to_address, gateway.config.token(transfer.token)
+    )
+    if readiness.status == ReadinessStatus.READY:
+        return False
+    moved = await transition(
+        db,
+        Transfer,
+        transfer.id,
+        TransferStatus.HELD,
+        machine=TRANSFER_MACHINE,
+        from_states={TransferStatus.SUBMITTED},
+        values={
+            "hold_reason": HOLD_PAYOUT_ADDRESS,
+            "last_error": error,
+            # The rejected send is dead: the next one needs a new provider key
+            "generation": transfer.generation + 1,
+            "provider_ref": None,
+            "tx_hash": None,
+        },
+    )
+    if moved:
+        OutboxWriter.add(
+            db,
+            TRANSFER_HELD,
+            aggregate_type="transfer",
+            aggregate_id=transfer.id,
+            payload={
+                "transfer_id": str(transfer.id),
+                "reason": HOLD_PAYOUT_ADDRESS,
+                "detail": readiness.detail,
+            },
+        )
+    return moved
 
 
 async def run_settlement(
@@ -438,6 +533,8 @@ async def confirm(
     if fee is not None and fee.amount_base > 0:
         await _post_gas(db, transfer, fee)
     await refresh_wallet(db, transfer.from_custody_wallet_id)
+    if transfer.gas_payer_custody_wallet_id is not None:
+        await refresh_wallet(db, transfer.gas_payer_custody_wallet_id)
     await _after_confirmed(db, transfer)
     OutboxWriter.add(
         db,
@@ -466,7 +563,9 @@ async def confirm_by_tx_hash(db: AsyncSession, chain: Chain, tx_hash: str) -> Tr
 
 
 async def _post_gas(db: AsyncSession, transfer: Transfer, fee: Money) -> None:
-    wallet = await db.get(CustodyWallet, transfer.from_custody_wallet_id)
+    wallet = await db.get(
+        CustodyWallet, transfer.gas_payer_custody_wallet_id or transfer.from_custody_wallet_id
+    )
     assert wallet is not None
     token = fee.token.symbol.value
     payer = await account(
@@ -578,8 +677,20 @@ async def cancel(db: AsyncSession, transfer_id: uuid.UUID, *, admin_id: uuid.UUI
     return moved
 
 
+async def retarget(
+    db: AsyncSession, transfer: Transfer, to_address: str, to_account: LedgerAccount
+) -> None:
+    """Give a HELD transfer its destination (and its ledger credit with it)."""
+    if transfer.status != TransferStatus.HELD:
+        raise TransferError("only a held transfer can change its destination")
+    transfer.to_address = to_address
+    if transfer.ledger_transaction_id is not None:
+        await LedgerService(db).retarget(transfer.ledger_transaction_id, to_account)
+    await db.flush()
+
+
 async def release_hold(db: AsyncSession, transfer_id: uuid.UUID) -> bool:
-    """HELD → PENDING once whatever it waited for is in place."""
+    """HELD → PENDING once whatever it waited for is in place (fresh attempts)."""
     moved = await transition(
         db,
         Transfer,
@@ -587,7 +698,7 @@ async def release_hold(db: AsyncSession, transfer_id: uuid.UUID) -> bool:
         TransferStatus.PENDING,
         machine=TRANSFER_MACHINE,
         from_states={TransferStatus.HELD},
-        values={"hold_reason": None, "next_attempt_at": datetime.now(UTC)},
+        values={"hold_reason": None, "attempts": 0, "next_attempt_at": datetime.now(UTC)},
     )
     if moved:
         db.sync_session.info[_WAKE_REQUESTED] = True
@@ -612,6 +723,7 @@ def serialize_transfer(transfer: Transfer) -> dict[str, Any]:
         "gasBase": str(int(transfer.gas_base)) if transfer.gas_base is not None else None,
         "attempts": transfer.attempts,
         "holdReason": transfer.hold_reason,
+        "networkFeeBase": str(int(transfer.network_fee_base or 0)),
         "lastError": transfer.last_error,
         "invoiceId": str(transfer.invoice_id) if transfer.invoice_id else None,
         "userId": str(transfer.user_id) if transfer.user_id else None,
@@ -624,6 +736,7 @@ def serialize_transfer(transfer: Transfer) -> dict[str, Any]:
 __all__ = [
     "SETTLEMENT_TASK",
     "TRANSFER_CONFIRMED",
+    "TRANSFER_HELD",
     "TRANSFER_MACHINE",
     "SettlementReport",
     "TransferError",
@@ -632,7 +745,9 @@ __all__ = [
     "confirm",
     "confirm_by_tx_hash",
     "create_transfer",
+    "gas_payer_for",
     "release_hold",
+    "retarget",
     "retry",
     "run_settlement",
     "serialize_transfer",
