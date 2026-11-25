@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes import (
     admin_admins_router,
     admin_auth_router,
+    admin_payments_router,
     admin_router,
     admin_sessions_router,
     admin_settings_router,
@@ -20,6 +21,7 @@ from app.api.routes import (
     api_keys_router,
     auth_router,
     chains_router,
+    invoices_router,
     marketplace_router,
     notifications_router,
     reviews_router,
@@ -88,6 +90,8 @@ app.include_router(reviews_router, prefix="/api")
 app.include_router(admin_sessions_router, prefix="/api")
 app.include_router(admin_wallets_router, prefix="/api")
 app.include_router(chains_router, prefix="/api")
+app.include_router(invoices_router, prefix="/api")
+app.include_router(admin_payments_router, prefix="/api")
 
 
 def include_dev_routes(application: FastAPI) -> None:

@@ -19,6 +19,7 @@ from app.admin import audit
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
 from app.core.platform_settings import (
+    INVOICE_MIN_AMOUNT,
     Setting,
     SettingScope,
     SettingValidationError,
@@ -27,6 +28,7 @@ from app.core.platform_settings import (
 )
 from app.models.admin import AdminRole
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
+from app.payments.network_fees import NetworkFeeError, active_fees, check_minimums
 
 router = APIRouter(prefix="/admin/settings", tags=["admin"])
 
@@ -118,6 +120,11 @@ async def update_setting(
         validated = setting.validate(payload.value)
     except SettingValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    if setting is INVOICE_MIN_AMOUNT:
+        try:  # every minimum must stay above its network fee (D-46)
+            check_minimums(validated, await active_fees(db))
+        except NetworkFeeError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     # Staged before set(), which commits: the audit row and the change land together.
     audit.record(
         db,

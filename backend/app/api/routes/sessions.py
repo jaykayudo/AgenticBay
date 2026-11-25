@@ -31,6 +31,7 @@ from app.sessions.disputes import DisputeService, serialize_dispute
 from app.sessions.errors import SessionError
 from app.sessions.jobs import JobService, serialize_job
 from app.sessions.outbound import Outbound
+from app.sessions.payment_chain import choose_payment_chain, payment_options
 from app.sessions.routing import check_prompt_fit
 from app.sessions.service import SessionService
 
@@ -118,6 +119,7 @@ def serialize_session(session: Session, jobs: list[Job] | None = None) -> dict[s
         "createdAt": session.created_at,
         "closedAt": session.closed_at,
         "closeReason": session.close_reason,
+        "paymentChain": session.payment_chain,
     }
     if jobs is not None:
         data["jobs"] = [serialize_job(job) for job in jobs]
@@ -200,6 +202,42 @@ async def get_session_messages(
     except SessionError as exc:
         raise_http(exc)
     return [messages.serialize(m) for m in await messages.transcript(db, session_id)]
+
+
+class PaymentChainRequest(APIModel):
+    chain: str = Field(min_length=1, max_length=32)
+
+
+@router.get("/sessions/{session_id}/payment-options")
+async def get_payment_options(
+    session_id: uuid.UUID,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Chains this session can pay on (the agent's payable chains its actions accept)."""
+    try:
+        session = await SessionService(db).load_for_user(session_id, user.id)
+    except SessionError as exc:
+        raise_http(exc)
+    return await payment_options(db, session)
+
+
+@router.put("/sessions/{session_id}/payment-chain")
+async def put_payment_chain(
+    session_id: uuid.UUID,
+    payload: PaymentChainRequest,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Choose the chain to pay on (C-1); only while no invoice of the session is open."""
+    out = Outbound(db)
+    try:
+        session = await SessionService(db, out).load_for_user(session_id, user.id)
+        await choose_payment_chain(db, out, session, payload.chain)
+    except SessionError as exc:
+        raise_http(exc)
+    await _commit(db, out)
+    return await payment_options(db, await SessionService(db).load(session_id))
 
 
 @router.post("/sessions/{session_id}/token", response_model=SessionTokenResponse)
