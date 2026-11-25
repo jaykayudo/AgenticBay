@@ -1,4 +1,9 @@
-"""Handlers by event type. Later phases register theirs (for example `invoice.paid`)."""
+"""Handlers by event type. Later phases register theirs (for example `invoice.paid`).
+
+An event whose type has no handler yet is not claimed: it waits, pending, until
+a later phase registers one (Phase 5 writes `job.accepted`, `job.cancelled` and
+`job.failed`; Phase 9 adds the money handlers that act on them).
+"""
 
 from __future__ import annotations
 
@@ -41,6 +46,11 @@ def outbox_handler(event_type: str) -> Callable[[OutboxHandler], OutboxHandler]:
         return handler
 
     return register
+
+
+def registered_types() -> list[str]:
+    """Event types that have a handler in this process."""
+    return sorted(_handlers)
 
 
 def handler_for(event_type: str) -> OutboxHandler | None:

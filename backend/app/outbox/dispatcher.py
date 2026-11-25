@@ -18,7 +18,7 @@ from app.core.platform_settings import (
     platform_settings,
 )
 from app.models.outbox import OutboxEvent
-from app.outbox.registry import handler_for, load_handlers
+from app.outbox.registry import handler_for, load_handlers, registered_types
 
 logger = logging.getLogger(__name__)
 
@@ -105,11 +105,16 @@ async def dispatch_pending(
             max_attempts = await platform_settings.get(db, OUTBOX_MAX_ATTEMPTS)
 
     report = DispatchReport()
+    handled_types = registered_types()
     for _ in range(limit):
         async with session_factory() as db:
             outbox_event = await db.scalar(
                 select(OutboxEvent)
-                .where(_pending(), OutboxEvent.available_at <= func.now())
+                .where(
+                    _pending(),
+                    OutboxEvent.available_at <= func.now(),
+                    OutboxEvent.event_type.in_(handled_types),
+                )
                 .order_by(OutboxEvent.available_at)
                 .limit(1)
                 .with_for_update(skip_locked=True)

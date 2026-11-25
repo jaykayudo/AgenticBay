@@ -160,14 +160,16 @@ async def test_gives_up_at_max_attempts_and_can_be_retried() -> None:
     assert await retry_failed(row.id) is False, "only failed rows can be retried"
 
 
-async def test_event_without_a_handler_is_a_failure() -> None:
+async def test_event_without_a_handler_waits_for_one() -> None:
+    """A type no phase handles yet stays pending (no attempts, no error) until one registers."""
     event_type = new_type()
     await write_events(event_type, 1)
 
-    await dispatch_pending(max_attempts=10)
+    report = await dispatch_pending(max_attempts=10)
 
     (row,) = await events(event_type)
-    assert "no outbox handler" in (row.last_error or "")
+    assert report.handled == 0
+    assert (row.processed_at, row.failed_at, row.attempts, row.last_error) == (None, None, 0, None)
 
 
 async def test_delayed_event_waits_until_available_at() -> None:
