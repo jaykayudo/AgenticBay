@@ -31,8 +31,12 @@ class InvoiceStatus(enum.StrEnum):
     """
     PENDING → PARTIALLY_PAID → PAID → RELEASING → DISBURSED
        │            │            └─ REFUNDING → REFUNDED (REFUND_HELD, REFUND_UNCLAIMED)
-       ├─ EXPIRED   └─ EXPIRED (the partial payment is refunded)
+       ├─ EXPIRED   └─ EXPIRED (the partial payment is refunded: → REFUNDING …)
        └─ CANCELLED (replaced by a new PAYMENT before anything arrived)
+
+    Only refunds of the whole invoice move its status (a cancelled or failed job, an
+    expired partial payment, a dispute won by the user). An excess or late deposit
+    is refunded by its own transfer and the invoice keeps its status.
     """
 
     PENDING = "PENDING"
@@ -127,6 +131,13 @@ class Invoice(BaseModel):
     )
     payer_kind: Mapped[PayerKind | None] = mapped_column(
         SAEnum(PayerKind, name="payer_kind", create_type=True), nullable=True
+    )
+    # A refund with nowhere to go waits until then, then becomes unclaimed (Phase 9, D-44)
+    refund_hold_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    refund_hold_reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     items: Mapped[list[InvoiceItem]] = relationship(

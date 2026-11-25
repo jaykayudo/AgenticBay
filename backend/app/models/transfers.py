@@ -44,7 +44,9 @@ class TransferStatus(enum.StrEnum):
     PENDING → SUBMITTING → SUBMITTED → CONFIRMED
        ↑          │            │
        └──────────┴── retry ───┘   (after N attempts: FAILED; admins retry or cancel)
-    HELD → PENDING (an explicit event resumes it)
+    HELD → PENDING (an explicit event resumes it: a payout address turned READY,
+    the user gave a refund address); a sent payout the chain rejected because the
+    address can't receive goes SUBMITTED → HELD
     """
 
     PENDING = "PENDING"
@@ -68,6 +70,13 @@ OUTGOING_STATUSES = frozenset(
 )
 IN_FLIGHT_STATUSES = frozenset({TransferStatus.SUBMITTING, TransferStatus.SUBMITTED})
 
+# Why a transfer is HELD
+HOLD_PAYOUT_ADDRESS = "PAYOUT_ADDRESS_NOT_READY"
+HOLD_REFUND_ADDRESS = "REFUND_ADDRESS_MISSING"
+
+PAYOUT_KINDS = frozenset({TransferKind.ESCROW_RELEASE, TransferKind.DISPUTE_RELEASE})
+REFUND_KINDS = frozenset({TransferKind.REFUND, TransferKind.DISPUTE_REFUND})
+
 
 class Transfer(Base):
     __tablename__ = "transfers"
@@ -86,10 +95,15 @@ class Transfer(Base):
         ForeignKey("custody_wallets.id", ondelete="RESTRICT"), nullable=False
     )
     from_sub_ref: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    # Who pays the gas when it isn't the source: escrow and FEES sends are fronted by
+    # the chain's GAS wallet (fee payer, fee bump, paymaster) (Phase 9, D-41)
+    gas_payer_custody_wallet_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("custody_wallets.id", ondelete="RESTRICT"), nullable=True
+    )
     to_address: Mapped[str] = mapped_column(String(128), nullable=False)
     to_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     amount_base: Mapped[Decimal] = mapped_column(AMOUNT, nullable=False)
-    # What the invoice reserved for gas (Phase 9 sets it on releases)
+    # The network fee deducted from what was sent (releases, refunds)
     network_fee_base: Mapped[Decimal] = mapped_column(AMOUNT, nullable=False, default=Decimal(0))
     # The gas the chain actually charged, in the native token (posted as GAS)
     gas_base: Mapped[Decimal | None] = mapped_column(AMOUNT, nullable=True)
@@ -142,8 +156,12 @@ class Transfer(Base):
 
 
 __all__ = [
+    "HOLD_PAYOUT_ADDRESS",
+    "HOLD_REFUND_ADDRESS",
     "IN_FLIGHT_STATUSES",
     "OUTGOING_STATUSES",
+    "PAYOUT_KINDS",
+    "REFUND_KINDS",
     "Transfer",
     "TransferKind",
     "TransferStatus",

@@ -257,6 +257,8 @@ class SimTransfer(Base):
     # Gas the sender paid, in the chain's native token (Arc: USDC); refunded on failure
     fee_base: Mapped[Decimal | None] = mapped_column(AMOUNT, nullable=True)
     fee_token: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Who paid that gas when it wasn't the sender (the GAS wallet fronting escrow sends)
+    fee_payer_address: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # Dev deposits: who made it and the test scenario (shown on the admin deposit page)
     created_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     scenario: Mapped[str | None] = mapped_column(String(64), nullable=True)

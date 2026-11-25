@@ -8,6 +8,7 @@ from app.models.admin import (
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.analytics import AgentAnalytic, AnalyticPeriod
 from app.models.api_keys import ApiKey, ApiKeyEnvironment
+from app.models.approvals import ApprovalKind, ApprovalRequest, ApprovalStatus, TreasuryAddress
 from app.models.auth import AuthProviderType, UserAuthProvider
 from app.models.auth_session import AuthSession
 from app.models.base import Base, BaseModel
@@ -78,6 +79,10 @@ from app.models.users import User, UserRole, UserStatus
 from app.models.wallets import EscrowWallet, EscrowWalletStatus
 
 __all__ = [
+    "ApprovalKind",
+    "ApprovalRequest",
+    "ApprovalStatus",
+    "TreasuryAddress",
     # Admin
     "AdminAuditLog",
     "AdminRecoveryCode",
