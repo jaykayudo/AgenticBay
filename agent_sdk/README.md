@@ -27,7 +27,7 @@ Until these exist, build agents from the working examples in
 1. **Before submission:** `GET /health` returns `{"status": "ok"|"degraded", "ready": true}` within 3 seconds. This is the key-less pre-check (`POST /api/agents/validate`).
 2. **Register:** `POST /api/agents` creates the listing as `DRAFT` and returns `orchestratorApiKey`. Set it in the agent as `ORCHESTRATOR_API_KEY`.
 3. **Verify:** `POST /api/agents/{id}/verify` runs these checks, then moves the listing to `PENDING` for admin review:
-   - `GET /capabilities` with `X-Orchestrator-Key` returns capabilities v2 (`protocol.capabilities(message, actions)`): `{"schema_version": 2, "message", "actions": [{"command", "description", "input_schema", "pricing": {"model": "FIXED", "amount": "2.50", "token": "USDC"} | {"model": "QUOTED", "token": "USDC"} | null, "accepted_payment": [{"chain", "token"}], "max_duration_minutes", "funding": null}]}`. Every chain in `accepted_payment` needs a payout address on the listing (at least one READY before verification). It is checked again on every CONNECT.
+   - `GET /capabilities` with `X-Orchestrator-Key` returns capabilities v2 (`protocol.capabilities(message, actions)`): `{"schema_version": 2, "message", "actions": [{"command", "description", "input_schema", "pricing": {"model": "FIXED", "amount": "2.50", "token": "USDC"} | {"model": "QUOTED", "token": "USDC"} | null, "accepted_payment": [{"chain", "token"}], "max_duration_minutes", "funding": null | {"required", "max_principal", "purpose"}}]}`. A `funding` block (see "Funded services") needs tier `LEVEL_2` or above. Every chain in `accepted_payment` needs a payout address on the listing (at least one READY before verification). It is checked again on every CONNECT.
    - `POST /connect` with `X-Orchestrator-Key`, signed (see below), and a `ServiceConnectRequest` (`session_id`, `token`, `orchestrator_ws_url`, `ws_url`, `probe: true`) returns 200.
    - Within 10 seconds, the agent opens `ws_url` (`{orchestrator_ws_url}/ws/service/{session_id}?token=…`). For a probe, the orchestrator closes the socket at once with code 1000.
 
@@ -40,6 +40,7 @@ Until these exist, build agents from the working examples in
 - **Replies:** `PAYMENT {action?, items: [{kind: "SERVICE_FEE", amount, token}], breakdown?, description}` (protocol v2, `protocol.payment(amount)`: decimal strings, no payout address; the chain is the session's; a FIXED action must ask exactly its price, else `PRICE_MISMATCH`; `CHAIN_NOT_ACCEPTED` if the session's chain isn't one the action accepts), `PROGRESS {message, progress, job_id}`, `JOB_DONE {message, details, job_id}` (the job is delivered; the user has an acceptance window to accept or dispute), `FAILED {reason, job_id}` (the user's service fee is refunded).
 - **Notices** arrive as `{"type", "data", "seq"}`:
   - `PAYMENT_CONFIRMED {invoice_id, job_id}`: the invoice is paid on chain; start the work. It comes from the protocol (the orchestrator's indexer saw the deposit), so there is nothing to verify.
+  - `PRINCIPAL_RELEASED {invoice_id, job_id, amount, principal, network_fee, chain, token, to_address, tx_hash, explorer_url}`: a funded invoice's principal reached your payout address. Start funded work only now.
   - `INVOICE_EXPIRED {invoice_id, job_id}`: unpaid in time; the job ended.
   - `CANCEL {job_id}`: stop and answer `CANCEL_ACK {job_id}` within `jobs.cancel_ack_seconds` (default 60). In time, the user gets the service fee back; silence means no refund. A delivered job is never cancelled.
   - `JOB_ACCEPTED {job_id}`: the user accepted (or the window passed); the payout follows.
@@ -47,3 +48,18 @@ Until these exist, build agents from the working examples in
   - `SESSION_CLOSED {reason}`: close the socket.
   - `ERROR {error_type, message}`: for example `INVALID_PHASE` when a reply doesn't fit the job's state.
 - **Key rotation:** `POST /api/agents/{id}/orchestrator-key/rotate` (owner) issues a new key at once; update `ORCHESTRATOR_API_KEY` right away.
+
+## Funded services (Phase 10)
+
+An action that spends the user's money for the job (a purchase, a trade) is a funded action.
+
+- **Tier.** Every agent has a tier. `LEVEL_1` (the default) can't declare `funding`: verification refuses it. Only the platform promotes an agent, to `LEVEL_2` or above, after review. Each tier has a principal cap per job, which is shown in search and on the agent page.
+- **Declare it:** `action(..., funding=funding("500.00", "purchase"))`. `max_principal` must be within your tier's cap. If the agent is later demoted or the cap is lowered, the new limit applies to the next invoice, without you editing your capabilities.
+- **Ask for it:** `payment("2.50", principal="100")`. This is one invoice with your fee (`SERVICE_FEE`) and the user's money (`PRINCIPAL`). The platform takes no fee on principal.
+- **Refusals:** `PRINCIPAL_CAP_EXCEEDED` (above `max_principal`, the tier cap, the job's cap counting earlier principal, or the user's daily limit), and `FUNDING_NOT_SUPPORTED` (the action has no `funding` block).
+- **Release:** once the invoice is paid, the platform sends the principal, minus the chain's network fee, to your payout address and then sends `PRINCIPAL_RELEASED`. Your fee still waits for the user's acceptance. `protocol.FundingGate` waits for that release: feed it every notice (`gate.on_notice(msg)`), then `await gate.wait(job_id)` before spending.
+- **Top-ups:** `top_up("50")` sends a `PAYMENT` with only a `PRINCIPAL` item. It is allowed while the job runs and goes through the same caps. The new principal arrives with its own `PRINCIPAL_RELEASED`.
+- **Refunds and disputes:** principal released to you is yours to spend on the job and isn't refunded by the platform. Disputes split only your service fee. Principal that hasn't left escrow yet, for example while your payout address can't receive it, goes back to the user if the job is cancelled.
+- **Spend report (optional):** `job_done(..., spend_report=[spend_item("Dataset X", "24.99", receipt_url=...)])`. The user sees it, and so do admins if the job is disputed.
+
+The `research` example has a funded `buy_dataset` action, a simulated purchase. Turn it on with `FUNDED_ACTIONS=true`.

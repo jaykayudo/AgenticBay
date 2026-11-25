@@ -1,5 +1,5 @@
-"""Agentic Bay service-agent protocol helpers (protocol v2, Phase 7). Standalone:
-stdlib + httpx.
+"""Agentic Bay service-agent protocol helpers (protocol v2; funded services, Phase
+10). Standalone: stdlib + httpx.
 
 What a service agent needs to talk to the orchestrator:
 
@@ -17,12 +17,28 @@ What a service agent needs to talk to the orchestrator:
   chains it accepts (`accepts("ARC", "SOLANA")`), a subset of the chains you have
   payout addresses on. A FIXED price is enforced: a PAYMENT for another amount is
   refused with PRICE_MISMATCH.
+- Funded services (the user's money to spend on the job: a purchase, a trade):
+  declare `funding=funding("500.00", "purchase")` on the action. Your agent must
+  be at tier LEVEL_2 or above (the platform promotes it after review), and
+  `max_principal` must be within your tier's cap. Ask for the principal in the
+  same PAYMENT as your fee: `payment("2.50", principal="100")`. The platform takes
+  no fee on principal; it sends it, minus the chain's network fee, to your payout
+  address as soon as the invoice is paid, then sends PRINCIPAL_RELEASED. Do not
+  start funded work before that: `FundingGate` makes waiting the default. Your
+  fee still waits for the user's acceptance. Need more mid-job? `top_up("50")`
+  (a PAYMENT with only principal, allowed while the job runs, same caps).
+  Optionally report what you spent: `job_done(..., spend_report=[spend_item(...)])`.
 - Messages from the orchestrator are either commands
   `{"command", "arguments", "job_id", "seq"}` or notices `{"type", "data", "seq"}`:
   PAYMENT_CONFIRMED {invoice_id, job_id}
                              the user's payment arrived on chain: start the work.
                              Sent by the protocol (never guessed by an LLM); there
                              is nothing to verify yourself
+  PRINCIPAL_RELEASED {invoice_id, job_id, amount, principal, network_fee,
+                      chain, token, to_address, tx_hash, explorer_url}
+                             a funded invoice's principal reached your payout
+                             address (`amount` = principal − network fee): funded
+                             work may start. Feed it to `FundingGate.on_notice`
   INVOICE_EXPIRED {invoice_id, job_id}
                              the invoice wasn't paid in time; the job ended
   CANCEL {job_id}            stop the job and answer `cancel_ack(job_id)` quickly; in
@@ -35,6 +51,10 @@ What a service agent needs to talk to the orchestrator:
                              CHAIN_NOT_ACCEPTED (the user hasn't picked a chain yet,
                              or picked one this action doesn't accept),
                              AMOUNT_TOO_SMALL, INVALID_AMOUNT, FUNDING_NOT_SUPPORTED
+                             (the action has no funding block),
+                             PRINCIPAL_CAP_EXCEEDED (above max_principal, your tier
+                             cap, the job's cap with earlier principal, or the
+                             user's daily limit)
 - Replies: `payment(amount)` (PAYMENT v2: decimal-string amounts, no payout address:
   payouts always go to your registered payout address), `progress(...)`,
   `job_done(...)` (starts the user's acceptance window), `failed(...)` (the service
@@ -45,6 +65,7 @@ This file is copied into each example agent as `src/agentic_protocol.py`.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -59,6 +80,7 @@ TOLERANCE_SECONDS = 300
 NOTICE_TYPES = frozenset(
     {
         "PAYMENT_CONFIRMED",
+        "PRINCIPAL_RELEASED",
         "INVOICE_EXPIRED",
         "CANCEL",
         "JOB_ACCEPTED",
@@ -75,6 +97,7 @@ PAYMENT_ERRORS = frozenset(
         "INVALID_AMOUNT",
         "TOKEN_NOT_ACCEPTED",
         "FUNDING_NOT_SUPPORTED",
+        "PRINCIPAL_CAP_EXCEEDED",
     }
 )
 
@@ -97,6 +120,12 @@ def accepts(*chains: str, token: str = "USDC") -> list[dict[str, str]]:
     return [{"chain": chain.upper(), "token": token} for chain in chains]
 
 
+def funding(max_principal: str, purpose: str = "", *, required: bool = True) -> dict[str, Any]:
+    """A funded action's `funding` block: it takes up to `max_principal` USDC of the
+    user's money (a decimal string) for `purpose`. Needs tier LEVEL_2+, within its cap."""
+    return {"required": required, "max_principal": max_principal, "purpose": purpose}
+
+
 def action(
     command: str,
     description: str,
@@ -105,8 +134,10 @@ def action(
     accepted_payment: list[dict[str, str]] | None = None,
     input_schema: dict[str, Any] | None = None,
     max_duration_minutes: int | None = None,
+    funding: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One action of the capabilities document (pricing None = free)."""
+    """One action of the capabilities document (pricing None = free; `funding` from
+    `funding(...)` for an action that spends the user's principal)."""
     return {
         "command": command,
         "description": description,
@@ -114,7 +145,7 @@ def action(
         "pricing": pricing,
         "accepted_payment": accepted_payment or [],
         "max_duration_minutes": max_duration_minutes,
-        "funding": None,
+        "funding": funding,
     }
 
 
@@ -213,20 +244,37 @@ def payment(
     action: str | None = None,
     token: str = "USDC",
     breakdown: dict[str, Any] | None = None,
+    principal: str | None = None,
 ) -> dict[str, Any]:
     """Ask for payment for the current job (PAYMENT v2; becomes an invoice).
 
     `amount` is a decimal string. For a FIXED action it must equal the declared
     price. `action` defaults to the job's command. The chain is the session's.
+    `principal` (funded actions): the user's money for the job, as they stated it;
+    it is sent to you as soon as the invoice is paid (wait for PRINCIPAL_RELEASED).
     """
-    data: dict[str, Any] = {
-        "items": [{"kind": "SERVICE_FEE", "amount": amount, "token": token}],
-        "description": description,
-    }
+    items = [{"kind": "SERVICE_FEE", "amount": amount, "token": token}]
+    if principal is not None:
+        items.append({"kind": "PRINCIPAL", "amount": principal, "token": token})
+    data: dict[str, Any] = {"items": items, "description": description}
     if action:
         data["action"] = action
     if breakdown:
         data["breakdown"] = breakdown
+    return {"type": "PAYMENT", "data": data}
+
+
+def top_up(
+    principal: str, description: str = "", *, action: str | None = None, token: str = "USDC"
+) -> dict[str, Any]:
+    """More principal for the running job: a PAYMENT with only a PRINCIPAL item (D-49).
+    Allowed while the job is in progress; the caps count every principal of the job."""
+    data: dict[str, Any] = {
+        "items": [{"kind": "PRINCIPAL", "amount": principal, "token": token}],
+        "description": description,
+    }
+    if action:
+        data["action"] = action
     return {"type": "PAYMENT", "data": data}
 
 
@@ -235,11 +283,34 @@ def progress(message: str, percent: int | None = None, *, job_id: str | None = N
     return {"type": "PROGRESS", "data": _with_job({"message": message, "progress": percent}, job_id)}
 
 
-def job_done(
-    message: str, details: dict[str, Any] | None = None, *, job_id: str | None = None
+def spend_item(
+    description: str, amount: str, *, tx_hash: str | None = None, receipt_url: str | None = None
 ) -> dict[str, Any]:
-    """The result: the job becomes DELIVERED and the user's acceptance window starts."""
-    return {"type": "JOB_DONE", "data": _with_job({"message": message, "details": details or {}}, job_id)}
+    """One line of a funded job's spend report (amount: a decimal string in USDC)."""
+    item: dict[str, Any] = {"description": description, "amount": amount}
+    if tx_hash:
+        item["tx_hash"] = tx_hash
+    if receipt_url:
+        item["receipt_url"] = receipt_url
+    return item
+
+
+def job_done(
+    message: str,
+    details: dict[str, Any] | None = None,
+    *,
+    job_id: str | None = None,
+    spend_report: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The result: the job becomes DELIVERED and the user's acceptance window starts.
+
+    A funded job may add `spend_report` (a list of `spend_item(...)`): where the
+    principal went. The user sees it, and so do admins if the job is disputed.
+    """
+    data: dict[str, Any] = {"message": message, "details": details or {}}
+    if spend_report is not None:
+        data["spend_report"] = {"items": spend_report}
+    return {"type": "JOB_DONE", "data": _with_job(data, job_id)}
 
 
 def failed(reason: str, *, job_id: str | None = None) -> dict[str, Any]:
@@ -255,3 +326,62 @@ def cancel_ack(job_id: str) -> dict[str, Any]:
 def dispute_response(dispute_id: str, text: str) -> dict[str, Any]:
     """Your one reply to a dispute."""
     return {"type": "DISPUTE_RESPONSE", "data": {"dispute_id": dispute_id, "text": text[:4000]}}
+
+
+# ── Funded services ───────────────────────────────────────────────────────────
+
+
+class FundingGate:
+    """Funded work waits for PRINCIPAL_RELEASED: the safe default.
+
+    PAYMENT_CONFIRMED means the user paid; the principal leaves escrow right after
+    and PRINCIPAL_RELEASED says it reached your payout address. Feed every notice
+    to `on_notice`, then `await gate.wait(job_id)` before spending:
+
+        gate = FundingGate()
+        ...
+        if gate.on_notice(message):    # in your notice handler
+            return
+        ...
+        released = await gate.wait(job_id, timeout=600)   # in the funded command
+        spend(released["amount"])
+
+    A top-up's release arrives the same way; `total(job_id)` adds them up.
+    """
+
+    def __init__(self) -> None:
+        self._released: dict[str, list[dict[str, Any]]] = {}
+        self._events: dict[str, asyncio.Event] = {}
+
+    def _event(self, job_id: str) -> asyncio.Event:
+        return self._events.setdefault(job_id, asyncio.Event())
+
+    def on_notice(self, message: Mapping[str, Any]) -> bool:
+        """Record a PRINCIPAL_RELEASED notice; True if it was one."""
+        if message.get("type") != "PRINCIPAL_RELEASED":
+            return False
+        data = dict(message.get("data") or {})
+        job_id = str(data.get("job_id") or "")
+        self._released.setdefault(job_id, []).append(data)
+        self._event(job_id).set()
+        return True
+
+    def released(self, job_id: str) -> list[dict[str, Any]]:
+        """Every release of the job so far (the first invoice, then top-ups)."""
+        return list(self._released.get(job_id, []))
+
+    def total(self, job_id: str) -> str:
+        """What reached you for the job, as a decimal string (after network fees)."""
+        from decimal import Decimal
+
+        return str(sum((Decimal(r.get("amount", "0")) for r in self.released(job_id)), Decimal(0)))
+
+    async def wait(self, job_id: str, timeout: float | None = None) -> dict[str, Any]:
+        """The job's first release, once it arrives (asyncio.TimeoutError after `timeout`)."""
+        await asyncio.wait_for(self._event(job_id).wait(), timeout)
+        return self._released[job_id][0]
+
+    def forget(self, job_id: str) -> None:
+        """Drop a finished job."""
+        self._released.pop(job_id, None)
+        self._events.pop(job_id, None)
