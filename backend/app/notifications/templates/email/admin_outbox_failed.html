@@ -1,0 +1,3 @@
+<p>Outbox event <code>{{ event_id }}</code> (<strong>{{ event_type }}</strong>) failed {{ attempts }} times and was given up.</p>
+<p>Last error: <code>{{ last_error }}</code></p>
+<p>Retry it with <code>uv run python -m app.cli outbox retry {{ event_id }}</code>.</p>

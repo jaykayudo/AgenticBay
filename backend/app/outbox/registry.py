@@ -22,6 +22,7 @@ _handlers: dict[str, OutboxHandler] = {}
 # events, so no process can dispatch with a handler missing.
 HANDLER_MODULES = [
     "app.notifications.handlers",
+    "app.admin.notifier",
 ]
 
 

@@ -51,6 +51,30 @@ SAMPLE_DATA: dict[str, dict[str, Any]] = {
         "failure_count": 5,
     },
     "admin_message": {"title": "Hello", "body": "Maintenance tonight"},
+    "admin_dispute_opened": {
+        "dispute_id": "d",
+        "job_id": "j",
+        "seq": 1,
+        "agent_name": "Summarizer",
+        "reason": "WRONG_RESULT",
+        "description": "Wrong document",
+        "admin_url": "http://localhost:3000/admin/disputes/d",
+    },
+    "admin_dispute_reminder": {
+        "dispute_id": "d",
+        "seq": 1,
+        "agent_name": "Summarizer",
+        "status": "OPEN",
+        "opened_at": "2026-11-24 10:00 UTC",
+        "waiting_hours": 25,
+        "admin_url": "http://localhost:3000/admin/disputes/d",
+    },
+    "admin_outbox_failed": {
+        "event_id": "e",
+        "event_type": "job.accepted",
+        "attempts": 10,
+        "last_error": "boom",
+    },
 }
 SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
 

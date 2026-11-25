@@ -1,0 +1,7 @@
+Subject: Outbox event gave up: {{ event_type }}
+
+Outbox event {{ event_id }} ({{ event_type }}) failed {{ attempts }} times and was given up.
+
+Last error: {{ last_error }}
+
+Retry it with: uv run python -m app.cli outbox retry {{ event_id }}

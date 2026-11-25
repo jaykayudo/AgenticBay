@@ -11,12 +11,14 @@ from datetime import timedelta
 from sqlalchemy import ColumnElement, and_, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.admin.notifier import ADMIN_NOTIFICATION, AdminNotifier
 from app.core.database import AsyncSessionLocal
 from app.core.platform_settings import (
     OUTBOX_MAX_ATTEMPTS,
     OUTBOX_RETENTION_DAYS,
     platform_settings,
 )
+from app.models.admin import AdminRole
 from app.models.outbox import OutboxEvent
 from app.outbox.registry import handler_for, load_handlers, registered_types
 
@@ -72,7 +74,19 @@ async def _run_one(db: AsyncSession, outbox_event: OutboxEvent, max_attempts: in
         ]
         if outbox_event.attempts >= max_attempts:
             outbox_event.failed_at = func.now()
-            # AdminNotifier takes over this alert in Phase 3.
+            if outbox_event.event_type != ADMIN_NOTIFICATION:  # never alert about alerts
+                AdminNotifier.notify(
+                    db,
+                    "admin_outbox_failed",
+                    [AdminRole.SUPERADMIN],
+                    {
+                        "event_id": str(outbox_event.id),
+                        "event_type": outbox_event.event_type,
+                        "attempts": outbox_event.attempts,
+                        "last_error": outbox_event.last_error,
+                    },
+                    about=outbox_event.id,
+                )
             logger.critical(
                 "Outbox event %s (%s) failed %d times and was given up: %s",
                 outbox_event.id,

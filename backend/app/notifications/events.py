@@ -139,6 +139,10 @@ _EVENTS = [
         ),
         high_priority=True,
     ),
+    # Admin alerts (AdminNotifier): email only, straight to admin addresses.
+    EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_outbox_failed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Free text from an admin (OPS or SUPERADMIN), in-app only.
     EventSpec(
         "admin_message",
