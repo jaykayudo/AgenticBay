@@ -1,5 +1,6 @@
-"""Settlement and wallet timers (Phase 8): the transfer engine, balance polls,
-reconciliation. Logic in `app.payments.transfer_engine` and `app.payments.balances`."""
+"""Settlement and wallet timers (Phases 8 and 9): the transfer engine, balance polls,
+reconciliation, held refunds, the network fee sweep and money alerts. Logic in
+`app.payments.transfer_engine`, `balances`, `refunds` and `alerts`."""
 
 from __future__ import annotations
 
@@ -10,8 +11,10 @@ from sqlalchemy import select
 from app.core.celery_app import QUEUE_SETTLEMENT
 from app.core.database import AsyncSessionLocal
 from app.models.user_wallets import ActivationStatus, UserPlatformWallet
+from app.payments.alerts import run_alerts
 from app.payments.balances import reconcile, sync_all
 from app.payments.platform_wallets import refresh_activation, warn_low_gas
+from app.payments.refunds import process_held_refunds, sweep_network_fees
 from app.payments.transfer_engine import SETTLEMENT_TASK, run_settlement
 from app.tasks.tracking import tracked_task
 
@@ -53,3 +56,25 @@ async def reconcile_ledger() -> dict[str, int]:
         drifts = await reconcile(db)
         await db.commit()
     return {"drifts": len(drifts)}
+
+
+@tracked_task("refunds.release_unclaimed")
+async def release_unclaimed_refunds() -> dict[str, int]:
+    """Held refunds: send those with an address now, remind, move expired ones to
+    the FEES unclaimed sub-account (D-44)."""
+    return await process_held_refunds()
+
+
+@tracked_task("fees.sweep_network_fees", queue=QUEUE_SETTLEMENT)
+async def sweep_fees() -> dict[str, int]:
+    """Network fees kept back from refunds → FEES `network_fee`, one transfer per escrow."""
+    return {"sweeps": await sweep_network_fees()}
+
+
+@tracked_task("payments.alerts")
+async def money_alerts() -> dict[str, int]:
+    """RELEASING too long, escrow residue, low GAS wallets, network fee drift."""
+    async with AsyncSessionLocal() as db:
+        counts = await run_alerts(db)
+        await db.commit()
+    return counts
