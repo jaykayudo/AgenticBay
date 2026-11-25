@@ -5,7 +5,7 @@ from app.models.admin import (
     AdminRole,
     AdminUser,
 )
-from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
+from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus, AgentTier
 from app.models.analytics import AgentAnalytic, AnalyticPeriod
 from app.models.api_keys import ApiKey, ApiKeyEnvironment
 from app.models.approvals import ApprovalKind, ApprovalRequest, ApprovalStatus, TreasuryAddress
@@ -118,6 +118,7 @@ __all__ = [
     "Agent",
     "AgentAction",
     "AgentStatus",
+    "AgentTier",
     "AgentHostingType",
     # Sessions & Messages
     "Session",

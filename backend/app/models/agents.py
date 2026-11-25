@@ -46,6 +46,23 @@ class AgentStatus(enum.StrEnum):
     REJECTED = "REJECTED"
 
 
+class AgentTier(enum.StrEnum):
+    """Trust tier (D-47). LEVEL_1 can't offer funded services; LEVEL_2 and above can,
+    with a principal cap that grows with the tier. Only FINANCE or SUPERADMIN change
+    it. Open-ended: adding a level is an enum migration, and the cap formula covers it."""
+
+    LEVEL_1 = "LEVEL_1"
+    LEVEL_2 = "LEVEL_2"
+    LEVEL_3 = "LEVEL_3"
+    LEVEL_4 = "LEVEL_4"
+    LEVEL_5 = "LEVEL_5"
+
+    @property
+    def level(self) -> int:
+        """The tier's number (LEVEL_3 → 3)."""
+        return int(self.value.rsplit("_", 1)[1])
+
+
 class Agent(BaseModel):
     __tablename__ = "agents"
 
@@ -80,6 +97,13 @@ class Agent(BaseModel):
         index=True,
     )
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Funded services and the principal cap follow the tier (D-47, Phase 10)
+    tier: Mapped[AgentTier] = mapped_column(
+        SAEnum(AgentTier, name="agent_tier", create_type=True),
+        default=AgentTier.LEVEL_1,
+        server_default=AgentTier.LEVEL_1.value,
+        nullable=False,
+    )
 
     # Categorisation
     categories: Mapped[list[Any]] = mapped_column(
@@ -191,6 +215,11 @@ class AgentAction(BaseModel):
     # None → the platform setting jobs.default_max_duration_minutes.
     max_duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    # The capabilities `funding` block (Phase 10): {"required", "max_principal",
+    # "purpose"}; None = the action takes no principal. Re-checked against the
+    # agent's tier cap on every invoice.
+    funding: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Relationships
@@ -207,4 +236,4 @@ def _issue_orchestrator_key(mapper: Any, connection: Any, agent: Agent) -> None:
         agent.orchestrator_api_key = new_orchestrator_key()
 
 
-__all__ = ["Agent", "AgentAction", "AgentStatus", "AgentHostingType"]
+__all__ = ["Agent", "AgentAction", "AgentHostingType", "AgentStatus", "AgentTier"]

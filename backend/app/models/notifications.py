@@ -57,6 +57,8 @@ class NotificationType(enum.StrEnum):
     REFUND_ISSUED = "REFUND_ISSUED"
     REFUND_HELD = "REFUND_HELD"
     REFUND_UNCLAIMED = "REFUND_UNCLAIMED"
+    PRINCIPAL_RELEASED = "PRINCIPAL_RELEASED"
+    TIER_CHANGED = "TIER_CHANGED"
 
 
 class Notification(BaseModel):

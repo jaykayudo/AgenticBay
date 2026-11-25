@@ -38,6 +38,10 @@ NonNegativeInt = Annotated[int, Field(ge=0)]
 BasisPoints = Annotated[int, Field(ge=0, le=10_000)]
 # Money in base units as a decimal string (D-07), for example "1000000" = 1 USDC.
 BaseUnits = Annotated[str, Field(pattern=r"^\d+$")]
+# A decimal amount in USDC (not base units), for example "500" or "12.5" (D-47).
+UsdcAmount = Annotated[str, Field(pattern=r"^(0|[1-9]\d*)(\.\d+)?$")]
+# An agent tier name (D-47), for example "LEVEL_2".
+TierName = Annotated[str, Field(pattern=r"^LEVEL_[1-9]\d*$")]
 # {chain: {token: base units}}, for example {"STELLAR": {"USDC": "1000000"}} (C-3).
 AmountMap = dict[str, dict[str, BaseUnits]]
 
@@ -240,6 +244,42 @@ FEES_PLATFORM_FEE_BPS = define(
     BasisPoints,
     500,
     "Platform fee in basis points; 500 = 5 % (7).",
+    scope=SettingScope.MONEY,
+)
+FEES_PLATFORM_FEE_BPS_BY_TIER: Setting[dict[str, int]] = define(
+    "fees.platform_fee_bps_by_tier",
+    dict[TierName, BasisPoints],
+    {},
+    'Platform fee per agent tier, overriding fees.platform_fee_bps; {"LEVEL_3": 400} (10).',
+    scope=SettingScope.MONEY,
+)
+TIER_CAP_BASE = define(
+    "tier_cap.base",
+    UsdcAmount,
+    "500",
+    "Principal cap per job at LEVEL_2, in USDC (D-47, 10).",
+    scope=SettingScope.MONEY,
+)
+TIER_CAP_STEP_PCT = define(
+    "tier_cap.step_pct",
+    UsdcAmount,
+    "50",
+    "Percent the principal cap grows per tier above LEVEL_2: "
+    "cap = base × (1 + step_pct/100)^(level − 2) (D-47, 10).",
+    scope=SettingScope.MONEY,
+)
+TIER_CAP_OVERRIDES: Setting[dict[str, str]] = define(
+    "tier_cap.overrides",
+    dict[TierName, UsdcAmount],
+    {},
+    'Principal cap pinned per tier, in USDC; wins over the formula. {"LEVEL_4": "2000"} (10).',
+    scope=SettingScope.MONEY,
+)
+PRINCIPAL_CAP_PER_USER_PER_DAY = define(
+    "principal_cap.per_user_per_day",
+    UsdcAmount,
+    "1000",
+    "Total principal one user may fund per UTC day, across chains, in USDC (10).",
     scope=SettingScope.MONEY,
 )
 REFUNDS_HOLD_HOURS = define(
