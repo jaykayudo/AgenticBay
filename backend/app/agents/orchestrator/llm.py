@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from app.llm import BaseLLMProvider, get_llm_provider
+from app.llm.usage import PURPOSE_ORCHESTRATOR
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ class OrchestratorLLM:
     """
 
     def __init__(self, provider: BaseLLMProvider | None = None) -> None:
-        self.provider = provider or get_llm_provider()
+        self.provider = provider or get_llm_provider(purpose=PURPOSE_ORCHESTRATOR)
 
     async def _ask(self, system: str, prompt: str, max_tokens: int) -> str:
         return await self.provider.complete_text(

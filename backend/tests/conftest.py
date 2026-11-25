@@ -26,6 +26,7 @@ os.environ["USE_CONSOLE_DELIVERY"] = "true"
 os.environ["RESEND_API_KEY"] = ""
 
 import uuid
+from collections.abc import Iterator
 from decimal import Decimal
 
 import pytest
@@ -48,6 +49,7 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
     create_async_engine,
 )
 
+from app.llm.usage import UsageEvent, set_usage_recorder  # noqa: E402
 from app.models.agents import Agent, AgentHostingType, AgentStatus  # noqa: E402
 from app.models.base import Base  # noqa: E402
 from app.models.invoices import Invoice, InvoiceStatus  # noqa: E402
@@ -71,6 +73,19 @@ def no_real_notification_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
     """Unit tests never reach the Celery broker; tests that care install a recorder."""
     monkeypatch.setattr(delivery, "enqueue_email", lambda *args, **kwargs: None)
     monkeypatch.setattr(delivery, "enqueue_push", lambda *args, **kwargs: None)
+
+
+@pytest.fixture(autouse=True)
+def llm_usage_events() -> Iterator[list[UsageEvent]]:
+    """Unit tests never write `llm_usage` rows; the events land in this list instead."""
+    events: list[UsageEvent] = []
+
+    async def _record(event: UsageEvent) -> None:
+        events.append(event)
+
+    previous = set_usage_recorder(_record)
+    yield events
+    set_usage_recorder(previous)
 
 
 @pytest.fixture

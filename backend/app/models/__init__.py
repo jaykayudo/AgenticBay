@@ -14,6 +14,7 @@ from app.models.base import Base, BaseModel
 from app.models.deployment import DeploymentMeta
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job, JobStatus
+from app.models.llm_usage import LLMUsageRecord
 from app.models.notifications import Notification, NotificationType
 from app.models.outbox import OutboxEvent
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
@@ -46,6 +47,7 @@ __all__ = [
     "AdminUser",
     # Platform
     "DeploymentMeta",
+    "LLMUsageRecord",
     "OutboxEvent",
     "PlatformSetting",
     "PlatformSettingHistory",

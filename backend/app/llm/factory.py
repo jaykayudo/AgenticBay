@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 
 from app.core.config import settings
@@ -7,6 +8,7 @@ from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.base import BaseLLMProvider
 from app.llm.deepseek_provider import DeepSeekProvider
 from app.llm.ollama_provider import OllamaProvider
+from app.llm.usage import PURPOSE_GENERAL
 
 
 def _anthropic(model: str | None) -> BaseLLMProvider:
@@ -42,12 +44,20 @@ PROVIDERS: dict[str, Callable[[str | None], BaseLLMProvider]] = {
 }
 
 
-def get_llm_provider(provider: str | None = None, *, model: str | None = None) -> BaseLLMProvider:
+def get_llm_provider(
+    provider: str | None = None,
+    *,
+    model: str | None = None,
+    purpose: str = PURPOSE_GENERAL,
+    session_id: uuid.UUID | str | None = None,
+    user_id: uuid.UUID | str | None = None,
+) -> BaseLLMProvider:
     """
     Build the configured LLM provider.
 
     ``provider`` defaults to ``settings.LLM_PROVIDER`` and ``model`` to that
-    provider's ``*_MODEL`` setting.
+    provider's ``*_MODEL`` setting. ``purpose``, ``session_id`` and ``user_id``
+    label the provider's calls in ``llm_usage``.
     """
     name = (provider or settings.LLM_PROVIDER).strip().lower()
     try:
@@ -56,4 +66,4 @@ def get_llm_provider(provider: str | None = None, *, model: str | None = None) -
         raise ValueError(
             f"Unknown LLM provider {name!r}; expected one of {sorted(PROVIDERS)}"
         ) from None
-    return builder(model)
+    return builder(model).bind(purpose, session_id=session_id, user_id=user_id)

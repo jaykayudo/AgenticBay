@@ -6,6 +6,9 @@ Every concrete provider (Anthropic, Ollama, DeepSeek, ...) subclasses
 ``_complete_with_tools`` and (optionally) ``_complete_native_json``. Callers only
 use the public methods, so the provider can be swapped through config without
 touching business logic.
+
+Every provider request is recorded in `llm_usage` (GAP-LLM-03) under the
+provider's `usage_context`; set it with `bind(purpose, session_id=, user_id=)`.
 """
 
 from __future__ import annotations
@@ -14,14 +17,16 @@ import abc
 import json
 import logging
 import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
-from typing import Any, ClassVar, Literal, TypeVar
+from typing import Any, ClassVar, Literal, Self, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
 from app.llm.types import ChatMessage, LLMResult, LLMUsage, ToolSpec
+from app.llm.usage import UsageContext, UsageEvent, record_usage
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +102,23 @@ class BaseLLMProvider(abc.ABC):
         if not model:
             raise ValueError(f"{type(self).__name__} requires a model name")
         self.model = model
+        self.usage_context = UsageContext()
+
+    def bind(
+        self,
+        purpose: str,
+        *,
+        session_id: uuid.UUID | str | None = None,
+        user_id: uuid.UUID | str | None = None,
+    ) -> Self:
+        """Attribute this provider's calls in `llm_usage` to a purpose, session and user."""
+        self.usage_context = UsageContext.build(purpose, session_id=session_id, user_id=user_id)
+        return self
+
+    async def _record(self, model: str, usage: LLMUsage) -> None:
+        await record_usage(
+            UsageEvent(self.provider_name, model or self.model, self.usage_context, usage)
+        )
 
     # ── Provider hooks ──────────────────────────────────────────────────────────
 
@@ -154,9 +176,11 @@ class BaseLLMProvider(abc.ABC):
         ``max_tokens`` caps the generated output. ``temperature`` is a hint:
         providers whose models do not accept sampling parameters ignore it.
         """
-        return await self._complete(
+        response = await self._complete(
             system=system, messages=messages, max_tokens=max_tokens, temperature=temperature
         )
+        await self._record(response.model, response.usage)
+        return response
 
     async def complete_text(
         self,
@@ -185,13 +209,15 @@ class BaseLLMProvider(abc.ABC):
         temperature: float | None = None,
     ) -> LLMResult:
         """One model turn that may call tools; the caller runs them and loops."""
-        return await self._complete_with_tools(
+        result = await self._complete_with_tools(
             system=system,
             messages=messages,
             tools=tools,
             max_tokens=max_tokens,
             temperature=temperature,
         )
+        await self._record(result.model, result.usage)
+        return result
 
     async def complete_structured(
         self,
@@ -221,6 +247,7 @@ class BaseLLMProvider(abc.ABC):
                     response = await self._complete_native_json(
                         system=system, messages=conversation, schema=schema, max_tokens=max_tokens
                     )
+                    await self._record(response.model, response.usage)
                 except (LLMProviderError, NotImplementedError) as exc:
                     logger.warning("%s native structured output failed: %s", self, exc)
                     problem, native = str(exc), False

@@ -272,8 +272,15 @@ async def test_find_payment_success_command_default_has_invoice_contract() -> No
 
 async def test_defaults_to_configured_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeProvider()
-    monkeypatch.setattr("app.agents.orchestrator.llm.get_llm_provider", lambda: fake)
+    requested: dict[str, Any] = {}
+
+    def _factory(**kwargs: Any) -> FakeProvider:
+        requested.update(kwargs)
+        return fake
+
+    monkeypatch.setattr("app.agents.orchestrator.llm.get_llm_provider", _factory)
 
     llm = OrchestratorLLM()
 
     assert llm.provider is fake
+    assert requested == {"purpose": "orchestrator"}
