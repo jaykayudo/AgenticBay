@@ -96,6 +96,7 @@ class Settings(BaseSettings):
     TASK_SETTLEMENT_SECONDS: int = 15
     # Keep in step with the platform setting wallets.balance_poll_minutes (5)
     TASK_WALLETS_SYNC_SECONDS: int = 300
+    TASK_REFUNDS_HOLDS_SECONDS: int = 900
     # Indexers (Phase 7): a heartbeat older than this raises an admin alert
     INDEXER_STALE_SECONDS: int = 120
     INDEXER_SIM_POLL_SECONDS: float = 1.0

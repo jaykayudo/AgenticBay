@@ -63,6 +63,8 @@ INVOICE_MACHINE: StateMachine[InvoiceStatus] = StateMachine(
         IS.PENDING: {IS.PARTIALLY_PAID, IS.PAID, IS.EXPIRED, IS.CANCELLED},
         IS.PARTIALLY_PAID: {IS.PAID, IS.EXPIRED},
         IS.PAID: {IS.RELEASING, IS.REFUNDING},
+        # An expired partial payment is refunded as a whole (Phase 9)
+        IS.EXPIRED: {IS.REFUNDING},
         IS.RELEASING: {IS.DISBURSED},
         IS.REFUNDING: {IS.REFUNDED, IS.REFUND_HELD},
         IS.REFUND_HELD: {IS.REFUNDING, IS.REFUND_UNCLAIMED},
@@ -345,6 +347,22 @@ class InvoiceService:
 PAID_STATUSES = frozenset({InvoiceStatus.PAID, InvoiceStatus.RELEASING, InvoiceStatus.DISBURSED})
 
 
+def service_fee_base(invoice: Invoice) -> int:
+    """The invoice's SERVICE_FEE items: what's released to the agent on acceptance."""
+    return sum(
+        int(item.amount_base) for item in invoice.items if item.kind == InvoiceItemKind.SERVICE_FEE
+    )
+
+
+def service_platform_fee_base(invoice: Invoice) -> int:
+    """The platform fee snapshotted on the SERVICE_FEE items."""
+    return sum(
+        int(item.platform_fee_base)
+        for item in invoice.items
+        if item.kind == InvoiceItemKind.SERVICE_FEE
+    )
+
+
 async def paid_volume(db: AsyncSession) -> Decimal:
     """Total of paid invoices in USDC, across chains (each in its own decimals)."""
     rows = (
@@ -399,6 +417,7 @@ def serialize_invoice(invoice: Invoice) -> dict[str, Any]:
         "expiredAt": _iso(invoice.expired_at),
         "cancelledAt": _iso(invoice.cancelled_at),
         "refundAddress": invoice.refund_address,
+        "refundHoldUntil": _iso(invoice.refund_hold_until),
         "createdAt": _iso(invoice.created_at),
     }
 
@@ -421,5 +440,7 @@ __all__ = [
     "paid_volume",
     "parse_item_amount",
     "serialize_invoice",
+    "service_fee_base",
+    "service_platform_fee_base",
     "token_for",
 ]

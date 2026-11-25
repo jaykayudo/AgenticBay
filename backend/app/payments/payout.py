@@ -7,6 +7,10 @@ We never hold a key for these addresses and need no proof of ownership.
 
 `payable_chains(agent) = enabled chains ∩ chains with an active READY address`.
 Search and connect use it; verify needs at least one.
+
+An active address becoming READY (added, replaced or rechecked) writes
+`payout_address.ready`: payouts HELD for that agent, chain and token resume
+(Phase 9, D-45).
 """
 
 from __future__ import annotations
@@ -18,10 +22,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.payments import AgentPayoutAddress, PayoutReadinessCheck
+from app.outbox import OutboxWriter
 from app.payments.core.addresses import AddressFormatError
 from app.payments.core.enums import Chain, ReadinessStatus, TokenSymbol
 from app.payments.core.types import Readiness, not_ready
 from app.payments.registry import ChainUnavailableError, enabled_chains, get_gateway
+
+PAYOUT_ADDRESS_READY = "payout_address.ready"
 
 
 class PayoutAddressError(ValueError):
@@ -69,6 +76,10 @@ async def check_readiness(db: AsyncSession, payout: AgentPayoutAddress) -> Readi
     except ChainUnavailableError:
         readiness = not_ready(f"{payout.chain} isn't enabled in this deployment.")
     now = datetime.now(UTC)
+    became_ready = (
+        readiness.status == ReadinessStatus.READY
+        and payout.readiness_status != ReadinessStatus.READY
+    )
     payout.readiness_status = readiness.status
     payout.readiness_detail = readiness.detail
     payout.readiness_checked_at = now
@@ -78,6 +89,19 @@ async def check_readiness(db: AsyncSession, payout: AgentPayoutAddress) -> Readi
         )
     )
     await db.flush()
+    if became_ready and payout.replaced_at is None:
+        OutboxWriter.add(
+            db,
+            PAYOUT_ADDRESS_READY,
+            aggregate_type="agent",
+            aggregate_id=payout.agent_id,
+            payload={
+                "agent_id": str(payout.agent_id),
+                "chain": payout.chain.value,
+                "token": payout.token,
+                "payout_address_id": str(payout.id),
+            },
+        )
     return readiness
 
 
@@ -190,6 +214,21 @@ async def payout_address_for(
             AgentPayoutAddress.token == token,
             AgentPayoutAddress.replaced_at.is_(None),
             AgentPayoutAddress.readiness_status == ReadinessStatus.READY,
+        )
+    )
+    return row
+
+
+async def current_address(
+    db: AsyncSession, agent_id: uuid.UUID, chain: Chain, token: str = TokenSymbol.USDC.value
+) -> AgentPayoutAddress | None:
+    """The agent's active address for a chain and token, ready or not."""
+    row: AgentPayoutAddress | None = await db.scalar(
+        select(AgentPayoutAddress).where(
+            AgentPayoutAddress.agent_id == agent_id,
+            AgentPayoutAddress.chain == chain,
+            AgentPayoutAddress.token == token,
+            AgentPayoutAddress.replaced_at.is_(None),
         )
     )
     return row

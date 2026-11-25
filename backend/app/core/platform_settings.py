@@ -249,6 +249,35 @@ REFUNDS_HOLD_HOURS = define(
     "Hours a refund with no destination is held before it becomes unclaimed (9).",
     scope=SettingScope.MONEY,
 )
+REFUNDS_HOLD_REMINDER_HOURS = define(
+    "refunds.hold_reminder_hours",
+    PositiveInt,
+    2,
+    "Hours before a held refund becomes unclaimed that the user is reminded (9).",
+)
+INVOICES_RELEASING_ALERT_HOURS = define(
+    "invoices.releasing_alert_hours",
+    PositiveInt,
+    6,
+    "Hours an invoice may stay RELEASING before FINANCE and SUPERADMIN are alerted (9).",
+    scope=SettingScope.MONEY,
+)
+FEES_NETWORK_FEE_DRIFT_RATIO = define(
+    "fees.network_fee_drift_ratio",
+    Annotated[float, Field(ge=0)],
+    1.0,
+    "FINANCE is alerted when network fees collected over 30 days fall below this multiple "
+    "of the gas spent, on chains whose gas token is the payment token (9).",
+    scope=SettingScope.MONEY,
+)
+WALLETS_GAS_LOW_THRESHOLD: Setting[dict[str, str]] = define(
+    "wallets.gas_low_threshold",
+    dict[str, BaseUnits],
+    {"ARC": "1000000", "SOLANA": "50000000", "STELLAR": "50000000"},
+    "Native balance per chain (base units) below which the platform GAS wallet is reported "
+    "low to FINANCE and SUPERADMIN (9).",
+    scope=SettingScope.MONEY,
+)
 DISPUTES_REMINDER_HOURS = define(
     "disputes.reminder_hours",
     PositiveInt,

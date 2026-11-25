@@ -4,7 +4,7 @@ Each method moves the job with a guarded UPDATE and, only if that UPDATE
 changed the row, stages in the same transaction:
 - protocol messages to the user agent and service agent (`Outbound`)
 - the user's notification (`NotificationSender`)
-- money events for later phases (`job.accepted`, `job.cancelled`, `job.failed`)
+- money events (`job.accepted`, `job.cancelled`, `job.failed`; Phase 9 acts on them)
 - releasing the session (IN_JOB → CONNECTED) when the job no longer blocks it
 
 So the orchestrator, the REST endpoints and the beat tasks all behave the same,
@@ -262,6 +262,13 @@ class JobService:
         )
         if automatic:
             await self._notify("job_auto_accepted", job)
+        return job
+
+    async def settle(self, job_id: uuid.UUID) -> Job | None:
+        """ACCEPTED → SETTLED: every invoice of the job is paid out (Phase 9)."""
+        job = await self._move(job_id, J.SETTLED, {J.ACCEPTED})
+        if job is not None:
+            await self._update(job)
         return job
 
     async def mark_disputed(self, job_id: uuid.UUID) -> Job | None:
