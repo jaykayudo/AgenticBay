@@ -39,6 +39,9 @@ jobs:
       - name: Run ruff lint
         run: uv run ruff check .
 
+      - name: Check import contracts
+        run: uv run lint-imports
+
   format:
     name: Format
     runs-on: ubuntu-latest

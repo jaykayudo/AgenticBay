@@ -60,8 +60,9 @@ backend-shell: ## Open a shell in the backend container
 backend-logs: ## Tail backend logs
 	$(COMPOSE) logs -f backend
 
-backend-lint: ## Run ruff lint on backend
+backend-lint: ## Run ruff lint and the import contracts on backend
 	$(BACKEND) uv run ruff check .
+	$(BACKEND) uv run lint-imports
 
 backend-lint-fix: ## Run ruff lint with auto-fix on backend
 	$(BACKEND) uv run ruff check --fix .
@@ -166,7 +167,7 @@ format: backend-format web-format ## Format both backend and web
 # ── CI shortcuts ──────────────────────────────────────────────────────────────
 
 ci-backend: ## Run full backend CI checks (lint, format, typecheck, test) locally
-	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest -v
+	cd backend && uv run ruff check . && uv run lint-imports && uv run ruff format --check . && uv run mypy app && uv run pytest -v
 
 ci-web: ## Run full web CI checks (lint, format, typecheck) locally
 	cd web && npm run lint && npm run format:check && npm run type-check
