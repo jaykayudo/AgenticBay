@@ -120,6 +120,29 @@ services:
     volumes:
       - ./backend:/app
 
+  indexers:
+    # Watches our escrow addresses on every enabled chain and stores each deposit once
+    # (D-51). Must run wherever invoices are created; a stale heartbeat alerts admins.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentic_bay_indexers
+    restart: unless-stopped
+    command: python -m app.indexers
+    stop_signal: SIGTERM
+    env_file:
+      - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
+    environment: *backend-runtime-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
   flower:
     # Internal network only: no published port. Admin access goes through the reverse
     # proxy with admin auth from Phase 3 (D-55). Basic auth is required meanwhile.

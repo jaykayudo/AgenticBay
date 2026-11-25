@@ -14,7 +14,7 @@ async def auto_accept_jobs() -> dict[str, int]:
 
 @tracked_task("jobs.delivery_deadline")
 async def enforce_delivery_deadlines() -> dict[str, int]:
-    """Cancel overdue jobs; expire jobs whose invoice expired."""
+    """Cancel overdue jobs (unpaid jobs expire with their invoice)."""
     return await timers.delivery_deadline()
 
 

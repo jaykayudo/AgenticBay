@@ -115,6 +115,8 @@ async def record_transfer(
     external: bool,
     idempotency_key: str | None = None,
     signature: str | None = None,
+    created_by: uuid.UUID | None = None,
+    scenario: str | None = None,
 ) -> SimTransfer:
     """A PENDING transfer; an internal one debits the sender now."""
     if not external:
@@ -132,6 +134,10 @@ async def record_transfer(
         external=external,
         idempotency_key=idempotency_key,
         signature=signature,
+        created_by=created_by,
+        scenario=scenario,
+        # Set here (not by the database) so block times are exact to the microsecond.
+        created_at=datetime.now(UTC),
     )
     db.add(transfer)
     await db.flush()

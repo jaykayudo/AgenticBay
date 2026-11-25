@@ -36,6 +36,7 @@ class DepositRequest(BaseModel):
     to_ref: str = ""
     amount: str = Field(description="Decimal string, e.g. '1.5'")
     from_address: str | None = None
+    scenario: str | None = Field(default=None, max_length=64)
 
 
 class FundRequest(BaseModel):
@@ -78,7 +79,6 @@ async def simulate_deposit(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     """An external payer sends tokens to an address (for example an invoice's escrow)."""
-    del user
     to_address = _address(payload.chain, payload.to_address)
     amount_text, amount = _money(payload.chain, payload.token, payload.amount)
     sender = (
@@ -95,6 +95,8 @@ async def simulate_deposit(
         token=payload.token.value,
         amount=amount,
         external=True,
+        created_by=user.id,
+        scenario=payload.scenario,
     )
     await db.commit()
     return {

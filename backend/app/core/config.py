@@ -90,7 +90,13 @@ class Settings(BaseSettings):
     FACEBOOK_AUTH_URL: str | None = None
 
     # Beat schedule (D-27): how often each periodic task runs, in seconds
-    TASK_INVOICES_EXPIRE_SECONDS: int = 300
+    TASK_INVOICES_EXPIRE_SECONDS: int = 60
+    TASK_PAYMENTS_MATCH_SECONDS: int = 60
+    TASK_INDEXERS_HEARTBEAT_SECONDS: int = 60
+    # Indexers (Phase 7): a heartbeat older than this raises an admin alert
+    INDEXER_STALE_SECONDS: int = 120
+    INDEXER_SIM_POLL_SECONDS: float = 1.0
+    INDEXER_SIM_SWEEP_SECONDS: float = 5.0
     TASK_ESCROW_COOLDOWN_SECONDS: int = 900
     TASK_SIM_CONFIRM_SECONDS: int = 5
     TASK_AGENTS_HEALTH_SECONDS: int = 60

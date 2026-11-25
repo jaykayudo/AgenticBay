@@ -31,6 +31,8 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
     entries = [
         _every("outbox.dispatch", config.OUTBOX_SWEEP_SECONDS),
         _every("invoices.expire", config.TASK_INVOICES_EXPIRE_SECONDS),
+        _every("payments.match_pending", config.TASK_PAYMENTS_MATCH_SECONDS),
+        _every("indexers.heartbeat_check", config.TASK_INDEXERS_HEARTBEAT_SECONDS),
         _every("escrow.cooldown_release", config.TASK_ESCROW_COOLDOWN_SECONDS),
         _every("agents.health_check", config.TASK_AGENTS_HEALTH_SECONDS),
         _every("jobs.auto_accept", config.TASK_JOBS_AUTO_ACCEPT_SECONDS),
@@ -43,6 +45,7 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
         _at("audit.cleanup", crontab(day_of_week="sun", hour=4, minute=0)),
         _at("task_runs.prune", crontab(hour=3, minute=30)),
         _at("outbox.cleanup", crontab(hour=3, minute=45)),
+        _at("ledger.recompute_balances", crontab(hour=2, minute=30)),
     ]
     if config.NETWORK_MODE in (NetworkMode.LOCAL, NetworkMode.DEMO):
         entries.append(_every("sim.confirm_transfers", config.TASK_SIM_CONFIRM_SECONDS))
