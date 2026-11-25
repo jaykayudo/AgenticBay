@@ -143,3 +143,9 @@ ignore_imports = [
     "app.llm.** -> openai",
     "app.llm.** -> voyageai",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The chain core imports no provider and no registry"
+type = "forbidden"
+source_modules = ["app.payments.core"]
+forbidden_modules = ["app.payments.providers", "app.payments.registry"]

@@ -288,6 +288,18 @@ SESSIONS_REDIRECT_MIN_CONFIDENCE = define(
     "Least confidence for new-session routing to redirect a prompt that doesn't fit the "
     "connected agent; below it the user agent asks the user (5).",
 )
+SIM_CONFIRM_DELAY_SECONDS = define(
+    "sim.confirm_delay_seconds",
+    NonNegativeInt,
+    3,
+    "Seconds a simulated transfer stays PENDING before it confirms (LOCAL and DEMO, 6).",
+)
+SIM_FAILURE_RATE = define(
+    "sim.failure_rate",
+    Annotated[float, Field(ge=0, le=1)],
+    0.0,
+    "Share of simulated transfers that fail at confirmation, to test retries (6).",
+)
 OUTBOX_MAX_ATTEMPTS = define(
     "outbox.max_attempts",
     PositiveInt,

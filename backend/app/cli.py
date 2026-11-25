@@ -11,6 +11,14 @@ settings set KEY JSON [--reason TEXT]
 outbox failed                 Outbox events that were given up (failed_at set).
 outbox retry EVENT_ID         Put a failed event back to pending, due now.
 keys generate-master-key      Print a new KEY_MASTER_KEY (AES-256-GCM, C-4).
+keys rotate-master            Re-encrypt every secret under a new master key read from
+                              stdin (managed keys, admin TOTP, agent keys). Then set
+                              KEY_MASTER_KEY to it and restart every process.
+wallets bootstrap-platform --chain C
+                              Create the chain's FEES and GAS wallets (idempotent).
+wallets bootstrap-escrow --chain C --count N
+                              Add N pooled escrow addresses (Arc, Solana) or create the
+                              shared escrow account (Stellar).
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
 admin create EMAIL --role R [--password-stdin]
@@ -38,7 +46,8 @@ from sqlalchemy import select
 
 from app.admin import accounts
 from app.auth.passwords import PasswordPolicyError
-from app.core.crypto import generate_master_key
+from app.core.config import settings
+from app.core.crypto import CryptoConfigError, check_master_key, generate_master_key
 from app.core.database import AsyncSessionLocal
 from app.core.platform_settings import (
     SettingValidationError,
@@ -46,8 +55,13 @@ from app.core.platform_settings import (
     platform_settings,
 )
 from app.models.admin import AdminRole, AdminUser
+from app.models.payments import CustodyWallet
 from app.notifications.push import generate_vapid_keys
 from app.outbox.dispatcher import list_failed, retry_failed
+from app.payments.core.enums import Chain
+from app.payments.custody.service import bootstrap_escrow, bootstrap_platform
+from app.payments.keys.rotation import rotate_master_key
+from app.payments.registry import ChainConfigError, ChainUnavailableError
 from app.services.agent_index_service import RESYNC_ALL_STATUSES, reindex_embeddings
 
 
@@ -133,6 +147,41 @@ async def keys_generate_master_key() -> int:
     return 0
 
 
+async def keys_rotate_master(new_key: str) -> int:
+    """Re-encrypt every secret from KEY_MASTER_KEY to `new_key` in one transaction."""
+    check_master_key(new_key)
+    async with AsyncSessionLocal() as db:
+        report = await rotate_master_key(db, old_key=settings.KEY_MASTER_KEY, new_key=new_key)
+        await db.commit()
+    print(
+        f"rotated: {report.managed_keys} managed key(s), {report.admin_totp} admin TOTP "
+        f"secret(s), {report.agent_keys} agent key(s). Set KEY_MASTER_KEY to the new key and "
+        "restart every process now."
+    )
+    return 0
+
+
+async def wallets_bootstrap(action: str, chain: str, count: int) -> int:
+    """Create platform or escrow wallets on a chain."""
+    target = Chain(chain.upper())
+    async with AsyncSessionLocal() as db:
+        if action == "bootstrap-platform":
+            platform = await bootstrap_platform(db, target)
+            await db.commit()
+            for wallet in platform:
+                custody = await db.get(CustodyWallet, wallet.custody_wallet_id)
+                print(f"{target} {wallet.purpose.value}: {custody.address if custody else '?'}")
+            return 0
+        escrow = await bootstrap_escrow(db, target, count)
+        await db.commit()
+        for pool_wallet in escrow:
+            custody = await db.get(CustodyWallet, pool_wallet.custody_wallet_id)
+            print(
+                f"{target} escrow ({pool_wallet.escrow_kind.value}): {custody.address if custody else '?'}"
+            )
+    return 0
+
+
 async def notifications_vapid_keys() -> int:
     """Print a new VAPID key pair as env lines."""
     public, private = generate_vapid_keys()
@@ -215,6 +264,12 @@ def _parser() -> argparse.ArgumentParser:
     set_cmd.add_argument("--reason")
     keys_cmd = commands.add_parser("keys").add_subparsers(dest="action", required=True)
     keys_cmd.add_parser("generate-master-key")
+    keys_cmd.add_parser("rotate-master")
+    wallets_cmd = commands.add_parser("wallets").add_subparsers(dest="action", required=True)
+    for name in ("bootstrap-platform", "bootstrap-escrow"):
+        wallet_cmd = wallets_cmd.add_parser(name)
+        wallet_cmd.add_argument("--chain", required=True, choices=[c.value for c in Chain])
+        wallet_cmd.add_argument("--count", type=int, default=5)
     notifications_cmd = commands.add_parser("notifications").add_subparsers(
         dest="action", required=True
     )
@@ -251,7 +306,11 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
     if args.command == "notifications":
         return notifications_vapid_keys()
     if args.command == "keys":
+        if args.action == "rotate-master":
+            return keys_rotate_master(sys.stdin.readline().strip())
         return keys_generate_master_key()
+    if args.command == "wallets":
+        return wallets_bootstrap(args.action, args.chain, args.count)
     if args.command == "outbox":
         return outbox_failed() if args.action == "failed" else outbox_retry(args.event_id)
     if args.action == "list":
@@ -274,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"password rejected: {exc}", file=sys.stderr)
     except accounts.AdminAccountError as exc:
         print(f"admin: {exc}", file=sys.stderr)
+    except (CryptoConfigError, ChainConfigError, ChainUnavailableError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
     return 2
 
 

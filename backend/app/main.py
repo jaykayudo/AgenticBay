@@ -18,6 +18,7 @@ from app.api.routes import (
     agents_router,
     api_keys_router,
     auth_router,
+    chains_router,
     marketplace_router,
     notifications_router,
     reviews_router,
@@ -31,6 +32,8 @@ from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
 from app.core.startup import run_startup_checks
 from app.notifications.realtime import notification_hub
+from app.payments.providers.simulated.routes import router as simulate_router
+from app.payments.registry import simulation_enabled
 from app.sessions.relay import session_relay
 from app.websocket.orchestrator import router as ws_router
 from app.websocket.user_agent_chat import router as user_agent_ws_router
@@ -82,6 +85,16 @@ app.include_router(sessions_router, prefix="/api")
 app.include_router(agent_sessions_router, prefix="/api")
 app.include_router(reviews_router, prefix="/api")
 app.include_router(admin_sessions_router, prefix="/api")
+app.include_router(chains_router, prefix="/api")
+
+
+def include_dev_routes(application: FastAPI) -> None:
+    """Dev routes for the simulated chain: LOCAL and DEMO only (404 elsewhere, D-59)."""
+    if simulation_enabled():
+        application.include_router(simulate_router, prefix="/api")
+
+
+include_dev_routes(app)
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 app.include_router(ws_router)
 app.include_router(user_agent_ws_router)

@@ -12,6 +12,7 @@ from typing import Any
 from celery.schedules import crontab
 
 from app.core.config import Settings
+from app.core.modes import NetworkMode
 from app.tasks.tracking import TaskTrigger
 
 _BEAT = {"_trigger": TaskTrigger.BEAT.value}
@@ -30,8 +31,7 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
     entries = [
         _every("outbox.dispatch", config.OUTBOX_SWEEP_SECONDS),
         _every("invoices.expire", config.TASK_INVOICES_EXPIRE_SECONDS),
-        _every("wallets.sync_balances", config.TASK_WALLETS_SYNC_SECONDS),
-        _every("escrow.reconcile_locked", config.TASK_ESCROW_RECONCILE_SECONDS),
+        _every("escrow.cooldown_release", config.TASK_ESCROW_COOLDOWN_SECONDS),
         _every("agents.health_check", config.TASK_AGENTS_HEALTH_SECONDS),
         _every("jobs.auto_accept", config.TASK_JOBS_AUTO_ACCEPT_SECONDS),
         _every("jobs.delivery_deadline", config.TASK_JOBS_DEADLINES_SECONDS),
@@ -44,4 +44,6 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
         _at("task_runs.prune", crontab(hour=3, minute=30)),
         _at("outbox.cleanup", crontab(hour=3, minute=45)),
     ]
+    if config.NETWORK_MODE in (NetworkMode.LOCAL, NetworkMode.DEMO):
+        entries.append(_every("sim.confirm_transfers", config.TASK_SIM_CONFIRM_SECONDS))
     return {entry["task"]: entry for entry in entries}

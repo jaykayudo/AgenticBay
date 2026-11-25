@@ -91,8 +91,8 @@ class Settings(BaseSettings):
 
     # Beat schedule (D-27): how often each periodic task runs, in seconds
     TASK_INVOICES_EXPIRE_SECONDS: int = 300
-    TASK_WALLETS_SYNC_SECONDS: int = 600
-    TASK_ESCROW_RECONCILE_SECONDS: int = 1800
+    TASK_ESCROW_COOLDOWN_SECONDS: int = 900
+    TASK_SIM_CONFIRM_SECONDS: int = 5
     TASK_AGENTS_HEALTH_SECONDS: int = 60
     # Session and job timers (Phase 5)
     TASK_JOBS_AUTO_ACCEPT_SECONDS: int = 60
@@ -184,6 +184,17 @@ class Settings(BaseSettings):
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEPSEEK_MODEL: str = "deepseek-chat"
+
+    # Chain layer (Phase 6). Comma-separated: ARC, SOLANA, STELLAR
+    ENABLED_CHAINS: str = "ARC,SOLANA,STELLAR"
+    # LOCAL now; AWS_KMS | GCP_KMS | VAULT before mainnet (D-58)
+    KEY_MANAGER: str = "LOCAL"
+    # Endpoints for TESTNET/MAINNET (checked against the mode at startup)
+    ARC_RPC_URL: str = ""
+    SOLANA_RPC_URL: str = ""
+    STELLAR_HORIZON_URL: str = ""
+    # USDC on Arc (ERC-20 interface of the native USDC; verify per network in Phase 11)
+    ARC_USDC_ADDRESS: str = "0x3600000000000000000000000000000000000000"
 
     # Embeddings (D-28), configured apart from the LLM: voyage | ollama | openai.
     # Changing the model needs `uv run python -m app.cli reindex-embeddings`.

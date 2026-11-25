@@ -28,6 +28,7 @@ QUEUE_NOTIFICATIONS = "notifications"  # email and push (Phase 3)
 TASK_MODULES = [
     "app.tasks.agent_health_tasks",
     "app.tasks.api_key_tasks",
+    "app.tasks.chain_tasks",
     "app.tasks.invoice_tasks",
     "app.tasks.maintenance_tasks",
     "app.tasks.notification_tasks",

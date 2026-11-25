@@ -53,6 +53,11 @@ def _key(raw: str | None = None) -> bytes:
     return key
 
 
+def check_master_key(raw: str) -> None:
+    """Raise CryptoConfigError unless `raw` is a valid master key."""
+    _key(raw)
+
+
 def encrypt(plaintext: bytes, *, context: str, master_key: str | None = None) -> str:
     """Encrypt `plaintext` for `context`; returns a self-describing token string."""
     nonce = os.urandom(_NONCE_BYTES)

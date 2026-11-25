@@ -13,8 +13,6 @@ from app.tasks.schedule import build_beat_schedule
 
 FORMER_LOOPS = {
     "invoices.expire",
-    "wallets.sync_balances",
-    "escrow.reconcile_locked",
     "agents.health_check",
     "api_keys.expire",
     "audit.cleanup",

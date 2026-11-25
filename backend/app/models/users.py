@@ -56,12 +56,6 @@ class User(BaseModel):
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     kyc_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    # Circle developer-controlled wallet (created on first payment activity)
-    circle_wallet_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    wallet_address: Mapped[str | None] = mapped_column(
-        String(255), unique=True, nullable=True, index=True
-    )
-
     # Spend controls (USDC, 6 decimal places)
     per_job_limit: Mapped[Decimal | None] = mapped_column(
         Numeric(precision=20, scale=6), nullable=True

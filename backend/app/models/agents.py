@@ -89,11 +89,7 @@ class Agent(BaseModel):
         JSONB, default=list, server_default="[]", nullable=False
     )
 
-    # Payments — Circle wallet created by marketplace on listing submission
-    circle_wallet_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    wallet_address: Mapped[str | None] = mapped_column(
-        String(255), unique=True, nullable=True, index=True
-    )
+    # Payouts go to external addresses: `agent_payout_addresses` (D-36).
 
     # Issued at listing time; sent as X-Orchestrator-Key on every HTTP call and used to
     # sign POST /connect. Stored encrypted (C-4); the hash keeps keys unique per agent.

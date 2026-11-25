@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.deployment import DeploymentMeta
 from app.notifications.providers import EmailConfigurationError, get_email_transport
+from app.payments.registry import ChainConfigError, check_chain_configs
 
 
 class StartupCheckError(RuntimeError):
@@ -44,8 +45,12 @@ def check_admin_secret() -> None:
 
 
 async def run_startup_checks() -> None:
-    """Admin secret, email delivery (D-62), then the database's network mode (D-59)."""
+    """Admin secret, chain configs (D-59), email delivery (D-62), then the database's mode."""
     check_admin_secret()
+    try:
+        check_chain_configs()
+    except ChainConfigError as exc:
+        raise StartupCheckError(str(exc)) from exc
     try:
         get_email_transport()
     except EmailConfigurationError as exc:

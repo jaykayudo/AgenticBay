@@ -18,6 +18,18 @@ from app.models.jobs import CancelOutcome, CancelReason, Job, JobStatus
 from app.models.llm_usage import LLMUsageRecord
 from app.models.notifications import Notification, NotificationType
 from app.models.outbox import OutboxEvent
+from app.models.payments import (
+    AgentPayoutAddress,
+    CircleCustodyWallet,
+    CustodyWallet,
+    ManagedKey,
+    PayoutReadinessCheck,
+    PlatformWallet,
+    SimBalance,
+    SimTransfer,
+    SimulatedCustodyWallet,
+    StellarCustodyWallet,
+)
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
 from app.models.push_subscriptions import PushSubscription
 from app.models.reviews import Review, ReviewStatus
@@ -95,6 +107,17 @@ __all__ = [
     "JobStatus",
     "CancelOutcome",
     "CancelReason",
+    # Chain layer
+    "AgentPayoutAddress",
+    "CircleCustodyWallet",
+    "CustodyWallet",
+    "ManagedKey",
+    "PayoutReadinessCheck",
+    "PlatformWallet",
+    "SimBalance",
+    "SimTransfer",
+    "SimulatedCustodyWallet",
+    "StellarCustodyWallet",
     # Disputes
     "Dispute",
     "DisputeNote",

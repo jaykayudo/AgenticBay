@@ -7,6 +7,7 @@ from app.api.routes.agent_sessions import router as agent_sessions_router
 from app.api.routes.agents import router as agents_router
 from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.chains import router as chains_router
 from app.api.routes.marketplace import router as marketplace_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.reviews import router as reviews_router
@@ -24,6 +25,7 @@ __all__ = [
     "agents_router",
     "api_keys_router",
     "auth_router",
+    "chains_router",
     "marketplace_router",
     "notifications_router",
     "reviews_router",
