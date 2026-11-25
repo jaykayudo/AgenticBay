@@ -1,6 +1,7 @@
 from app.api.routes.admin import router as admin_router
 from app.api.routes.admin_admins import router as admin_admins_router
 from app.api.routes.admin_auth import router as admin_auth_router
+from app.api.routes.admin_sessions import router as admin_sessions_router
 from app.api.routes.admin_settings import router as admin_settings_router
 from app.api.routes.agent_sessions import router as agent_sessions_router
 from app.api.routes.agents import router as agents_router
@@ -17,6 +18,7 @@ __all__ = [
     "admin_admins_router",
     "admin_auth_router",
     "admin_router",
+    "admin_sessions_router",
     "admin_settings_router",
     "agent_sessions_router",
     "agents_router",

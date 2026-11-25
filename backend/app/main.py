@@ -12,6 +12,7 @@ from app.api.routes import (
     admin_admins_router,
     admin_auth_router,
     admin_router,
+    admin_sessions_router,
     admin_settings_router,
     agent_sessions_router,
     agents_router,
@@ -80,6 +81,7 @@ app.include_router(webhooks_router, prefix="/api")
 app.include_router(sessions_router, prefix="/api")
 app.include_router(agent_sessions_router, prefix="/api")
 app.include_router(reviews_router, prefix="/api")
+app.include_router(admin_sessions_router, prefix="/api")
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 app.include_router(ws_router)
 app.include_router(user_agent_ws_router)

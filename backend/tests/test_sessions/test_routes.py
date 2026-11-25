@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.signing import signed_headers
@@ -19,10 +20,13 @@ from app.api.deps import get_session
 from app.api.routes.agents import get_active_user
 from app.auth.ws_tokens import verify_user_ws_token
 from app.main import app
-from app.models.agents import Agent
+from app.models.admin import AdminRole
+from app.models.agents import Agent, AgentStatus
+from app.models.disputes import Dispute, DisputeStatus
 from app.models.jobs import Job, JobStatus
 from app.models.sessions import Session, SessionOrigin, SessionPhase
 from app.models.users import User
+from tests.admin_helpers import admin_client, signed_in_admin
 from tests.fakes import FakeRedis
 from tests.test_sessions.conftest import AGENT_KEY, make_job, make_session, reload
 
@@ -260,3 +264,86 @@ async def test_owner_rotates_the_orchestrator_key(
     assert (
         await http.post(f"/api/agents/{world['agent'].id}/orchestrator-key/rotate")
     ).status_code in (403, 404)
+
+
+# ── Admin ─────────────────────────────────────────────────────────────────────
+
+
+async def test_admin_session_views_and_force_close(factory: Factory, world: dict[str, Any]) -> None:
+    session = await make_session(
+        factory, world["buyer"], SessionPhase.IN_JOB, agent_id=world["agent"].id
+    )
+    job = await make_job(factory, session, JobStatus.IN_PROGRESS)
+    async with factory() as db:
+        _, ops = await signed_in_admin(db, "ops@x.com", AdminRole.OPS)
+        _, finance = await signed_in_admin(db, "fin@x.com", AdminRole.FINANCE)
+        await db.commit()
+        async with admin_client(db) as http:
+            listed = await http.get("/api/admin/sessions", headers=finance)
+            assert [s["id"] for s in listed.json()] == [str(session.id)]
+            detail = await http.get(f"/api/admin/sessions/{session.id}", headers=finance)
+            assert detail.json()["jobs"][0]["jobId"] == str(job.id)
+            assert "transcript" in detail.json()
+
+            denied = await http.post(
+                f"/api/admin/sessions/{session.id}/close", headers=finance, json={"reason": "x"}
+            )
+            assert denied.status_code == 403
+            closed = await http.post(
+                f"/api/admin/sessions/{session.id}/close", headers=ops, json={"reason": "abuse"}
+            )
+            assert closed.status_code == 200 and closed.json()["phase"] == "CLOSED"
+        app.dependency_overrides.clear()
+
+    ended = await reload(factory, Job, job.id)
+    assert (ended.status, ended.cancel_reason) == (JobStatus.CANCELLED, "ADMIN")
+
+
+async def test_admin_agent_suspend_and_reactivate(factory: Factory, world: dict[str, Any]) -> None:
+    async with factory() as db:
+        _, ops = await signed_in_admin(db, "ops2@x.com", AdminRole.OPS)
+        await db.commit()
+        async with admin_client(db) as http:
+            path = f"/api/admin/agents/{world['agent'].id}"
+            suspended = await http.post(f"{path}/suspend", headers=ops, json={"reason": "spam"})
+            assert suspended.json()["status"] == "SUSPENDED"
+            again = await http.post(f"{path}/suspend", headers=ops, json={"reason": "spam"})
+            assert again.status_code == 409
+            back = await http.post(f"{path}/reactivate", headers=ops, json={"reason": "fixed"})
+            assert back.json()["status"] == "ACTIVE"
+        app.dependency_overrides.clear()
+    assert (await reload(factory, Agent, world["agent"].id)).status == AgentStatus.ACTIVE
+
+
+async def test_admin_dispute_notes_and_review_by_role(
+    factory: Factory, world: dict[str, Any]
+) -> None:
+    job = await delivered_job(factory, world)
+    dispute = Dispute(
+        job_id=job.id,
+        opened_by_user_id=world["buyer"].id,
+        reason="OTHER",
+        description="x",
+        status=DisputeStatus.OPEN,
+        opened_at=NOW,
+    )
+    async with factory() as db:
+        db.add(dispute)
+        _, ops = await signed_in_admin(db, "ops3@x.com", AdminRole.OPS)
+        _, finance = await signed_in_admin(db, "fin3@x.com", AdminRole.FINANCE)
+        await db.commit()
+        async with admin_client(db) as http:
+            path = f"/api/admin/disputes/{dispute.id}"
+            note = await http.post(f"{path}/notes", headers=ops, json={"body": "Looked at it"})
+            assert note.status_code == 201
+            assert (await http.post(f"{path}/review", headers=ops)).status_code == 403
+            assert (await http.post(f"{path}/review", headers=finance)).json()["status"] == (
+                "UNDER_REVIEW"
+            )
+            page = (await http.get(path, headers=ops)).json()
+            assert page["notes"][0]["body"] == "Looked at it"
+            assert page["job"]["jobId"] == str(job.id)
+        await db.commit()
+        app.dependency_overrides.clear()
+    async with factory() as db:
+        assert (await db.scalar(select(Dispute.status))) == DisputeStatus.UNDER_REVIEW
