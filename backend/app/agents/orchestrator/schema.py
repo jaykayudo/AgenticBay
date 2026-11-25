@@ -151,6 +151,11 @@ class AgentSearchResult(BaseModel):
     payable_chains: list[str] = Field(default_factory=list)
     # {"min", "max", "token", "quoted"} over the agent's priced actions (GAP-SRCH-02)
     price_range: dict[str, Any] | None = None
+    # Funded services (D-47): the agent's tier, whether an action takes principal,
+    # and the most principal one job may take (USDC; None below LEVEL_2)
+    tier: str = "LEVEL_1"
+    funded: bool = False
+    principal_cap: str | None = None
 
 
 class SearchAgentResponseData(BaseModel):
@@ -364,8 +369,10 @@ class ServiceAgentInvokeRequest(BaseModel):
     or from orchestrator internal logic (e.g. payment_confirmed).
 
     Protocol notices go the other way as {"type", "data"}: CANCEL {job_id},
-    PAYMENT_CONFIRMED {invoice_id, job_id} (start work), INVOICE_EXPIRED
-    {invoice_id, job_id}, JOB_ACCEPTED {job_id}, DISPUTE_OPENED {job_id,
+    PAYMENT_CONFIRMED {invoice_id, job_id} (start work), PRINCIPAL_RELEASED
+    {invoice_id, job_id, amount, principal, network_fee, tx_hash, ...} (a funded
+    job's principal reached the payout address: funded work may start),
+    INVOICE_EXPIRED {invoice_id, job_id}, JOB_ACCEPTED {job_id}, DISPUTE_OPENED {job_id,
     dispute_id, reason, description}, SESSION_CLOSED {reason}, and ERROR
     {error_type, message} (for example PRICE_MISMATCH or CHAIN_NOT_ACCEPTED).
     """
@@ -391,7 +398,8 @@ class ServiceAgentCapabilityRequest(BaseModel):
 
 
 class PaymentItemData(BaseModel):
-    """One invoice line: SERVICE_FEE (PRINCIPAL arrives with funded services, Phase 10)."""
+    """One invoice line: SERVICE_FEE (held until acceptance) or PRINCIPAL (a funded
+    action's money for the job, released to the agent as soon as it is paid)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -424,12 +432,33 @@ class ServicePaymentRequest(BaseModel):
     data: ServicePaymentRequestData
 
 
+class SpendItem(BaseModel):
+    """One thing a funded job spent principal on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(min_length=1, max_length=500)
+    amount: str = Field(pattern=r"^(0|[1-9]\d*)(\.\d+)?$")  # decimal string, USDC
+    tx_hash: str | None = Field(default=None, max_length=200)
+    receipt_url: str | None = Field(default=None, max_length=2000)
+
+
+class SpendReport(BaseModel):
+    """Optional on a funded job's JOB_DONE: where the principal went (shown to the
+    user, and to admins in a dispute)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SpendItem] = Field(default_factory=list, max_length=100)
+
+
 class ServiceJobDoneData(BaseModel):
     """Service agent → orchestrator: payload of JOB_DONE, the final result."""
 
     message: str
     details: dict[str, Any] = Field(default_factory=dict)
     job_id: str | None = None
+    spend_report: SpendReport | None = None
 
 
 class ServiceJobDone(BaseModel):

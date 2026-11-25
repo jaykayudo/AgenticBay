@@ -16,6 +16,16 @@ def _price(pricing: dict[str, Any] | None) -> str:
     return f"{pricing.get('amount')} {pricing.get('token', 'USDC')}"
 
 
+def _funding(funding: dict[str, Any] | None) -> str:
+    if not funding:
+        return ""
+    purpose = f" for {funding['purpose']}" if funding.get("purpose") else ""
+    return (
+        f"; funded: takes up to {funding.get('max_principal')} USDC of the user's money"
+        f"{purpose} (principal)"
+    )
+
+
 class ConnectHandler:
     """Handles CONNECT: the service agent is connected."""
 
@@ -32,8 +42,10 @@ class ConnectHandler:
 
         options = data.get("payment_options") or {}
         prices = "\n".join(
-            f"  - {a.get('name')}: {_price(a.get('pricing'))}" for a in self.agent.connected_actions
+            f"  - {a.get('name')}: {_price(a.get('pricing'))}{_funding(a.get('funding'))}"
+            for a in self.agent.connected_actions
         )
+        funded = any(a.get("funding") for a in self.agent.connected_actions)
         chains = ", ".join(options.get("chains") or []) or "none"
         selected = options.get("selected")
         context = (
@@ -44,6 +56,14 @@ class ConnectHandler:
             + (f" (the user chose {selected})" if selected else "")
             + "\n\nPick the action that does the user's request and call run_agent_action with "
             "arguments that match its schema."
+            + (
+                " A funded action needs the user's principal: ask how much they want to "
+                "commit (within the limit) and put it in the arguments. The agent invoices it "
+                "with its fee; the principal is sent to the agent as soon as it's paid, to "
+                "spend on the job, and can't be refunded after that."
+                if funded
+                else ""
+            )
             + (
                 " The agent can be paid on several chains: ask the user which one and call "
                 "choose_payment_chain before starting a paid action."

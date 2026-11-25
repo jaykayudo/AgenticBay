@@ -77,6 +77,7 @@ def serialize_job(job: Job) -> dict[str, Any]:
         "action": job.action,
         "arguments": job.arguments,
         "deliverable": job.service_response,
+        "spendReport": job.spend_report,
         "paidAt": _iso(job.paid_at),
         "deliverDeadline": _iso(job.deliver_deadline),
         "deliveredAt": _iso(job.delivered_at),
@@ -187,8 +188,14 @@ class JobService:
         """CREATED → IN_PROGRESS: the agent started a job that needs no payment."""
         return await self._move(job_id, J.IN_PROGRESS, {J.CREATED})
 
-    async def deliver(self, job_id: uuid.UUID, result: dict[str, Any]) -> Job:
-        """JOB_DONE: → DELIVERED and the acceptance window starts (D-23)."""
+    async def deliver(
+        self,
+        job_id: uuid.UUID,
+        result: dict[str, Any],
+        spend_report: dict[str, Any] | None = None,
+    ) -> Job:
+        """JOB_DONE: → DELIVERED and the acceptance window starts (D-23). A funded
+        job may report where its principal went (`spend_report`, optional)."""
         hours = await platform_settings.get(self.db, JOBS_ACCEPTANCE_WINDOW_HOURS)
         now = datetime.now(UTC)
         job = await self._move(
@@ -199,6 +206,7 @@ class JobService:
                 "delivered_at": now,
                 "accept_deadline": now + timedelta(hours=hours),
                 "service_response": result,
+                "spend_report": spend_report,
             },
         )
         if job is None:
@@ -212,6 +220,7 @@ class JobService:
                 "job_id": str(job.id),
                 "message": result.get("message", ""),
                 "details": result.get("details", {}),
+                "spend_report": spend_report,
                 "accept_deadline": _iso(job.accept_deadline),
                 "next_suggested_commands": ["ACCEPT", "DISPUTE"],
             },

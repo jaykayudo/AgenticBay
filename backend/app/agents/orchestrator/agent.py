@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -52,7 +53,7 @@ from app.agents.signing import signed_headers
 from app.auth.ws_tokens import create_service_ws_token
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.models.agents import Agent, AgentAction, AgentStatus
+from app.models.agents import Agent, AgentAction, AgentStatus, AgentTier
 from app.models.disputes import DisputeReason
 from app.models.invoices import InvoiceItemKind, InvoiceStatus
 from app.models.jobs import Job, JobStatus
@@ -65,9 +66,11 @@ from app.payments.invoices import (
     ItemRequest,
     money,
     parse_item_amount,
+    principal_base,
     token_for,
 )
 from app.payments.payout import active_addresses, payable_chains
+from app.payments.tiers import funding_summary
 from app.services.capabilities import (
     CapabilitiesError,
     check_accepted_payment,
@@ -246,7 +249,7 @@ class OrchestratorAgent:
             logger.exception("Search failed for session %s", session_id)
             await self._error(session_id, "search_error", "Failed to search for agents.")
             return
-        ranges = await self._price_ranges([i for i in (_maybe_uuid(a["id"]) for a in ranked) if i])
+        facts = await self._listing_facts([i for i in (_maybe_uuid(a["id"]) for a in ranked) if i])
         agents = [
             {
                 "id": str(a["id"]),
@@ -255,7 +258,7 @@ class OrchestratorAgent:
                 "rating": float(a["rating"]),
                 "pricing": a.get("pricing") or {},
                 "payable_chains": list(a.get("payable_chains") or []),
-                "price_range": ranges.get(str(a["id"])),
+                **facts.get(str(a["id"]), {"price_range": None}),
             }
             for a in ranked
         ]
@@ -266,17 +269,29 @@ class OrchestratorAgent:
                 {"agents": agents, "next_suggested_command": "CONNECT_AGENT"},
             )
 
-    async def _price_ranges(self, agent_ids: list[uuid.UUID]) -> dict[str, Any]:
+    async def _listing_facts(self, agent_ids: list[uuid.UUID]) -> dict[str, dict[str, Any]]:
+        """Per agent: its price range, tier, whether it is funded, its principal cap."""
         if not agent_ids:
             return {}
         async with self.session_factory() as db:
             rows = list(
                 await db.scalars(select(AgentAction).where(AgentAction.agent_id.in_(agent_ids)))
             )
-        by_agent: dict[str, list[AgentAction]] = {}
-        for row in rows:
-            by_agent.setdefault(str(row.agent_id), []).append(row)
-        return {agent: price_range(actions) for agent, actions in by_agent.items()}
+            tier_rows = await db.execute(
+                select(Agent.id, Agent.tier).where(Agent.id.in_(agent_ids))
+            )
+            tiers: dict[uuid.UUID, AgentTier] = {row[0]: row[1] for row in tier_rows.all()}
+            by_agent: dict[uuid.UUID, list[AgentAction]] = {}
+            for row in rows:
+                by_agent.setdefault(row.agent_id, []).append(row)
+            facts: dict[str, dict[str, Any]] = {}
+            for agent_id, tier in tiers.items():
+                actions = by_agent.get(agent_id, [])
+                facts[str(agent_id)] = {
+                    "price_range": price_range(actions),
+                    **await funding_summary(db, tier, actions),
+                }
+        return facts
 
     # ── CONNECT_AGENT (one agent per session, D-25) ─────────────────────────────
 
@@ -334,6 +349,15 @@ class OrchestratorAgent:
         async with self._uow() as (db, out):
             session = await SessionService(db, out).load(session_id)
             options = await payment_options(db, session)
+            listed = list(
+                await db.scalars(
+                    select(AgentAction).where(
+                        AgentAction.agent_id == agent_id, AgentAction.is_active.is_(True)
+                    )
+                )
+            )
+            tier = await db.scalar(select(Agent.tier).where(Agent.id == agent_id))
+            funding = await funding_summary(db, tier or AgentTier.LEVEL_1, listed)
             actions = [
                 {
                     "name": a.name,
@@ -342,12 +366,9 @@ class OrchestratorAgent:
                     "pricing": a.pricing,
                     "accepted_payment": a.accepted_payment,
                     "max_duration_minutes": a.max_duration_minutes,
+                    "funding": _effective_funding(a, funding["principal_cap"]),
                 }
-                for a in await db.scalars(
-                    select(AgentAction).where(
-                        AgentAction.agent_id == agent_id, AgentAction.is_active.is_(True)
-                    )
-                )
+                for a in listed
             ]
             await out.to_user(
                 session_id,
@@ -499,8 +520,11 @@ class OrchestratorAgent:
                 )
             elif isinstance(parsed, ServiceJobDone):
                 job = await self._require_service_job(db, session_id, parsed.data.job_id)
+                report = parsed.data.spend_report
                 await jobs.deliver(
-                    job.id, {"message": parsed.data.message, "details": parsed.data.details}
+                    job.id,
+                    {"message": parsed.data.message, "details": parsed.data.details},
+                    report.model_dump(exclude_none=True) if report else None,
                 )
             elif isinstance(parsed, ServiceFailed):
                 job = await self._require_service_job(db, session_id, parsed.data.job_id)
@@ -546,10 +570,12 @@ class OrchestratorAgent:
     async def _payment_request(self, session_id: uuid.UUID, request: ServicePaymentRequest) -> None:
         """PAYMENT v2 → an invoice on the session's payment chain, then PAYMENT_REQUIRED.
 
-        Checked first: the job hasn't started; the chain is one the agent can be
+        Checked first: the job hasn't started, or it is running and this is a
+        principal top-up (PRINCIPAL only, D-49); the chain is one the agent can be
         paid on and the action accepts (CHAIN_NOT_ACCEPTED); a FIXED action asks for
-        exactly its declared price (PRICE_MISMATCH). A new PAYMENT while the job's
-        invoice is still unpaid replaces it (the old one is CANCELLED, C-6).
+        exactly its declared price (PRICE_MISMATCH); principal stays within the caps
+        (PRINCIPAL_CAP_EXCEEDED, see `InvoiceService.create`). A new PAYMENT while the
+        job's invoice is still unpaid replaces it (the old one is CANCELLED, C-6).
         """
         try:
             async with self._uow() as (db, out):
@@ -569,8 +595,15 @@ class OrchestratorAgent:
         sessions = SessionService(db, out)
         session = await sessions.load(session_id)
         job = await sessions.open_job(session_id)
-        if job is None or job.status not in (JobStatus.CREATED, JobStatus.AWAITING_PAYMENT):
-            raise InvalidPhaseError("A payment can only be requested before the job starts.")
+        top_up = all(i.kind == "PRINCIPAL" for i in request.data.items)
+        allowed = {JobStatus.CREATED, JobStatus.AWAITING_PAYMENT}
+        if top_up:
+            allowed.add(JobStatus.IN_PROGRESS)
+        if job is None or job.status not in allowed:
+            raise InvalidPhaseError(
+                "A payment can only be requested before the job starts; while it runs, only "
+                "a principal top-up (a PAYMENT with only a PRINCIPAL item) is allowed."
+            )
         action_name = request.data.action or job.action
         action = await db.scalar(
             select(AgentAction).where(
@@ -584,7 +617,8 @@ class OrchestratorAgent:
         items = [
             ItemRequest(InvoiceItemKind(i.kind), i.amount, i.token) for i in request.data.items
         ]
-        _check_price(action, action_name, chain, items)
+        if job.status != JobStatus.IN_PROGRESS:
+            _check_price(action, action_name, chain, items)
 
         invoices = InvoiceService(db)
         replaced = await invoices.open_for_job(job.id)
@@ -600,6 +634,7 @@ class OrchestratorAgent:
             action=action_name,
             description=request.data.description or None,
             breakdown=request.data.breakdown,
+            replacing=[old.id for old in replaced],
         )
         for old in replaced:
             await invoices.cancel(old, replaced_by=created.invoice.id)
@@ -676,6 +711,15 @@ async def _session_chain(
     return chain
 
 
+def _effective_funding(action: AgentAction, tier_cap: str | None) -> dict[str, Any] | None:
+    """The action's funding block with the principal the agent may really take now
+    (its max_principal, lowered to the tier cap); None if it can't take any."""
+    if not action.funding or tier_cap is None:
+        return None
+    ceiling = min(Decimal(action.funding["max_principal"]), Decimal(tier_cap))
+    return {**action.funding, "max_principal": format(ceiling.normalize(), "f")}
+
+
 def _check_price(
     action: AgentAction | None, action_name: str | None, chain: Chain, items: list[ItemRequest]
 ) -> None:
@@ -718,6 +762,7 @@ def payment_required(created: CreatedInvoice, job_id: uuid.UUID) -> dict[str, An
             for item in invoice.items
         ],
         "network_fee": money(invoice, invoice.network_fee_base),
+        "principal": money(invoice, principal_base(invoice)),
         "deposit_target": {"address": target.address, "to_ref": target.to_ref or None},
         "payment_uri": created.request.uri,
         "expires_at": invoice.expires_at.isoformat(),

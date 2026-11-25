@@ -17,6 +17,7 @@ from app.agents.user_agent.message_handlers.payment_handler import (
     PaymentChainRequiredHandler,
     PaymentConfirmedHandler,
     PaymentRequiredHandler,
+    PrincipalReleasedHandler,
 )
 from app.agents.user_agent.message_handlers.search_handler import SearchHandler
 from app.agents.user_agent.message_handlers.service_handler import ServiceHandler
@@ -35,6 +36,7 @@ _HANDLER_MAP: dict[str, Any] = {
     "INVOICE_EXPIRED": InvoiceExpiredHandler,
     "INVOICE_UPDATE": InvoiceUpdateHandler,
     "PAYMENT_CHAIN_REQUIRED": PaymentChainRequiredHandler,
+    "PRINCIPAL_RELEASED": PrincipalReleasedHandler,
     "JOB_UPDATE": JobUpdateHandler,
     "JOB_DONE": JobDoneHandler,
     "SESSION_CLOSED": SessionClosedHandler,

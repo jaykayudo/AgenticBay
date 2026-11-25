@@ -40,6 +40,14 @@ class PaymentRequiredHandler(_Handler):
         self.agent.state = AgentState.AWAITING_USER
         target = data.get("deposit_target") or {}
         ref = f" with memo/reference {target['to_ref']}" if target.get("to_ref") else ""
+        principal = data.get("principal")
+        funded = (
+            f"  Principal: {principal} {data.get('token')} of it goes to the agent to spend on "
+            "the job as soon as it's paid (not refundable after that); the service fee stays "
+            "in escrow until the user accepts.\n"
+            if principal and principal not in ("0", "0.0")
+            else ""
+        )
         await self._tell(
             "The service agent asked for payment; an invoice was issued and shown to the user:\n"
             f"  Invoice: {data.get('invoice_id')} (job {data.get('job_id')})\n"
@@ -47,7 +55,7 @@ class PaymentRequiredHandler(_Handler):
             f" (network fee included: {data.get('network_fee')})\n"
             f"  Pay to: {target.get('address')}{ref}\n"
             f"  Expires: {data.get('expires_at')}\n"
-            f"  What it's for: {data.get('description') or '-'}\n\n"
+            f"  What it's for: {data.get('description') or '-'}\n{funded}\n"
             "If the user wants it paid from their platform wallet, call pay_invoice with the "
             "invoice id (the platform applies their limits and asks them to confirm when "
             "needed). Otherwise tell them the amount and that they pay it from their own "
@@ -93,6 +101,14 @@ class InvoiceUpdateHandler(_Handler):
 
     async def handle(self, message: dict[str, Any]) -> None:
         """Forward to the chat; INVOICE_PARTIALLY_PAID or PAYMENT_CONFIRMED explain it."""
+        await self._forward(message)
+
+
+class PrincipalReleasedHandler(_Handler):
+    """PRINCIPAL_RELEASED: a funded job's principal reached the agent; shown, no model turn."""
+
+    async def handle(self, message: dict[str, Any]) -> None:
+        """Forward to the chat (the job timeline shows it; the user is notified too)."""
         await self._forward(message)
 
 

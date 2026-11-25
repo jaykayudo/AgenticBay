@@ -18,7 +18,7 @@ from app.agents.orchestrator.agent import OrchestratorAgent
 from app.core.platform_settings import SIM_CONFIRM_DELAY_SECONDS, platform_settings
 from app.indexers.base import DepositWriter
 from app.indexers.simulated import SimulatedIndexer
-from app.models.agents import Agent, AgentStatus
+from app.models.agents import Agent, AgentAction, AgentStatus, AgentTier
 from app.models.disputes import Dispute, DisputeStatus
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import CancelOutcome, Job, JobStatus
@@ -494,6 +494,62 @@ async def in_progress(factory: Factory, world: dict[str, Any]) -> tuple[Session,
     )
     job = await make_job(factory, session, JobStatus.IN_PROGRESS, paid_at=datetime.now(UTC))
     return session, job
+
+
+async def test_a_principal_top_up_is_allowed_while_the_job_runs(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    """D-49: a PAYMENT with only PRINCIPAL is a new invoice on the running job; a
+    service-fee PAYMENT is still refused once the job has started."""
+    session, job = await in_progress(factory, world)
+    async with factory() as db:
+        row = await db.get(Agent, world["agent"].id)
+        assert row is not None
+        row.tier = AgentTier.LEVEL_2
+        listed = await db.scalar(select(AgentAction).where(AgentAction.agent_id == row.id))
+        assert listed is not None
+        listed.funding = {"required": True, "max_principal": "100", "purpose": "purchase"}
+        await db.commit()
+    top_up = [{"kind": "PRINCIPAL", "amount": "20", "token": "USDC"}]
+
+    await orch.handle_service_message(
+        session.id, json.dumps({"type": "PAYMENT", "data": {"items": top_up}})
+    )
+    await orch.handle_service_message(session.id, payment())
+
+    async with factory() as db:
+        (invoice,) = list(await db.scalars(select(Invoice).where(Invoice.job_id == job.id)))
+        await db.refresh(invoice, ["items"])
+    assert [i.kind.value for i in invoice.items] == ["PRINCIPAL"]
+    assert (await reload(factory, Job, job.id)).status == JobStatus.IN_PROGRESS
+    required = [m for m in await to_user(factory, session.id) if m["type"] == "PAYMENT_REQUIRED"]
+    assert required[-1]["data"]["principal"] == "20"
+    assert (await last_service_error(factory, session.id))["error_type"] == "INVALID_PHASE"
+
+
+async def test_principal_over_the_cap_is_refused(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+    async with factory() as db:
+        row = await db.get(Agent, world["agent"].id)
+        assert row is not None
+        row.tier = AgentTier.LEVEL_2
+        listed = await db.scalar(select(AgentAction).where(AgentAction.agent_id == row.id))
+        assert listed is not None
+        listed.funding = {"required": True, "max_principal": "100", "purpose": "purchase"}
+        await db.commit()
+    items = [
+        {"kind": "SERVICE_FEE", "amount": "0.5", "token": "USDC"},
+        {"kind": "PRINCIPAL", "amount": "150", "token": "USDC"},
+    ]
+
+    await orch.handle_service_message(
+        session.id, json.dumps({"type": "PAYMENT", "data": {"items": items}})
+    )
+
+    error = await last_service_error(factory, session.id)
+    assert error["error_type"] == "PRINCIPAL_CAP_EXCEEDED" and "max_principal" in error["message"]
 
 
 async def test_job_done_starts_the_acceptance_window(
