@@ -145,6 +145,14 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "The Circle SDK is imported only in app.payments.providers.circle"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = ["circle"]
+allow_indirect_imports = true
+ignore_imports = ["app.payments.providers.circle.** -> circle"]
+
+[[tool.importlinter.contracts]]
 name = "The chain core imports no provider and no registry"
 type = "forbidden"
 source_modules = ["app.payments.core"]

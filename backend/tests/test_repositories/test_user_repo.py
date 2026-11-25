@@ -78,21 +78,6 @@ async def test_get_by_email_not_found(db_session: AsyncSession) -> None:
     assert result is None
 
 
-# ── get_by_wallet_address ─────────────────────────────────────────────────────
-
-
-async def test_get_by_wallet_address_found(db_session: AsyncSession) -> None:
-    await make_user(db_session, wallet_address="0xDEAD")
-    user = await UserRepository(db_session).get_by_wallet_address("0xDEAD")
-    assert user is not None
-    assert user.wallet_address == "0xDEAD"
-
-
-async def test_get_by_wallet_address_not_found(db_session: AsyncSession) -> None:
-    result = await UserRepository(db_session).get_by_wallet_address("0xBAD")
-    assert result is None
-
-
 # ── update ────────────────────────────────────────────────────────────────────
 
 

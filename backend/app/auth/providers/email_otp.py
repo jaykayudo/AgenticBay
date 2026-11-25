@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 
-from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,36 +9,8 @@ from app.auth.otp_store import OTPStore, generate_otp_code, normalize_email
 from app.auth.rate_limiter import OTPSendRateLimiter
 from app.auth.session_manager import IssuedTokenPair, SessionManager
 from app.core.config import settings
-from app.core.database import AsyncSessionLocal
 from app.models.users import User, UserStatus
 from app.notifications.sender import NotificationSender
-from app.services.circle_client import CircleClient
-
-logger = logging.getLogger(__name__)
-
-
-class CircleWalletService:
-    def __init__(self, circle: CircleClient | None = None) -> None:
-        self.circle = circle or CircleClient()
-
-    async def create_wallet_for_user(self, user_id: str, email: str) -> None:
-        async with AsyncSessionLocal() as db:
-            user = await db.get(User, user_id)
-            if user is None:
-                logger.warning("Cannot create Circle wallet; user %s no longer exists", user_id)
-                return
-            if user.circle_wallet_id and user.wallet_address:
-                return
-
-            wallet = await self.circle.create_developer_wallet(name=f"User Wallet {email}")
-            user.circle_wallet_id = str(wallet.get("id") or "")
-            user.wallet_address = str(wallet.get("address") or "")
-            if not user.circle_wallet_id or not user.wallet_address:
-                logger.error("Circle wallet response missing id/address for user %s", user_id)
-                return
-
-            await db.commit()
-            logger.info("Created Circle wallet for user %s (%s)", user_id, email)
 
 
 @dataclass(slots=True)
@@ -57,12 +27,10 @@ class EmailOTPProvider:
         db: AsyncSession,
         otp_store: OTPStore,
         rate_limiter: OTPSendRateLimiter,
-        circle_wallet_service: CircleWalletService,
     ):
         self.db = db
         self.otp_store = otp_store
         self.rate_limiter = rate_limiter
-        self.circle_wallet_service = circle_wallet_service
 
     async def send_otp(self, email: str) -> str:
         normalized_email = normalize_email(email)
@@ -81,7 +49,6 @@ class EmailOTPProvider:
         code: str,
         device_info: str | None,
         ip_address: str | None,
-        background_tasks: BackgroundTasks,
     ) -> EmailOTPVerifyResult:
         normalized_email = normalize_email(email)
         await self.otp_store.verify_code(normalized_email, code)
@@ -109,11 +76,7 @@ class EmailOTPProvider:
         )
 
         if is_new_user:
+            # No wallet is created at sign-up (D-38); platform wallets come in Phase 8.
             NotificationSender(self.db).welcome(user.id, user.display_name)
-            background_tasks.add_task(
-                self.circle_wallet_service.create_wallet_for_user,
-                str(user.id),
-                user.email,
-            )
 
         return EmailOTPVerifyResult(tokens=tokens, user=user, is_new_user=is_new_user)

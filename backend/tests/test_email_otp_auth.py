@@ -30,10 +30,7 @@ from app.auth.otp_store import (
     OTPTooManyAttemptsError,
     generate_otp_code,
 )
-from app.auth.providers.email_otp import (
-    CircleWalletService,
-    EmailOTPProvider,
-)
+from app.auth.providers.email_otp import EmailOTPProvider
 from app.auth.rate_limiter import OTPSendRateLimiter
 from app.main import app
 from app.models.auth_session import AuthSession
@@ -211,12 +208,11 @@ class FakeRedis:
         return True
 
 
-class FakeCircleWalletService(CircleWalletService):
-    def __init__(self):
-        self.calls: list[tuple[str, str]] = []
+class NoWallets:
+    """Sign-up creates no wallet any more (D-38); `calls` stays empty."""
 
-    async def create_wallet_for_user(self, user_id: str, email: str) -> None:
-        self.calls.append((user_id, email))
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
 
 
 def build_user(
@@ -249,17 +245,16 @@ def build_provider(
     FakeAsyncSessionStore,
     FakeRedis,
     RecordingEmailQueue,
-    FakeCircleWalletService,
+    NoWallets,
 ]:
     db = FakeAsyncSessionStore(users=users)
     redis = FakeRedis()
     email_delivery = RecordingEmailQueue().install()
-    wallet_service = FakeCircleWalletService()
+    wallet_service = NoWallets()
     provider = EmailOTPProvider(
         db=db,
         otp_store=OTPStore(redis),
         rate_limiter=OTPSendRateLimiter(redis),
-        circle_wallet_service=wallet_service,
     )
     return provider, db, redis, email_delivery, wallet_service
 
@@ -353,7 +348,7 @@ def test_send_otp_endpoint_rate_limits_the_fourth_request_and_returns_retry_afte
     assert len(email_delivery.messages) == 3
 
 
-def test_verify_otp_endpoint_creates_new_user_and_triggers_circle_wallet() -> None:
+def test_verify_otp_endpoint_creates_new_user_without_a_wallet() -> None:
     provider, db, _, email_delivery, wallet_service = build_provider()
 
     async def fake_get_email_otp_provider() -> EmailOTPProvider:
@@ -388,7 +383,7 @@ def test_verify_otp_endpoint_creates_new_user_and_triggers_circle_wallet() -> No
 
     created_user = next(iter(db.users.values()))
     assert created_user.email_verified is True
-    assert wallet_service.calls == [(str(created_user.id), created_user.email)]
+    assert wallet_service.calls == []
     assert [event.payload["event"] for event in db.outbox] == ["welcome"]
     assert len(db.sessions) == 1
     assert not asyncio.run(provider.otp_store.code_exists(created_user.email))

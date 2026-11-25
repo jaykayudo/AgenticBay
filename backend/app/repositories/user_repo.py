@@ -16,10 +16,6 @@ class UserRepository(BaseRepository[User]):
         result = await self.session.execute(select(User).where(User.email == email))
         return result.scalar_one_or_none()
 
-    async def get_by_wallet_address(self, address: str) -> User | None:
-        result = await self.session.execute(select(User).where(User.wallet_address == address))
-        return result.scalar_one_or_none()
-
     async def get_by_api_key(self, raw_key: str) -> User | None:
 
         api_key = await ApiKeyRepository(self.session).validate_key(raw_key)

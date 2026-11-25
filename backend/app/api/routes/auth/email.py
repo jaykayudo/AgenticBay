@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.auth.otp_store import OTPError, OTPStore
-from app.auth.providers.email_otp import (
-    CircleWalletService,
-    EmailOTPProvider,
-)
+from app.auth.providers.email_otp import EmailOTPProvider
 from app.auth.rate_limiter import OTPSendRateLimiter, OTPSendRateLimitError
 from app.core.redis import get_redis
 from app.schemas.auth import (
@@ -35,20 +32,14 @@ def _request_metadata(request: Request) -> tuple[str | None, str | None]:
     return request.headers.get("user-agent"), ip_address
 
 
-def get_circle_wallet_service() -> CircleWalletService:
-    return CircleWalletService()
-
-
 async def get_email_otp_provider(
     db: AsyncSession = Depends(get_session),
-    circle_wallet_service: CircleWalletService = Depends(get_circle_wallet_service),
 ) -> EmailOTPProvider:
     redis = await get_redis()
     return EmailOTPProvider(
         db=db,
         otp_store=OTPStore(redis),
         rate_limiter=OTPSendRateLimiter(redis),
-        circle_wallet_service=circle_wallet_service,
     )
 
 
@@ -83,7 +74,6 @@ async def send_otp(
 @router.post("/verify-otp", response_model=VerifyOTPResponse)
 async def verify_otp(
     payload: VerifyOTPRequest,
-    background_tasks: BackgroundTasks,
     request: Request,
     provider: EmailOTPProvider = Depends(get_email_otp_provider),
 ) -> VerifyOTPResponse:
@@ -95,7 +85,6 @@ async def verify_otp(
             code=payload.code,
             device_info=device_info,
             ip_address=ip_address,
-            background_tasks=background_tasks,
         )
     except OTPError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
