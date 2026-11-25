@@ -15,6 +15,7 @@ from app.api.routes import (
     admin_router,
     admin_sessions_router,
     admin_settings_router,
+    admin_transfers_router,
     admin_wallets_router,
     agent_sessions_router,
     agents_router,
@@ -23,6 +24,7 @@ from app.api.routes import (
     chains_router,
     invoices_router,
     marketplace_router,
+    me_router,
     notifications_router,
     reviews_router,
     sessions_router,
@@ -92,6 +94,8 @@ app.include_router(admin_wallets_router, prefix="/api")
 app.include_router(chains_router, prefix="/api")
 app.include_router(invoices_router, prefix="/api")
 app.include_router(admin_payments_router, prefix="/api")
+app.include_router(admin_transfers_router, prefix="/api")
+app.include_router(me_router, prefix="/api")
 
 
 def include_dev_routes(application: FastAPI) -> None:

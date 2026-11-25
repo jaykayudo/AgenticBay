@@ -1,65 +1,224 @@
-"""User wallet routes: disabled until Phase 8 rebuilds them on user platform wallets.
+"""User wallets (Phase 8): platform wallets per chain, withdrawals, and wallet connect.
 
-Sign-up no longer creates a Circle wallet (D-38), so there is nothing to show yet.
-Every route answers 501 Not Implemented with the same explanation.
+- `GET /wallets`: platform wallets with balances, spendable USDC and gas guidance
+  (R-10), plus the external addresses the user connected.
+- `POST /wallets/platform {chain}`: a new custodial wallet to fund (none at sign-up).
+- `POST /wallets/platform/{id}/refresh`: poll its balances now (rate-limited).
+- `POST /wallets/platform/{id}/withdraw {toAddress, amount}`: a WITHDRAWAL transfer.
+- `GET /wallets/platform/{id}/transfers`: what left the wallet.
+- `POST /wallets/connect/challenge` and `/verify`: prove an external address is yours.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+import uuid
+from typing import Any, NoReturn
 
-router = APIRouter(prefix="/wallet", tags=["wallet"])
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-_DETAIL = "User wallets return in Phase 8 (platform wallets on the chain layer)."
+from app.api.dependencies.caller import get_caller_user
+from app.api.deps import get_session
+from app.core.redis import get_redis
+from app.models.transfers import Transfer
+from app.models.user_wallets import UserConnectedAddress, UserPlatformWallet
+from app.models.users import User
+from app.payments import connect
+from app.payments.balances import refresh_wallet
+from app.payments.core.enums import Chain
+from app.payments.platform_wallets import (
+    WalletError,
+    create,
+    refresh_activation,
+    serialize_wallet,
+    withdraw,
+)
+from app.payments.transfer_engine import serialize_transfer
 
+router = APIRouter(prefix="/wallets", tags=["wallets"])
 
-def _not_yet() -> HTTPException:
-    return HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=_DETAIL)
-
-
-@router.get("/balance")
-async def get_balance() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
-
-
-@router.get("/address")
-async def get_wallet_address() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
-
-
-@router.post("/deposit")
-async def initiate_deposit() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
-
-
-@router.post("/withdraw")
-async def initiate_withdrawal() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
+REFRESH_COOLDOWN_SECONDS = 30
 
 
-@router.get("/transactions")
-async def list_transactions() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
+class APIModel(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
 
 
-@router.get("/transactions/{tx_id}")
-async def get_transaction(tx_id: str) -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
+class CreateWalletRequest(APIModel):
+    chain: Chain
 
 
-@router.get("/earnings")
-async def get_earnings() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
+class WithdrawRequest(APIModel):
+    to_address: str = Field(alias="toAddress", min_length=1, max_length=128)
+    amount: str = Field(pattern=r"^(0|[1-9]\d*)(\.\d+)?$")
 
 
-@router.get("/escrow")
-async def get_active_escrow() -> None:
-    """Not available until Phase 8."""
-    raise _not_yet()
+class ChallengeRequest(APIModel):
+    chain: Chain
+    address: str = Field(min_length=1, max_length=128)
+
+
+class VerifyRequest(ChallengeRequest):
+    signature: str = Field(min_length=1, max_length=1000)
+
+
+def raise_wallet_error(exc: WalletError) -> NoReturn:
+    """A wallet error as an HTTP error with its code."""
+    raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message})
+
+
+def serialize_connected(row: UserConnectedAddress) -> dict[str, Any]:
+    """A connected external address."""
+    return {
+        "id": str(row.id),
+        "chain": row.chain.value,
+        "address": row.address,
+        "verifiedAt": row.verified_at,
+        "lastUsedAt": row.last_used_at,
+    }
+
+
+async def _own_wallet(db: AsyncSession, wallet_id: uuid.UUID, user: User) -> UserPlatformWallet:
+    wallet = await db.get(UserPlatformWallet, wallet_id)
+    if wallet is None or wallet.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Wallet not found.")
+    return wallet
+
+
+@router.get("")
+async def list_wallets(
+    user: User = Depends(get_caller_user), db: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    """The caller's platform wallets and connected addresses."""
+    wallets = await db.scalars(
+        select(UserPlatformWallet)
+        .where(UserPlatformWallet.user_id == user.id)
+        .order_by(UserPlatformWallet.created_at)
+    )
+    connected = await db.scalars(
+        select(UserConnectedAddress)
+        .where(UserConnectedAddress.user_id == user.id)
+        .order_by(UserConnectedAddress.verified_at)
+    )
+    return {
+        "platform": [await serialize_wallet(db, w) for w in wallets],
+        "connected": [serialize_connected(c) for c in connected],
+    }
+
+
+@router.post("/platform", status_code=201)
+async def create_platform_wallet(
+    payload: CreateWalletRequest,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """A new platform wallet on the chain; fund its address to activate it."""
+    try:
+        wallet = await create(db, user, payload.chain)
+    except WalletError as exc:
+        raise_wallet_error(exc)
+    await db.commit()
+    return await serialize_wallet(db, wallet)
+
+
+@router.post("/platform/{wallet_id}/refresh")
+async def refresh_platform_wallet(
+    wallet_id: uuid.UUID,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Poll the wallet's balances now and advance its activation (once per 30 s)."""
+    wallet = await _own_wallet(db, wallet_id, user)
+    try:
+        fresh = await (await get_redis()).set(
+            f"wallets:refresh:{wallet.id}", "1", nx=True, ex=REFRESH_COOLDOWN_SECONDS
+        )
+    except RedisError:
+        fresh = True
+    if not fresh:
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "TOO_SOON", "message": "This wallet was refreshed moments ago."},
+        )
+    await refresh_wallet(db, wallet.custody_wallet_id)
+    await refresh_activation(db, wallet)
+    await db.commit()
+    return await serialize_wallet(db, wallet)
+
+
+@router.post("/platform/{wallet_id}/withdraw", status_code=202)
+async def withdraw_from_wallet(
+    wallet_id: uuid.UUID,
+    payload: WithdrawRequest,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Send USDC from the wallet to an address (daily limit; checked under a lock)."""
+    try:
+        transfer = await withdraw(
+            db, user, wallet_id, to_address=payload.to_address, amount=payload.amount
+        )
+    except WalletError as exc:
+        raise_wallet_error(exc)
+    await db.commit()
+    return serialize_transfer(transfer)
+
+
+@router.get("/platform/{wallet_id}/transfers")
+async def list_wallet_transfers(
+    wallet_id: uuid.UUID,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """Payments, withdrawals and trustline operations from the wallet, newest first."""
+    wallet = await _own_wallet(db, wallet_id, user)
+    rows = await db.scalars(
+        select(Transfer)
+        .where(Transfer.from_custody_wallet_id == wallet.custody_wallet_id)
+        .order_by(Transfer.created_at.desc())
+        .limit(100)
+    )
+    return [serialize_transfer(t) for t in rows]
+
+
+@router.post("/connect/challenge")
+async def connect_challenge(
+    payload: ChallengeRequest, user: User = Depends(get_caller_user)
+) -> dict[str, str]:
+    """A one-time message to sign with the wallet (valid five minutes)."""
+    try:
+        return await connect.challenge(user.id, payload.chain, payload.address)
+    except WalletError as exc:
+        raise_wallet_error(exc)
+
+
+@router.post("/connect/verify", status_code=201)
+async def connect_verify(
+    payload: VerifyRequest,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Check the signed challenge and remember the address as the user's."""
+    try:
+        row = await connect.verify(db, user.id, payload.chain, payload.address, payload.signature)
+    except WalletError as exc:
+        raise_wallet_error(exc)
+    await db.commit()
+    return serialize_connected(row)
+
+
+@router.delete("/connect/{connected_id}", status_code=204)
+async def disconnect(
+    connected_id: uuid.UUID,
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    """Forget a connected address."""
+    row = await db.get(UserConnectedAddress, connected_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Address not found.")
+    await db.delete(row)
+    await db.commit()
