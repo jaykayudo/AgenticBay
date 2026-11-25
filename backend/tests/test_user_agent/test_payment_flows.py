@@ -12,6 +12,7 @@ from tests.test_user_agent.conftest import (
     _llm_response,
     _tool_use_block,
     build_agent,
+    user_texts,
 )
 
 _PAYMENT_MSG = {
@@ -54,7 +55,7 @@ async def test_auto_pay_enabled_sends_payment_successful_directly() -> None:
 
     # Confirm the LLM received context saying auto_pay is enabled
     memory_msgs = await agent.memory.get_messages_for_llm()
-    context_text = " ".join(m["content"] for m in memory_msgs if isinstance(m.get("content"), str))
+    context_text = " ".join(user_texts(memory_msgs))
     assert "auto_pay enabled" in context_text
 
     # No confirmation modal should have been shown
@@ -142,7 +143,7 @@ async def test_auto_pay_amount_exceeds_limit_shows_modal() -> None:
     await agent.handle_orchestrator_message(high_payment_msg)
 
     memory_msgs = await agent.memory.get_messages_for_llm()
-    context_text = " ".join(m["content"] for m in memory_msgs if isinstance(m.get("content"), str))
+    context_text = " ".join(user_texts(memory_msgs))
     # Context should tell LLM the amount exceeds the limit
     assert "exceeds" in context_text or "limit" in context_text
 

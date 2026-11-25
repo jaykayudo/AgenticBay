@@ -1,42 +1,57 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from collections.abc import Sequence
 
-from anthropic import AsyncAnthropic
-from anthropic.types import Message
+from app.llm import BaseLLMProvider, ChatMessage, LLMResult, ToolSpec, get_llm_provider
+from app.llm.usage import PURPOSE_USER_AGENT
 
 logger = logging.getLogger(__name__)
 
-_MODEL = "claude-sonnet-4-6"
-
 
 class AgentLLM:
-    """The user agent's Anthropic client for tool-calling turns."""
+    """The user agent's tool-calling turns, on whichever provider `LLM_PROVIDER` names.
 
-    def __init__(self) -> None:
-        self._client: AsyncAnthropic | None = None
+    The provider is built on first use, so an agent can be created (and tested)
+    without provider credentials. Its calls are recorded in `llm_usage` under
+    purpose `user_agent` with the chat session and user.
+    """
 
-    def _get_client(self) -> AsyncAnthropic:
-        if self._client is None:
-            self._client = AsyncAnthropic()
-        return self._client
+    def __init__(
+        self,
+        *,
+        session_id: str | None = None,
+        user_id: str | None = None,
+        provider: BaseLLMProvider | None = None,
+    ) -> None:
+        self.session_id = session_id
+        self.user_id = user_id
+        self._provider = provider
+
+    @property
+    def provider(self) -> BaseLLMProvider:
+        """The provider, built from settings on first use."""
+        if self._provider is None:
+            self._provider = get_llm_provider(
+                purpose=PURPOSE_USER_AGENT, session_id=self.session_id, user_id=self.user_id
+            )
+        return self._provider
 
     async def call_with_tools(
         self,
         *,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]],
+        messages: Sequence[ChatMessage],
+        tools: Sequence[ToolSpec],
         system: str,
         max_tokens: int = 4096,
-    ) -> Message:
-        """Run one model turn with the conversation, tools and system prompt; returns the raw
-        response.
-        """
-        return await self._get_client().messages.create(
-            model=_MODEL,
-            max_tokens=max_tokens,
-            system=system,
-            tools=tools,  # type: ignore[arg-type]
-            messages=messages,  # type: ignore[arg-type]
+    ) -> LLMResult:
+        """Run one model turn with the conversation, tools and system prompt."""
+        return await self.provider.complete_with_tools(
+            system=system, messages=messages, tools=tools, max_tokens=max_tokens
         )
+
+    async def aclose(self) -> None:
+        """Close the provider's HTTP client, if one was built."""
+        if self._provider is not None:
+            await self._provider.aclose()
+            self._provider = None

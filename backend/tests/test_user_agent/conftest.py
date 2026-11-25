@@ -12,10 +12,18 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from unittest.mock import MagicMock
 
 from app.agents.user_agent.agent import MarketplaceUserAgent
 from app.agents.user_agent.types import AutoPaySettings
+from app.llm import (
+    AssistantMsg,
+    ChatMessage,
+    LLMResult,
+    StopReason,
+    ToolCall,
+    ToolResultMsg,
+    UserMsg,
+)
 
 # ── WebSocket fakes ──────────────────────────────────────────────────────────
 
@@ -56,95 +64,89 @@ class FakeOrchestratorWS:
 
 
 class FakeMemory:
-    """In-memory conversation store — no Redis."""
+    """In-memory conversation store with neutral messages — no Redis."""
 
     def __init__(self) -> None:
-        self._messages: list[dict[str, Any]] = []
+        self._messages: list[ChatMessage] = []
 
     async def add_user_message(self, content: str) -> None:
-        self._messages.append({"role": "user", "content": content})
+        self._messages.append(UserMsg(text=content))
 
-    async def add_assistant_message(self, content: list[dict[str, Any]]) -> None:
-        self._messages.append({"role": "assistant", "content": content})
+    async def add_assistant_message(self, message: AssistantMsg) -> None:
+        self._messages.append(message)
 
-    async def add_tool_result(self, tool_use_id: str, result: dict[str, Any]) -> None:
+    async def add_tool_result(
+        self, tool_call_id: str, result: dict[str, Any], *, is_error: bool = False
+    ) -> None:
         self._messages.append(
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": tool_use_id,
-                        "content": json.dumps(result),
-                    }
-                ],
-            }
+            ToolResultMsg(tool_call_id=tool_call_id, content=json.dumps(result), is_error=is_error)
         )
 
     async def add_system_context(self, context: str) -> None:
-        self._messages.append({"role": "user", "content": f"[SYSTEM CONTEXT] {context}"})
+        self._messages.append(UserMsg(text=f"[SYSTEM CONTEXT] {context}"))
 
-    async def get_messages_for_llm(self) -> list[dict[str, Any]]:
+    async def get_messages_for_llm(self) -> list[ChatMessage]:
         return list(self._messages)
 
     async def clear(self) -> None:
         self._messages.clear()
 
 
+def user_texts(messages: list[ChatMessage]) -> list[str]:
+    """The text of every user turn (including injected system context)."""
+    return [m.text for m in messages if isinstance(m, UserMsg)]
+
+
+def tool_results(messages: list[ChatMessage]) -> list[ToolResultMsg]:
+    """Every stored tool result."""
+    return [m for m in messages if isinstance(m, ToolResultMsg)]
+
+
 # ── LLM fake ─────────────────────────────────────────────────────────────────
 
 
-def _tool_use_block(name: str, input: dict[str, Any], tool_id: str = "tu_1") -> MagicMock:
-    block = MagicMock()
-    block.type = "tool_use"
-    block.name = name
-    block.input = input
-    block.id = tool_id
-    block.model_dump.return_value = {
-        "type": "tool_use",
-        "name": name,
-        "id": tool_id,
-        "input": input,
-    }
-    return block
+def _tool_use_block(name: str, input: dict[str, Any], tool_id: str = "tu_1") -> ToolCall:
+    return ToolCall(id=tool_id, name=name, arguments=input)
 
 
-def _text_block(text: str) -> MagicMock:
-    block = MagicMock()
-    block.type = "text"
-    block.text = text
-    block.model_dump.return_value = {"type": "text", "text": text}
-    return block
+def _text_block(text: str) -> str:
+    return text
 
 
-def _llm_response(blocks: list[MagicMock], stop_reason: str = "tool_use") -> MagicMock:
-    resp = MagicMock()
-    resp.content = blocks
-    resp.stop_reason = stop_reason
-    return resp
+def _llm_response(
+    blocks: list[ToolCall | str], stop_reason: str = StopReason.TOOL_USE
+) -> LLMResult:
+    text = "".join(b for b in blocks if isinstance(b, str))
+    calls = [b for b in blocks if isinstance(b, ToolCall)]
+    return LLMResult(
+        message=AssistantMsg(text=text or None, tool_calls=calls), stop_reason=stop_reason
+    )
 
 
 class ScriptedLLM:
-    """Returns a pre-programmed sequence of LLM responses."""
+    """Returns a pre-programmed sequence of LLM results."""
 
-    def __init__(self, responses: list[MagicMock]) -> None:
+    def __init__(self, responses: list[LLMResult]) -> None:
         self._responses = list(responses)
         self._idx = 0
 
-    async def call_with_tools(self, *, messages, tools, system, max_tokens=4096) -> MagicMock:
+    async def call_with_tools(self, *, messages, tools, system, max_tokens=4096) -> LLMResult:  # type: ignore[no-untyped-def]
         if self._idx >= len(self._responses):
             # Safety fallback: return an empty end_turn so the loop exits cleanly
-            return _llm_response([_text_block("")], stop_reason="end_turn")
+            return _llm_response([], stop_reason=StopReason.END_TURN)
         resp = self._responses[self._idx]
         self._idx += 1
         return resp
+
+    async def aclose(self) -> None:
+        pass
 
 
 # ── Agent builder ─────────────────────────────────────────────────────────────
 
 
 def build_agent(
-    llm_responses: list[MagicMock],
+    llm_responses: list[LLMResult],
     auto_pay: AutoPaySettings | None = None,
 ) -> tuple[MarketplaceUserAgent, FakeUserWS, FakeOrchestratorWS]:
     """Build a fully wired agent with fakes instead of real I/O."""

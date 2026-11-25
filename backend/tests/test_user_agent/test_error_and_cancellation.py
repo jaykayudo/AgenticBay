@@ -4,12 +4,15 @@ Error recovery and session cancellation tests.
 
 import pytest
 
+from app.agents.user_agent.agent import MAX_TOOL_ROUNDS
 from app.agents.user_agent.types import AgentState
 from tests.test_user_agent.conftest import (
     _llm_response,
     _text_block,
     _tool_use_block,
     build_agent,
+    tool_results,
+    user_texts,
 )
 
 
@@ -43,7 +46,7 @@ async def test_orchestrator_error_triggers_llm_turn() -> None:
 
     # LLM was called and reacted
     memory_msgs = await agent.memory.get_messages_for_llm()
-    context_texts = [m["content"] for m in memory_msgs if isinstance(m.get("content"), str)]
+    context_texts = user_texts(memory_msgs)
     assert any("search_error" in t for t in context_texts)
 
     # User was informed
@@ -123,16 +126,11 @@ async def test_unknown_tool_call_returns_error_result() -> None:
 
     # The error was captured in memory but the session kept running
     memory = await agent.memory.get_messages_for_llm()
-    tool_results = [
-        m
-        for m in memory
-        if isinstance(m.get("content"), list)
-        and any(c.get("type") == "tool_result" for c in m["content"])
-    ]
-    assert len(tool_results) >= 1
-    # The error string is embedded in the result
-    result_content = str(tool_results[0]["content"])
-    assert "Unknown tool" in result_content or "nonexistent" in result_content
+    results = tool_results(memory)
+    assert len(results) >= 1
+    # The error string is embedded in the result, flagged as an error
+    assert "Unknown tool" in results[0].content
+    assert results[0].is_error is True
 
     # User received the fallback text message
     msgs = fake_user_ws.of_type("AGENT_MESSAGE")
@@ -182,5 +180,41 @@ async def test_memory_persists_across_multiple_turns() -> None:
 
     msgs = await agent.memory.get_messages_for_llm()
     # Both assistant turns should be stored
-    assistant_turns = [m for m in msgs if m["role"] == "assistant"]
+    assistant_turns = [m for m in msgs if m.role == "assistant"]
     assert len(assistant_turns) == 2
+
+
+async def test_cut_off_tool_calls_are_not_run_and_get_error_results() -> None:
+    """A tool call in a reply cut off by max_tokens is answered with an error, not run."""
+    responses = [
+        _llm_response(
+            [_tool_use_block("close_session", {"final_result": "partial"}, "tu_1")],
+            stop_reason="max_tokens",
+        ),
+        _llm_response([_text_block("Retrying properly.")], stop_reason="end_turn"),
+    ]
+    agent, fake_user_ws, _ = build_agent(responses)
+
+    await agent.run_llm_turn()
+
+    assert agent.state != AgentState.CLOSED
+    (result,) = tool_results(await agent.memory.get_messages_for_llm())
+    assert result.tool_call_id == "tu_1"
+    assert result.is_error is True
+    assert "cut off" in result.content
+    assert fake_user_ws.of_type("AGENT_MESSAGE")[-1]["data"]["message"] == "Retrying properly."
+
+
+async def test_turn_stops_after_the_tool_round_limit() -> None:
+    """A model that keeps calling non-blocking tools is stopped with a warning."""
+    looping = [
+        _llm_response([_tool_use_block("user_feedback", {"message": "still going"}, f"tu_{i}")])
+        for i in range(MAX_TOOL_ROUNDS + 5)
+    ]
+    agent, fake_user_ws, _ = build_agent(looping)
+
+    await agent.run_llm_turn()
+
+    assert len(tool_results(await agent.memory.get_messages_for_llm())) == MAX_TOOL_ROUNDS
+    last = fake_user_ws.of_type("AGENT_MESSAGE")[-1]["data"]
+    assert last["message_type"] == "warning"

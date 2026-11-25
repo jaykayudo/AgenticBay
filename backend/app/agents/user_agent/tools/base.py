@@ -3,6 +3,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
+from app.llm import ToolSpec
+
 if TYPE_CHECKING:
     from app.agents.user_agent.agent import MarketplaceUserAgent
 
@@ -21,10 +23,8 @@ class Tool(ABC):
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
         """Execute the tool and return a result dict."""
 
-    def schema(self) -> dict[str, Any]:
-        """The tool definition in the format the LLM API expects."""
-        return {
-            "name": self.name,
-            "description": self.description,
-            "input_schema": self.input_schema,
-        }
+    def spec(self) -> ToolSpec:
+        """The provider-neutral tool definition the LLM sees."""
+        return ToolSpec(
+            name=self.name, description=self.description, input_schema=self.input_schema
+        )
