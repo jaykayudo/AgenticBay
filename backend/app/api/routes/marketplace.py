@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session
 from app.models.agents import Agent
 from app.models.reviews import Review
+from app.payments.tiers import allows_funding, funding_summary
 from app.services.search_service import MarketplaceSearchError, MarketplaceSort, SearchService
 
 router = APIRouter(prefix="/marketplace", tags=["marketplace"])
@@ -36,6 +37,8 @@ class MarketplaceActionRead(APIModel):
     output_schema: dict[str, Any] = Field(alias="outputSchema")
     price_usdc: Decimal | None = Field(alias="priceUsdc")
     is_active: bool = Field(alias="isActive")
+    # {"required", "max_principal", "purpose"} for a funded action, else None
+    funding: dict[str, Any] | None = None
 
 
 class MarketplaceAgentCard(APIModel):
@@ -52,6 +55,9 @@ class MarketplaceAgentCard(APIModel):
     success_rate: Decimal = Field(alias="successRate")
     starting_price_usdc: Decimal | None = Field(alias="startingPriceUsdc")
     avg_duration_sec: Decimal | None = Field(alias="avgDurationSec")
+    # Funded services (D-47): the tier, and whether an action takes the user's money
+    tier: str = "LEVEL_1"
+    funded: bool = False
 
 
 class MarketplaceAgentListResponse(APIModel):
@@ -70,6 +76,8 @@ class MarketplaceReviewRead(APIModel):
 
 class MarketplaceAgentDetail(MarketplaceAgentCard):
     base_url: str = Field(alias="baseUrl")
+    # The most principal one job may take, in USDC (None below LEVEL_2)
+    principal_cap: str | None = Field(default=None, alias="principalCap")
     actions: list[MarketplaceActionRead]
     reviews: list[MarketplaceReviewRead]
 
@@ -80,6 +88,7 @@ class MarketplaceSearchHit(APIModel):
     match_reason: str = Field(alias="matchReason")
     payable_chains: list[str] = Field(default_factory=list, alias="payableChains")
     price_range: dict[str, Any] | None = Field(default=None, alias="priceRange")
+    principal_cap: str | None = Field(default=None, alias="principalCap")
 
 
 class MarketplaceSearchResponse(APIModel):
@@ -116,6 +125,7 @@ def serialize_action(action: Any) -> MarketplaceActionRead:
         outputSchema=action.output_schema,
         priceUsdc=action.price,
         isActive=action.is_active,
+        funding=action.funding,
     )
 
 
@@ -134,6 +144,8 @@ def serialize_agent_card(agent: Agent) -> MarketplaceAgentCard:
         successRate=agent.success_rate,
         startingPriceUsdc=starting_price(agent),
         avgDurationSec=agent.avg_duration_sec,
+        tier=agent.tier.value,
+        funded=allows_funding(agent.tier) and any(a.is_active and a.funding for a in agent.actions),
     )
 
 
@@ -192,9 +204,11 @@ async def get_marketplace_agent_detail(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
     reviews = await service.get_reviews(agent.id)
     card = serialize_agent_card(agent)
+    funding = await funding_summary(db, agent.tier, agent.actions)
     return MarketplaceAgentDetail(
         **card.model_dump(by_alias=True),
         baseUrl=agent.base_url,
+        principalCap=funding["principal_cap"],
         actions=[serialize_action(action) for action in agent.actions if action.is_active],
         reviews=[serialize_review(review) for review in reviews],
     )
@@ -223,6 +237,7 @@ async def search_marketplace(
                 matchReason=hit.match_reason,
                 payableChains=list(hit.payable_chains),
                 priceRange=hit.price_range,
+                principalCap=hit.funding["principal_cap"] if hit.funding else None,
             )
             for hit in result.results
         ],

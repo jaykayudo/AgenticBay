@@ -68,6 +68,7 @@ class AgentActionRead(APIModel):
     output_schema: dict[str, Any] = Field(alias="outputSchema")
     price_usdc: Decimal | None = Field(alias="priceUsdc")
     is_active: bool = Field(alias="isActive")
+    funding: dict[str, Any] | None = None
 
 
 class AgentRead(APIModel):
@@ -80,6 +81,7 @@ class AgentRead(APIModel):
     base_url: str = Field(alias="baseUrl")
     source_code_url: str | None = Field(alias="sourceCodeUrl")
     status: AgentStatus
+    tier: str = "LEVEL_1"
     categories: list[Any]
     tags: list[Any]
     # Only the owner sees the key (owner routes); public and admin reads omit it.
@@ -148,6 +150,7 @@ def serialize_agent(agent: Agent, *, include_orchestrator_key: bool = False) -> 
         baseUrl=agent.base_url,
         sourceCodeUrl=agent.source_code_url,
         status=agent.status,
+        tier=agent.tier.value,
         categories=agent.categories,
         tags=agent.tags,
         orchestratorApiKey=agent.orchestrator_api_key if include_orchestrator_key else None,
@@ -173,6 +176,7 @@ def serialize_agent(agent: Agent, *, include_orchestrator_key: bool = False) -> 
                 outputSchema=action.output_schema,
                 priceUsdc=action.price,
                 isActive=action.is_active,
+                funding=action.funding,
             )
             for action in agent.actions
         ],

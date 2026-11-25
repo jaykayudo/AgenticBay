@@ -21,6 +21,7 @@ from app.models.reviews import Review, ReviewStatus
 from app.payments.core.enums import ReadinessStatus
 from app.payments.invoices import paid_volume
 from app.payments.registry import enabled_chains
+from app.payments.tiers import FundingSummary, funding_summary
 from app.services.capabilities import price_range
 
 MarketplaceSort = Literal["relevance", "rating", "price_asc", "price_desc", "jobs"]
@@ -62,6 +63,8 @@ class MarketplaceSearchHit:
     payable_chains: tuple[str, ...] = ()
     # {"min", "max", "token", "quoted"} over the agent's priced actions (GAP-SRCH-02)
     price_range: dict[str, Any] | None = None
+    # {"tier", "funded", "principal_cap"} (funded services, D-47)
+    funding: FundingSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -218,6 +221,7 @@ class SearchService:
 
         chains = await self._payable_chains([agent.id for agent in agents[:limit]])
         ranges = await self._price_ranges([agent.id for agent in agents[:limit]])
+        funding = await self._funding(agents[:limit])
         wanted = chain.strip().upper() if chain else None
         ranked_hits = [
             MarketplaceSearchHit(
@@ -226,6 +230,7 @@ class SearchService:
                 match_reason=self.build_match_reason(agent, normalized_query),
                 payable_chains=tuple(chains.get(agent.id, [])),
                 price_range=ranges.get(agent.id),
+                funding=funding.get(agent.id),
             )
             for agent in agents[:limit]
             if chains.get(agent.id) and (wanted is None or wanted in chains[agent.id])
@@ -249,6 +254,21 @@ class SearchService:
         for row in rows:
             by_agent.setdefault(row.agent_id, []).append(row)
         return {agent_id: price_range(actions) for agent_id, actions in by_agent.items()}
+
+    async def _funding(self, agents: list[Agent]) -> dict[uuid.UUID, FundingSummary]:
+        """Each agent's tier, whether it offers funded actions, and its principal cap."""
+        if not agents:
+            return {}
+        rows = await self.db.scalars(
+            select(AgentAction).where(AgentAction.agent_id.in_([a.id for a in agents]))
+        )
+        by_agent: dict[uuid.UUID, list[AgentAction]] = {}
+        for row in rows:
+            by_agent.setdefault(row.agent_id, []).append(row)
+        return {
+            agent.id: await funding_summary(self.db, agent.tier, by_agent.get(agent.id, []))
+            for agent in agents
+        }
 
     async def _payable_chains(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
         """Each agent's payable chains (enabled chains with an active READY address)."""
