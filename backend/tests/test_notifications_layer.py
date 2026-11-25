@@ -242,6 +242,30 @@ _REFUND = {
 }
 for _event in ("refund_issued", "refund_held", "refund_hold_ending", "refund_moved_to_support"):
     SAMPLE_DATA[_event] = _REFUND
+SAMPLE_DATA["principal_released"] = {
+    "invoice_id": "inv-1",
+    "job_id": "j-1",
+    "session_id": "s-1",
+    "seq": 1,
+    "agent_name": "Buyer Bot",
+    "chain": "ARC",
+    "token": "USDC",
+    "amount": "99.99",
+    "principal": "100",
+    "network_fee": "0.01",
+    "explorer_url": "",
+    "session_url": "https://app/sessions/s-1",
+}
+SAMPLE_DATA["tier_changed"] = {
+    "agent_id": "a-1",
+    "agent_name": "Buyer Bot",
+    "old_tier": "LEVEL_1",
+    "new_tier": "LEVEL_2",
+    "funded": True,
+    "principal_cap": "500",
+    "reason": "Reviewed.",
+    "dashboard_url": "https://app/dashboard/agents/a-1",
+}
 SAMPLE_DATA["dispute_resolved"] = {
     "dispute_id": "d",
     "job_id": "j",

@@ -359,6 +359,14 @@ class NotificationSender:
         """An admin resolved a dispute (sent to the user and to the agent's owner)."""
         self.notify("dispute_resolved", user_id, data)
 
+    def principal_released(self, user_id: uuid.UUID, **data: Any) -> None:
+        """A funded job's principal reached the agent (Phase 10)."""
+        self.notify("principal_released", user_id, data)
+
+    def tier_changed(self, owner_id: uuid.UUID, **data: Any) -> None:
+        """An admin promoted or demoted the owner's agent (D-47)."""
+        self.notify("tier_changed", owner_id, data)
+
     # ── Admin ────────────────────────────────────────────────────────────────────
 
     def admin_message(

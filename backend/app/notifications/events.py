@@ -426,6 +426,31 @@ _EVENTS = [
             "{{ user_amount }} {{ token }}. {{ note }}"
         ),
     ),
+    # Funded services (Phase 10)
+    EventSpec(
+        "principal_released",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.PRINCIPAL_RELEASED,
+        inapp_title="{{ agent_name }} received your {{ principal }} {{ token }} to work with",
+        inapp_body=(
+            "For job #{{ seq }}, {{ amount }} {{ token }} was sent to the agent on {{ chain }} "
+            "(the {{ network_fee }} {{ token }} network fee kept). It is the agent's to spend "
+            "on the job now; the service fee stays in escrow until you accept."
+        ),
+    ),
+    EventSpec(
+        "tier_changed",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.TIER_CHANGED,
+        inapp_title="{{ agent_name }} is now {{ new_tier }}",
+        inapp_body=(
+            "{% if funded %}It may offer funded services, up to {{ principal_cap }} USDC of "
+            "principal per job.{% else %}It can't offer funded services at this tier.{% endif %}"
+            "{% if reason %} {{ reason }}{% endif %}"
+        ),
+    ),
     # Admin alerts (AdminNotifier): email only, straight to admin addresses.
     EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),

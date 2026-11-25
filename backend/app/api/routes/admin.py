@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,19 +11,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.admin import audit
-from app.admin.deps import AdminContext, require_admin
+from app.admin.deps import AdminContext, AdminForbiddenError, require_admin
 from app.api.deps import get_session
 from app.api.routes.agents import AgentRead, serialize_agent
 from app.models.admin import AdminRole
-from app.models.agents import Agent
+from app.models.agents import Agent, AgentTier
 from app.models.jobs import Job, JobStatus
 from app.models.users import User, UserRole, UserStatus
 from app.payments.invoices import money
+from app.payments.tiers import TierPolicy, change_tier, funding_summary, serialize_tier_cap
 from app.services.review_service import (
     AgentReviewNotFoundError,
     AgentReviewStateError,
     ReviewService,
 )
+from app.sessions.errors import NotFoundError
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -84,6 +87,7 @@ class AdminStatsResponse(APIModel):
 # D-60: every role reads; OPS and SUPERADMIN act on agents and users.
 any_admin = require_admin()
 ops_or_superadmin = require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)
+finance_or_superadmin = require_admin(AdminRole.FINANCE, AdminRole.SUPERADMIN)
 
 
 async def _agent_state(db: AsyncSession, agent_id: UUID) -> dict[str, str] | None:
@@ -207,6 +211,65 @@ async def get_agent_review_detail(
         return serialize_review_detail(agent)
     except AgentReviewNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+# ── Tiers (D-47): FINANCE or SUPERADMIN change them; every role reads ──────────
+
+
+class TierChangeRequest(APIModel):
+    tier: AgentTier
+    reason: str = Field(default="", max_length=1000)
+
+
+@router.get("/tiers")
+async def list_tiers(
+    admin: AdminContext = Depends(any_admin),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """Every tier with its effective principal cap and platform fee rate."""
+    del admin
+    return [serialize_tier_cap(row) for row in await TierPolicy(db).table()]
+
+
+@router.put("/agents/{agent_id}/tier")
+async def change_agent_tier(
+    agent_id: UUID,
+    payload: TierChangeRequest,
+    admin: AdminContext = Depends(finance_or_superadmin),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Promote or demote an agent (audited). Promotion to LEVEL_2 is the verification
+    for funded services; a demotion applies from the next invoice."""
+    try:
+        agent, before = await change_tier(
+            db, agent_id, payload.tier, admin.admin, reason=payload.reason
+        )
+    except AdminForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message) from exc
+    if before != agent.tier:
+        audit.record(
+            db,
+            actor_id=admin.admin.id,
+            action="agent.tier_change",
+            target_type="agent",
+            target_id=agent.id,
+            before={"tier": before.value},
+            after={"tier": agent.tier.value, "reason": payload.reason},
+            ip=admin.ip,
+        )
+    await db.refresh(agent, ["actions"])
+    return {
+        "agentId": str(agent.id),
+        "previousTier": before.value,
+        **{_camel(k): v for k, v in (await funding_summary(db, agent.tier, agent.actions)).items()},
+    }
+
+
+def _camel(key: str) -> str:
+    head, *rest = key.split("_")
+    return head + "".join(part.title() for part in rest)
 
 
 @router.get("/users", response_model=list[UserRead])

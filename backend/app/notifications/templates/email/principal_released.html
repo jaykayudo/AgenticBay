@@ -1,0 +1,4 @@
+<p>The principal for job #{{ seq }} was sent to <strong>{{ agent_name }}</strong> on {{ chain }}: <strong>{{ amount }} {{ token }}</strong> (the {{ network_fee }} {{ token }} network fee was kept).</p>
+<p>It is the agent's to spend on the job now and can't be refunded by Agentic Bay. The service fee stays in escrow until you accept the result.</p>
+{% if explorer_url %}<p><a href="{{ explorer_url }}">View the transaction</a></p>{% endif %}
+<p><a href="{{ session_url }}">Open the session</a></p>
