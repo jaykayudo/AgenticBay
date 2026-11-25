@@ -11,6 +11,8 @@ from app.core.database import AsyncSessionLocal
 from app.models.reviews import ReviewAuthorKind
 from app.models.sessions import Session
 from app.models.users import User
+from app.payments.pay import PaymentActor, PaymentAuthorizationService, PayStatus
+from app.payments.platform_wallets import WalletError
 from app.sessions.errors import SessionError
 from app.sessions.outbound import Outbound
 from app.sessions.payment_chain import choose_payment_chain
@@ -100,6 +102,63 @@ class ChoosePaymentChainTool(Tool):
             await db.commit()
         await out.flush()
         return {"status": "ok", "payment_chain": chain}
+
+
+class PayInvoiceTool(Tool):
+    """Pay an invoice from the user's platform wallet (D-26, GAP-UA-01/02)."""
+
+    name = "pay_invoice"
+    description = (
+        "Pay an invoice from the user's platform wallet on the invoice's chain. Pass only "
+        "the invoice id: the amount, wallet and address come from the invoice. The platform "
+        "enforces the user's limits: if it needs the user's confirmation, a confirmation is "
+        "shown and you wait. PAYMENT_CONFIRMED arrives once the payment lands."
+    )
+    input_schema = _object({"invoice_id": {"type": "string", "minLength": 1}}, ["invoice_id"])
+
+    async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Ask the payment service; show a confirmation when the limits require one."""
+        try:
+            invoice_id = uuid.UUID(str(input["invoice_id"]))
+        except ValueError:
+            return {"error": "That isn't an invoice id."}
+        async with AsyncSessionLocal() as db:
+            user = await db.get(User, uuid.UUID(self.agent.user_id))
+            if user is None:
+                return {"error": "User not found."}
+            try:
+                result = await PaymentAuthorizationService(db).pay_invoice(
+                    user, invoice_id, PaymentActor.USER_AGENT_LLM
+                )
+            except WalletError as exc:
+                return {"error": exc.message, "code": exc.code}
+            await db.commit()
+        if result.status == PayStatus.NEEDS_USER_CONFIRMATION:
+            await self.agent.user_ws.send(
+                {
+                    "type": "PAYMENT_CONFIRMATION_REQUIRED",
+                    "data": {
+                        "invoice_id": str(invoice_id),
+                        "amount": result.amount,
+                        "token": result.token,
+                        "reason": result.reason,
+                        "requires_response": True,
+                    },
+                }
+            )
+            self.agent.state = AgentState.AWAITING_USER
+            return {
+                "status": "needs_user_confirmation",
+                "reason": result.reason,
+                "message": "Shown to the user to confirm in the app; wait for PAYMENT_CONFIRMED.",
+            }
+        self.agent.state = AgentState.ACTIVE
+        return {
+            "status": "submitted",
+            "amount": result.amount,
+            "token": result.token,
+            "message": "Payment sent from the platform wallet; PAYMENT_CONFIRMED follows.",
+        }
 
 
 class SuggestReviewTool(Tool):

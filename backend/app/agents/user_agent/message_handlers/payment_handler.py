@@ -1,7 +1,7 @@
-"""Payment messages from the orchestrator (protocol v2, Phase 7).
+"""Payment messages from the orchestrator (protocol v2).
 
-The user pays from their own wallet (paying from a platform wallet, `pay_invoice`,
-arrives in Phase 8). Each handler forwards a card to the chat so the web app can
+The user pays from their platform wallet (the `pay_invoice` tool; the platform
+enforces their limits) or from their own wallet. Each handler forwards a card to the chat so the web app can
 show the invoice, and tells the LLM what happened. Payment is confirmed by the
 orchestrator when the deposit arrives on chain; nobody reports it.
 """
@@ -48,10 +48,13 @@ class PaymentRequiredHandler(_Handler):
             f"  Pay to: {target.get('address')}{ref}\n"
             f"  Expires: {data.get('expires_at')}\n"
             f"  What it's for: {data.get('description') or '-'}\n\n"
-            "Tell the user the amount and that they pay it from their wallet to that address "
-            f"on {data.get('chain')}{' including the reference' if ref else ''}. Payment is "
-            "confirmed automatically once it arrives; you don't report it. If they pay part "
-            "of it, they'll be told what's left."
+            "If the user wants it paid from their platform wallet, call pay_invoice with the "
+            "invoice id (the platform applies their limits and asks them to confirm when "
+            "needed). Otherwise tell them the amount and that they pay it from their own "
+            f"wallet to that address on {data.get('chain')}"
+            f"{' including the reference' if ref else ''}. Payment is confirmed automatically "
+            "once it arrives; you don't report it. If they pay part of it, they'll be told "
+            "what's left."
         )
 
 

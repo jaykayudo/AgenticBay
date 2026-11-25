@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import uuid
 from typing import Any
 
 from app.agents.user_agent.link import OrchestratorLink
@@ -23,16 +22,15 @@ from app.agents.user_agent.tools.protocol import (
 from app.agents.user_agent.tools.session_tools import (
     CheckPromptFitTool,
     ChoosePaymentChainTool,
+    PayInvoiceTool,
     SubmitReviewTool,
     SuggestReviewTool,
 )
 from app.agents.user_agent.tools.user_feedback import UserFeedbackTool
 from app.agents.user_agent.tools.user_prompt import UserPromptTool
-from app.agents.user_agent.types import AgentState, AutoPaySettings
+from app.agents.user_agent.types import AgentState
 from app.agents.user_agent.ws_clients.user_client import UserWSClient
-from app.core.database import AsyncSessionLocal
 from app.llm import StopReason, ToolCall
-from app.repositories.user_repo import UserRepository
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +42,7 @@ _STOPPING_TOOLS = frozenset(
         "search_agents",
         "connect_agent",
         "run_agent_action",
+        "pay_invoice",
         "accept_job",
         "cancel_job",
         "dispute_job",
@@ -230,32 +229,6 @@ class MarketplaceUserAgent:
     # HELPERS
     # ──────────────────────────────────────────────────────────────────────────
 
-    async def _get_auto_pay_settings(self) -> AutoPaySettings:
-        """Load the user's auto-pay settings from the database."""
-        try:
-            async with AsyncSessionLocal() as db:
-                repo = UserRepository(db)
-                user = await repo.get_by_id(uuid.UUID(self.user_id))
-
-            if user is None:
-                return AutoPaySettings(
-                    auto_pay_enabled=False,
-                    auto_pay_max_per_job=0,
-                    auto_pay_max_per_day=0,
-                )
-            return AutoPaySettings(
-                auto_pay_enabled=getattr(user, "auto_pay_enabled", False),
-                auto_pay_max_per_job=float(getattr(user, "auto_pay_max_per_job", 0) or 0),
-                auto_pay_max_per_day=float(getattr(user, "auto_pay_max_per_day", 0) or 0),
-            )
-        except Exception:
-            logger.exception("[%s] Failed to load auto-pay settings", self.session_id)
-            return AutoPaySettings(
-                auto_pay_enabled=False,
-                auto_pay_max_per_job=0,
-                auto_pay_max_per_day=0,
-            )
-
     def _build_tools(self) -> dict[str, Any]:
         tools = [
             SearchAgentsTool(self),
@@ -270,6 +243,7 @@ class MarketplaceUserAgent:
             SubmitReviewTool(self),
             UserFeedbackTool(self),
             ChoosePaymentChainTool(self),
+            PayInvoiceTool(self),
             UserPromptTool(self),
             ApiRequestTool(self),
         ]

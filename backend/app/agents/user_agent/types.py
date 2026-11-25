@@ -25,11 +25,3 @@ class FrontendMessage(BaseModel):
 
     type: str
     data: dict[str, Any] = {}
-
-
-class AutoPaySettings(BaseModel):
-    """The user's auto-pay switch and limits, read when a payment is requested."""
-
-    auto_pay_enabled: bool
-    auto_pay_max_per_job: float
-    auto_pay_max_per_day: float

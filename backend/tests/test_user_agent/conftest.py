@@ -15,7 +15,6 @@ import uuid
 from typing import Any
 
 from app.agents.user_agent.agent import MarketplaceUserAgent
-from app.agents.user_agent.types import AutoPaySettings
 from app.llm import (
     AssistantMsg,
     ChatMessage,
@@ -178,7 +177,6 @@ class ScriptedLLM:
 
 def build_agent(
     llm_responses: list[LLMResult],
-    auto_pay: AutoPaySettings | None = None,
 ) -> tuple[MarketplaceUserAgent, FakeUserWS, FakeLink]:
     """Build a fully wired agent with fakes instead of real I/O."""
     agent = MarketplaceUserAgent(session_id=str(uuid.uuid4()), user_id=str(uuid.uuid4()))
@@ -191,18 +189,6 @@ def build_agent(
     agent.memory = FakeMemory()  # type: ignore[assignment]
     agent.llm = ScriptedLLM(llm_responses)  # type: ignore[assignment]
     agent.link = fake_orch_ws  # type: ignore[assignment]
-
-    _auto_pay = auto_pay or AutoPaySettings(
-        auto_pay_enabled=False,
-        auto_pay_max_per_job=0,
-        auto_pay_max_per_day=0,
-    )
-
-    # Patch the DB call used by payment_handler
-    async def _fake_get_auto_pay() -> AutoPaySettings:
-        return _auto_pay
-
-    agent._get_auto_pay_settings = _fake_get_auto_pay  # type: ignore[method-assign]
 
     # Re-build tools so they reference the updated agent
     agent.tools = agent._build_tools()
