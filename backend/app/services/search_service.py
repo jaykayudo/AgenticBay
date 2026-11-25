@@ -15,12 +15,13 @@ from app.agents.orchestrator.vector_search import VectorSearch
 from app.core.config import settings
 from app.core.redis import RedisCache
 from app.models.agents import Agent, AgentAction, AgentStatus
-from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
 from app.models.payments import AgentPayoutAddress
 from app.models.reviews import Review, ReviewStatus
 from app.payments.core.enums import ReadinessStatus
+from app.payments.invoices import paid_volume
 from app.payments.registry import enabled_chains
+from app.services.capabilities import price_range
 
 MarketplaceSort = Literal["relevance", "rating", "price_asc", "price_desc", "jobs"]
 
@@ -59,6 +60,8 @@ class MarketplaceSearchHit:
     relevance_score: float
     match_reason: str
     payable_chains: tuple[str, ...] = ()
+    # {"min", "max", "token", "quoted"} over the agent's priced actions (GAP-SRCH-02)
+    price_range: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -188,9 +191,11 @@ class SearchService:
         )
         return list(result.scalars().all())
 
-    async def search(self, *, query: str, limit: int = 10) -> MarketplaceSearchResult:
+    async def search(
+        self, *, query: str, limit: int = 10, chain: str | None = None
+    ) -> MarketplaceSearchResult:
         """Semantic search: enrich the query, search the vector index, then rank and explain the
-        hits.
+        hits. `chain` keeps only agents payable on that chain (D-03: no swaps).
         """
         normalized_query = query.strip()
         if not normalized_query:
@@ -212,15 +217,18 @@ class SearchService:
             }
 
         chains = await self._payable_chains([agent.id for agent in agents[:limit]])
+        ranges = await self._price_ranges([agent.id for agent in agents[:limit]])
+        wanted = chain.strip().upper() if chain else None
         ranked_hits = [
             MarketplaceSearchHit(
                 agent=agent,
                 relevance_score=round(hits_by_id.get(str(agent.id), 0), 4),
                 match_reason=self.build_match_reason(agent, normalized_query),
                 payable_chains=tuple(chains.get(agent.id, [])),
+                price_range=ranges.get(agent.id),
             )
             for agent in agents[:limit]
-            if chains.get(agent.id)
+            if chains.get(agent.id) and (wanted is None or wanted in chains[agent.id])
         ]
 
         return MarketplaceSearchResult(
@@ -231,6 +239,16 @@ class SearchService:
             ),
             results=ranked_hits,
         )
+
+    async def _price_ranges(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, Any]:
+        """Each agent's price range over its active priced actions."""
+        if not agent_ids:
+            return {}
+        rows = await self.db.scalars(select(AgentAction).where(AgentAction.agent_id.in_(agent_ids)))
+        by_agent: dict[uuid.UUID, list[AgentAction]] = {}
+        for row in rows:
+            by_agent.setdefault(row.agent_id, []).append(row)
+        return {agent_id: price_range(actions) for agent_id, actions in by_agent.items()}
 
     async def _payable_chains(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
         """Each agent's payable chains (enabled chains with an active READY address)."""
@@ -314,17 +332,7 @@ class SearchService:
             select(func.count()).select_from(Agent).where(Agent.status == AgentStatus.ACTIVE)
         )
         total_jobs = await self.db.scalar(select(func.count()).select_from(Job))
-        total_volume = await self.db.scalar(
-            select(func.coalesce(func.sum(Invoice.amount), 0)).where(
-                Invoice.status.in_(
-                    [
-                        InvoiceStatus.PENDING_RELEASE,
-                        InvoiceStatus.DISBURSING,
-                        InvoiceStatus.DISBURSED,
-                    ]
-                )
-            )
-        )
+        total_volume = await paid_volume(self.db)
 
         payload = {
             "totalAgents": int(total_agents or 0),

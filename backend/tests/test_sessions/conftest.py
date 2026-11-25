@@ -25,6 +25,7 @@ from app.agents.orchestrator.agent import OrchestratorAgent
 from app.agents.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, verify
 from app.auth import ws_tokens
 from app.core import platform_settings as settings_module
+from app.indexers import heartbeat
 from app.models.agents import Agent, AgentAction, AgentStatus
 from app.models.base import Base
 from app.models.invoices import Invoice, InvoiceStatus
@@ -33,10 +34,9 @@ from app.models.outbox import OutboxEvent
 from app.models.payments import AgentPayoutAddress
 from app.models.sessions import MessageDirection, Session, SessionMessage, SessionPhase
 from app.models.users import User, UserRole, UserStatus
+from app.payments import network_fees
 from app.payments.core.enums import Chain, ReadinessStatus
-from app.payments.core.types import DepositTarget, PaymentRequest
 from app.services.health_client import HealthCheckResult
-from app.services.invoice_service import CreatedInvoice
 from app.sessions import cache, relay
 from tests.fakes import FakeRedis
 
@@ -50,7 +50,7 @@ def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     async def _get_redis() -> FakeRedis:
         return redis
 
-    for module in (settings_module, cache, relay, ws_tokens):
+    for module in (settings_module, cache, relay, ws_tokens, network_fees, heartbeat):
         monkeypatch.setattr(module, "get_redis", _get_redis)
     return redis
 
@@ -147,7 +147,13 @@ def payout(a: Agent, chain: Chain = Chain.ARC, ready: bool = True) -> AgentPayou
     )
 
 
+PRICE = {"model": "FIXED", "amount": "0.5", "token": "USDC"}
+ACCEPTS_ARC = [{"chain": "ARC", "token": "USDC"}]
+
+
 def action(a: Agent, name: str = "summarize", **kw: Any) -> AgentAction:
+    kw.setdefault("pricing", PRICE)
+    kw.setdefault("accepted_payment", ACCEPTS_ARC)
     return AgentAction(
         agent_id=a.id,
         name=name,
@@ -218,21 +224,27 @@ async def make_job(
 
 
 async def make_invoice(
-    factory: async_sessionmaker[AsyncSession], job: Job, *, expires_in_minutes: int = 30
+    factory: async_sessionmaker[AsyncSession],
+    job: Job,
+    *,
+    expires_in_minutes: int = 30,
+    status: InvoiceStatus = InvoiceStatus.PENDING,
 ) -> Invoice:
+    """A bare 0.5 USDC invoice on Arc (no items or deposit target)."""
+    now = datetime.now(UTC)
     invoice = Invoice(
-        session_id=job.session_id,
+        id=uuid.uuid4(),
         job_id=job.id,
-        payer_user_id=job.buyer_id,
-        service_agent_id=job.agent_id,
-        amount=Decimal("0.5"),
-        marketplace_fee=Decimal("0.025"),
-        agent_payout=Decimal("0.475"),
-        description="Summarization",
-        payee_wallet_address="0xPAYEE",
-        marketplace_wallet_address="0xMARKET",
-        status=InvoiceStatus.PENDING,
-        expires_at=datetime.now(UTC) + timedelta(minutes=expires_in_minutes),
+        session_id=job.session_id,
+        user_id=job.buyer_id,
+        agent_id=job.agent_id,
+        chain=Chain.ARC,
+        token="USDC",
+        status=status,
+        total_base=Decimal(500_000),
+        received_base=Decimal(0),
+        created_at=now,
+        expires_at=now + timedelta(minutes=expires_in_minutes),
     )
     await add(factory, invoice)
     return invoice
@@ -288,12 +300,38 @@ async def outbox_types(factory: async_sessionmaker[AsyncSession]) -> list[str]:
 # ── The orchestrator with fakes around it ────────────────────────────────────
 
 
+def capabilities_v2(**action_overrides: Any) -> dict[str, Any]:
+    """The world agent's capabilities: one FIXED-price action, paid on Arc."""
+    return {
+        "schema_version": 2,
+        "message": "I summarize.",
+        "actions": [
+            {
+                "command": "summarize",
+                "description": "summarize things",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"document": {"type": "string"}},
+                    "required": ["document"],
+                },
+                "pricing": PRICE,
+                "accepted_payment": ACCEPTS_ARC,
+                "max_duration_minutes": 30,
+                "funding": None,
+                **action_overrides,
+            }
+        ],
+    }
+
+
 class FakeAgentServer:
     """An agent's HTTP side: /capabilities and a signed /connect."""
 
-    def __init__(self, *, connect_status: int = 200, capabilities: str = "I summarize.") -> None:
+    def __init__(
+        self, *, connect_status: int = 200, capabilities: dict[str, Any] | None = None
+    ) -> None:
         self.connect_status = connect_status
-        self.capabilities = capabilities
+        self.capabilities = capabilities or capabilities_v2()
         self.connects: list[dict[str, Any]] = []
         self.signed: list[bool] = []
 
@@ -301,7 +339,7 @@ class FakeAgentServer:
         if request.headers.get("X-Orchestrator-Key") != AGENT_KEY:
             return httpx.Response(401)
         if request.url.path == "/capabilities":
-            return httpx.Response(200, json={"message": self.capabilities})
+            return httpx.Response(200, json=self.capabilities)
         if request.url.path == "/connect":
             self.signed.append(
                 verify(
@@ -344,9 +382,6 @@ class FakeLLM:
     ) -> list[dict[str, Any]]:
         return agents
 
-    async def find_payment_success_command(self, capabilities: str) -> dict[str, Any]:
-        return {"command": "payment_confirmed"}
-
 
 class FakeSearch:
     def __init__(self, results: list[dict[str, Any]] | None = None, fail: bool = False) -> None:
@@ -357,31 +392,6 @@ class FakeSearch:
         if self.fail:
             raise RuntimeError("index down")
         return self.results
-
-
-class FakeInvoices:
-    """Invoices written to the test database; payment confirmation is scripted."""
-
-    def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
-        self.factory = factory
-        self.paid = True
-        self.disbursed: list[str] = []
-
-    async def create_invoice(self, **kw: Any) -> CreatedInvoice:
-        async with self.factory() as db:
-            job = await db.get(Job, uuid.UUID(kw["job_id"]))
-        assert job is not None
-        invoice = await make_invoice(self.factory, job)
-        target = DepositTarget(Chain.ARC, "0xESCROW", "", uuid.uuid4())
-        request = PaymentRequest(Chain.ARC, "ethereum:usdc", "0xESCROW", "", "0.5", "USDC")
-        return CreatedInvoice(invoice, target, request)
-
-    async def confirm_payment(self, invoice_id: str) -> bool:
-        return self.paid
-
-    async def disburse_session_invoices(self, session_id: str) -> list[Any]:
-        self.disbursed.append(session_id)
-        raise AssertionError("CLOSE must never pay out")
 
 
 @pytest.fixture
@@ -398,7 +408,6 @@ def orch(
         vector_search=FakeSearch(),  # type: ignore[arg-type]
         llm=FakeLLM(),  # type: ignore[arg-type]
         health_client=FakeHealth(),  # type: ignore[arg-type]
-        invoice_service=FakeInvoices(factory),  # type: ignore[arg-type]
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(agent_server.handler)),
     )
     return o

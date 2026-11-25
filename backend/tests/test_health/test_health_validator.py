@@ -173,14 +173,26 @@ def _health(*, healthy: bool = True, ready: bool = True, reason: str | None = No
     )
 
 
+CAPABILITIES = {
+    "schema_version": 2,
+    "message": "I can summarize documents.",
+    "actions": [
+        {
+            "command": "summarize",
+            "description": "Summarize a document",
+            "pricing": {"model": "FIXED", "amount": "0.5", "token": "USDC"},
+            "accepted_payment": [{"chain": "ARC", "token": "USDC"}],
+        }
+    ],
+}
+
+
 class _FakeProbe:
     """Stands in for AgentProbeClient; records which checks ran."""
 
     def __init__(self, health, capabilities=None, connect=None) -> None:
         self.health = health
-        self.capabilities = capabilities or CapabilitiesCheckResult(
-            True, {"message": "I can summarize documents."}, None, 200
-        )
+        self.capabilities = capabilities or CapabilitiesCheckResult(True, CAPABILITIES, None, 200)
         self.connect = connect or ConnectCheckResult(True, True, True, None, "probe-1", 12.0)
         self.calls: list[str] = []
 
@@ -260,7 +272,7 @@ async def test_verify_returns_health_capabilities_and_connect() -> None:
     assert probe.calls == ["health", "capabilities", "connect"]
     assert result.base_url == "http://agent.local"
     assert result.health.agent_version == "2.0.0"
-    assert result.capabilities == {"message": "I can summarize documents."}
+    assert result.capabilities == CAPABILITIES
     assert result.connect.dialed_back is True
 
 
@@ -272,3 +284,14 @@ async def test_precheck_only_checks_health() -> None:
 
     assert probe.calls == ["health"]
     assert result.health.ready is True
+
+
+@pytest.mark.asyncio
+async def test_verify_refuses_capabilities_that_are_not_v2() -> None:
+    probe = _FakeProbe(
+        _health(),
+        capabilities=CapabilitiesCheckResult(True, {"message": "old text"}, None, 200),
+    )
+    with pytest.raises(AgentValidationError, match="schema_version"):
+        await _validator_with(probe).verify("http://agent.local", "key")
+    assert probe.calls == ["health", "capabilities"]

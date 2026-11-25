@@ -13,10 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.llm import BaseLLMProvider, LLMResponse, LLMResult
 from app.models.agents import Agent
 from app.models.disputes import Dispute, DisputeReason, DisputeStatus
+from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import CancelOutcome, Job, JobStatus
 from app.models.outbox import OutboxEvent
 from app.models.reviews import ReviewAuthorKind
 from app.models.sessions import Session, SessionPhase
+from app.payments.matcher import expire_due
 from app.sessions import timers
 from app.sessions.disputes import DisputeService
 from app.sessions.errors import InvalidPhaseError, NotFoundError
@@ -76,7 +78,7 @@ async def test_auto_accept_fires_after_the_window_and_skips_disputes(
     assert types.count("job.accepted") == 1 and "notify:job_auto_accepted" in types
 
 
-async def test_delivery_deadline_cancels_overdue_jobs_and_expires_unpaid_ones(
+async def test_delivery_deadline_cancels_overdue_jobs(
     factory: Factory, world: dict[str, Any]
 ) -> None:
     session, overdue = await session_with(
@@ -85,12 +87,10 @@ async def test_delivery_deadline_cancels_overdue_jobs_and_expires_unpaid_ones(
     _, on_time = await session_with(
         factory, world, JobStatus.IN_PROGRESS, deliver_deadline=NOW + timedelta(minutes=10)
     )
-    _, unpaid = await session_with(factory, world, JobStatus.AWAITING_PAYMENT)
-    await make_invoice(factory, unpaid, expires_in_minutes=-5)
 
     result = await timers.delivery_deadline(factory=factory)
 
-    assert result == {"cancelled": 1, "expired": 1}
+    assert result == {"cancelled": 1}
     cancelled = await reload(factory, Job, overdue.id)
     assert (cancelled.status, cancelled.cancel_reason, cancelled.cancel_outcome) == (
         JobStatus.CANCELLED,
@@ -99,7 +99,21 @@ async def test_delivery_deadline_cancels_overdue_jobs_and_expires_unpaid_ones(
     )
     assert (await to_service(factory, session.id))[-1]["type"] == "CANCEL"
     assert (await reload(factory, Job, on_time.id)).status == JobStatus.IN_PROGRESS
+
+
+async def test_an_expired_invoice_expires_its_job(factory: Factory, world: dict[str, Any]) -> None:
+    session, unpaid = await session_with(factory, world, JobStatus.AWAITING_PAYMENT)
+    invoice = await make_invoice(factory, unpaid, expires_in_minutes=-5)
+
+    assert await expire_due(factory=factory) == 1
+
+    assert (await reload(factory, Invoice, invoice.id)).status == InvoiceStatus.EXPIRED
     assert (await reload(factory, Job, unpaid.id)).status == JobStatus.EXPIRED
+    assert [m["type"] for m in (await to_user(factory, session.id))[-2:]] == [
+        "INVOICE_EXPIRED",
+        "JOB_UPDATE",
+    ]
+    assert await expire_due(factory=factory) == 0, "idempotent"
 
 
 async def test_unacknowledged_cancel_ends_without_refund(

@@ -80,19 +80,6 @@ class ServiceAgentRequest(BaseMessage):
     data: ServiceAgentRequestData
 
 
-class PaymentSuccessfulRequestData(BaseModel):
-    """Payload of PAYMENT_SUCCESSFUL: the invoice the user says they paid."""
-
-    invoice_id: str
-
-
-class PaymentSuccessfulRequest(BaseMessage):
-    """User agent → orchestrator: the user paid an invoice; check it and notify the agent."""
-
-    type: Literal["PAYMENT_SUCCESSFUL"]
-    data: PaymentSuccessfulRequestData
-
-
 class CloseRequest(BaseMessage):
     """User agent → orchestrator: close the session. Never pays out (GAP-ORC-03)."""
 
@@ -141,7 +128,6 @@ UserAgentMessage = (
     SearchAgentRequest
     | ConnectAgentRequest
     | ServiceAgentRequest
-    | PaymentSuccessfulRequest
     | CloseRequest
     | AcceptRequest
     | CancelRequest
@@ -162,6 +148,9 @@ class AgentSearchResult(BaseModel):
     description: str
     rating: float
     pricing: dict[str, Any]  # e.g {"summarization": 90, "extraction": 30}
+    payable_chains: list[str] = Field(default_factory=list)
+    # {"min", "max", "token", "quoted"} over the agent's priced actions (GAP-SRCH-02)
+    price_range: dict[str, Any] | None = None
 
 
 class SearchAgentResponseData(BaseModel):
@@ -183,8 +172,11 @@ class ConnectResponseData(BaseModel):
 
     agent_id: str
     capabilities: str  # raw capability document text
-    # Listed actions: name, description, input_schema (used to type run_agent_action)
+    # Listed actions: name, description, input_schema, pricing, accepted_payment
     actions: list[dict[str, Any]] = Field(default_factory=list)
+    payable_chains: list[str] = Field(default_factory=list)
+    # {"chains", "actions", "selected"}: what the user may choose (C-1)
+    payment_options: dict[str, Any] = Field(default_factory=dict)
     next_suggested_command: Literal["SERVICE_AGENT"] = "SERVICE_AGENT"
 
 
@@ -195,42 +187,75 @@ class ConnectResponse(BaseMessage):
     data: ConnectResponseData
 
 
-class PaymentInfo(BaseModel):
-    """Where and on which chain to pay an invoice."""
+class DepositTargetInfo(BaseModel):
+    """Where to send the payment: the escrow address, and on shared accounts the memo
+    or muxed id (`to_ref`) that identifies the invoice."""
+
+    address: str
+    to_ref: str | None = None
+
+
+class PaymentRequiredData(BaseModel):
+    """Payload of PAYMENT_REQUIRED (protocol v2): an invoice to pay. Amounts are
+    decimal strings in the token's units (GAP-ORC-13)."""
 
     invoice_id: str
-    invoice_wallet: str  # escrow wallet address — send USDC directly here
-    blockchain: str = "ARC-TESTNET"
+    job_id: str
+    chain: str
+    token: str
+    total: str
+    items: list[dict[str, Any]]
+    network_fee: str
+    deposit_target: DepositTargetInfo
+    payment_uri: str
+    expires_at: str
+    description: str | None = None
+    breakdown: dict[str, Any] | None = None
 
 
-class PaymentResponseData(BaseModel):
-    """Payload of PAYMENT: the amount, what it is for, and where to pay."""
+class PaymentRequiredResponse(BaseMessage):
+    """Orchestrator → user agent: the service agent asked for payment; an invoice exists."""
 
-    job_id: str | None = None
-    amount: float
-    description: str
-    payment_info: PaymentInfo
+    type: Literal["PAYMENT_REQUIRED"]
+    data: PaymentRequiredData
 
 
-class PaymentResponse(BaseMessage):
-    """Orchestrator → user agent: the service agent requested a payment (an invoice)."""
-
-    type: Literal["PAYMENT"]
-    data: PaymentResponseData
-
-
-class PaymentSuccessfulResponseData(BaseModel):
-    """Payload of the PAYMENT_SUCCESSFUL response: the confirmed invoice."""
+class InvoiceRef(BaseModel):
+    """Payload naming an invoice and its job."""
 
     invoice_id: str
     job_id: str | None = None
 
 
-class PaymentSuccessfulResponse(BaseMessage):
-    """Orchestrator → user agent: the payment for an invoice was confirmed."""
+class PaymentConfirmedResponse(BaseMessage):
+    """Orchestrator → user agent and service agent: the invoice is PAID (from the
+    matcher, never an LLM: GAP-ORC-11). The agent starts work."""
 
-    type: Literal["PAYMENT_SUCCESSFUL"]
-    data: PaymentSuccessfulResponseData
+    type: Literal["PAYMENT_CONFIRMED"]
+    data: InvoiceRef
+
+
+class InvoiceExpiredResponse(BaseMessage):
+    """Orchestrator → user agent and service agent: the invoice expired unpaid."""
+
+    type: Literal["INVOICE_EXPIRED"]
+    data: InvoiceRef
+
+
+class InvoicePartiallyPaidData(BaseModel):
+    """Payload of INVOICE_PARTIALLY_PAID: what arrived and what is still due."""
+
+    invoice_id: str
+    received: str
+    remaining: str
+    token: str
+
+
+class InvoicePartiallyPaidResponse(BaseMessage):
+    """Orchestrator → user agent: part of the invoice arrived (GAP-ORC-08)."""
+
+    type: Literal["INVOICE_PARTIALLY_PAID"]
+    data: InvoicePartiallyPaidData
 
 
 class ServiceAgentResponse(BaseMessage):
@@ -264,8 +289,10 @@ class ErrorResponse(BaseMessage):
 OrchestratorToUserMessage = (
     SearchAgentResponse
     | ConnectResponse
-    | PaymentResponse
-    | PaymentSuccessfulResponse
+    | PaymentRequiredResponse
+    | PaymentConfirmedResponse
+    | InvoiceExpiredResponse
+    | InvoicePartiallyPaidResponse
     | ServiceAgentResponse
     | ErrorResponse
 )
@@ -317,8 +344,10 @@ class ServiceAgentInvokeRequest(BaseModel):
     or from orchestrator internal logic (e.g. payment_confirmed).
 
     Protocol notices go the other way as {"type", "data"}: CANCEL {job_id},
-    JOB_ACCEPTED {job_id}, DISPUTE_OPENED {job_id, dispute_id, reason, description},
-    SESSION_CLOSED {reason}.
+    PAYMENT_CONFIRMED {invoice_id, job_id} (start work), INVOICE_EXPIRED
+    {invoice_id, job_id}, JOB_ACCEPTED {job_id}, DISPUTE_OPENED {job_id,
+    dispute_id, reason, description}, SESSION_CLOSED {reason}, and ERROR
+    {error_type, message} (for example PRICE_MISMATCH or CHAIN_NOT_ACCEPTED).
     """
 
     command: str
@@ -341,12 +370,31 @@ class ServiceAgentCapabilityRequest(BaseModel):
 # ══════════════
 
 
-class ServicePaymentRequestData(BaseModel):
-    """Service agent → orchestrator: payload of a payment request (becomes an invoice)."""
+class PaymentItemData(BaseModel):
+    """One invoice line: SERVICE_FEE (PRINCIPAL arrives with funded services, Phase 10)."""
 
-    amount: str  # USDC amount as string
-    address: str | None = None  # if None, use agent's registered wallet
-    description: str
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["SERVICE_FEE", "PRINCIPAL"] = "SERVICE_FEE"
+    amount: str = Field(pattern=r"^(0|[1-9]\d*)(\.\d+)?$")  # decimal string, e.g. "2.50"
+    token: str = "USDC"
+
+
+class ServicePaymentRequestData(BaseModel):
+    """Service agent → orchestrator: PAYMENT v2 (becomes an invoice).
+
+    The chain is the session's payment chain. There is no `address`: payouts
+    always go to the agent's registered payout address (GAP-ORC-16). A FIXED
+    action's amount must equal its declared price (PRICE_MISMATCH otherwise); a
+    QUOTED action sets the amount here, with an optional `breakdown` (D-48).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: str | None = None  # defaults to the job's action
+    items: list[PaymentItemData] = Field(min_length=1)
+    breakdown: dict[str, Any] | None = None
+    description: str = Field(default="", max_length=2000)
 
 
 class ServicePaymentRequest(BaseModel):
@@ -474,7 +522,6 @@ def parse_user_agent_message(raw: str) -> UserAgentMessage:
         "SEARCH_AGENT": SearchAgentRequest,
         "CONNECT_AGENT": ConnectAgentRequest,
         "SERVICE_AGENT": ServiceAgentRequest,
-        "PAYMENT_SUCCESSFUL": PaymentSuccessfulRequest,
         "CLOSE": CloseRequest,
         "ACCEPT": AcceptRequest,
         "CANCEL": CancelRequest,

@@ -15,21 +15,26 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.orchestrator.agent import OrchestratorAgent
+from app.core.platform_settings import SIM_CONFIRM_DELAY_SECONDS, platform_settings
+from app.indexers.base import DepositWriter
+from app.indexers.simulated import SimulatedIndexer
 from app.models.agents import Agent, AgentStatus
 from app.models.disputes import Dispute, DisputeStatus
+from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import CancelOutcome, Job, JobStatus
 from app.models.sessions import MessageDirection, Session, SessionMessage, SessionPhase
+from app.payments.core.enums import Chain
+from app.payments.matcher import match_pending
+from app.payments.providers.simulated import state as sim_state
 from app.sessions.states import PHASE_COMMANDS
 from tests.fakes import FakeRedis
 from tests.test_sessions.conftest import (
     AGENT_KEY,
     FakeAgentServer,
     FakeHealth,
-    FakeInvoices,
     FakeSearch,
     add,
     agent,
-    make_invoice,
     make_job,
     make_session,
     outbox_types,
@@ -46,7 +51,6 @@ COMMANDS: dict[str, dict[str, Any]] = {
     "SEARCH_AGENT": {"message": "summarize this"},
     "CONNECT_AGENT": {"agent_id": "AGENT"},
     "SERVICE_AGENT": {"command": "summarize", "arguments": {"document": "hi"}},
-    "PAYMENT_SUCCESSFUL": {"invoice_id": str(uuid.uuid4())},
     "ACCEPT": {"job_id": "JOB"},
     "CANCEL": {"job_id": "JOB"},
     "DISPUTE": {"job_id": "JOB", "reason": "WRONG_RESULT", "description": "Not it"},
@@ -196,7 +200,9 @@ async def test_connect_binds_the_agent_and_signs_the_handshake(
     assert body["reconnect_url"].endswith(f"/api/agent-sessions/{session.id}/token")
     assert any(k.startswith("ws_jti:") for k in fake_redis.values), "single-use jti stored"
     stored = await reload(factory, Agent, world["agent"].id)
-    assert stored.capabilities_cache == {"message": "I summarize."}
+    assert stored.capabilities_cache["schema_version"] == 2
+    assert connect["data"]["payment_options"]["chains"] == ["ARC"]
+    assert connect["data"]["actions"][0]["pricing"]["amount"] == "0.5"
 
 
 @pytest.mark.parametrize("status", [AgentStatus.PENDING, AgentStatus.SUSPENDED, AgentStatus.PAUSED])
@@ -322,72 +328,155 @@ async def test_two_jobs_run_one_after_another(
     assert [(j.seq, j.status) for j in jobs] == [(1, JobStatus.ACCEPTED), (2, JobStatus.CREATED)]
 
 
-# ── Payment (unchanged flow until Phase 7) ────────────────────────────────────
+# ── Payment (protocol v2, Phase 7) ────────────────────────────────────────────
 
 
-async def test_payment_request_and_confirmation_move_the_job(
-    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
-) -> None:
+def payment(amount: str = "0.5", **extra: Any) -> str:
+    items = [{"kind": "SERVICE_FEE", "amount": amount, "token": "USDC"}]
+    return json.dumps(
+        {"type": "PAYMENT", "data": {"items": items, "description": "Summary", **extra}}
+    )
+
+
+async def last_service_error(factory: Factory, session_id: uuid.UUID) -> dict[str, Any]:
+    errors = [m for m in await to_service(factory, session_id) if m.get("type") == "ERROR"]
+    assert errors, "expected an ERROR to the service agent"
+    return dict(errors[-1]["data"])
+
+
+async def requested(orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]) -> Session:
     session = await connected(factory, world)
     await orch.handle_user_message(session.id, msg("SERVICE_AGENT"))
-    await orch.handle_service_message(
-        session.id,
-        json.dumps({"type": "PAYMENT", "data": {"amount": "0.5", "description": "Summary"}}),
-    )
+    return session
+
+
+async def test_payment_issues_an_invoice_and_payment_required(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+
+    await orch.handle_service_message(session.id, payment())
+
     async with factory() as db:
         job = await db.scalar(select(Job).where(Job.session_id == session.id))
+        invoice = await db.scalar(select(Invoice).where(Invoice.job_id == job.id))
     assert job.status == JobStatus.AWAITING_PAYMENT
-    payment = (await to_user(factory, session.id))[-1]
-    assert payment["type"] == "PAYMENT" and payment["data"]["job_id"] == str(job.id)
-    invoice_id = payment["data"]["payment_info"]["invoice_id"]
-
-    await orch.handle_user_message(
-        session.id, msg("PAYMENT_SUCCESSFUL", {"invoice_id": invoice_id})
+    assert (invoice.chain.value, int(invoice.total_base), invoice.status) == (
+        "ARC",
+        500_000,
+        InvoiceStatus.PENDING,
     )
+    required = (await to_user(factory, session.id))[-1]
+    assert required["type"] == "PAYMENT_REQUIRED"
+    data = required["data"]
+    assert (data["invoice_id"], data["total"], data["chain"]) == (str(invoice.id), "0.5", "ARC")
+    assert data["deposit_target"]["address"].startswith("0x")
+    assert data["payment_uri"].startswith("ethereum:")
+    assert (await reload(factory, Session, session.id)).payment_chain == "ARC", "the only option"
+    assert {"invoice.created", "notify:invoice_generated"} <= set(await outbox_types(factory))
 
-    job = await reload(factory, Job, job.id)
+
+async def test_a_fixed_price_must_match(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+
+    await orch.handle_service_message(session.id, payment("0.75"))
+
+    assert (await last_service_error(factory, session.id))["error_type"] == "PRICE_MISMATCH"
+    async with factory() as db:
+        assert await db.scalar(select(Invoice.id)) is None
+        job = await db.scalar(select(Job).where(Job.session_id == session.id))
+    assert job.status == JobStatus.CREATED
+
+
+async def test_a_chain_the_action_does_not_accept_is_refused(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+    async with factory() as db:
+        row = await db.get(Session, session.id)
+        row.payment_chain = "SOLANA"
+        await db.commit()
+
+    await orch.handle_service_message(session.id, payment())
+
+    assert (await last_service_error(factory, session.id))["error_type"] == "CHAIN_NOT_ACCEPTED"
+
+
+async def test_the_old_payment_shape_is_rejected(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+    old = {"amount": "0.5", "address": "0xMINE", "description": "Summary"}
+
+    await orch.handle_service_message(session.id, json.dumps({"type": "PAYMENT", "data": old}))
+
+    assert (await last_service_error(factory, session.id))["error_type"] == "validation_error"
+
+
+async def test_a_new_payment_replaces_an_unpaid_invoice(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+    await orch.handle_service_message(session.id, payment())
+    await orch.handle_service_message(session.id, payment())
+
+    async with factory() as db:
+        first, second = list(await db.scalars(select(Invoice).order_by(Invoice.created_at)))
+    assert (first.status, first.replaced_by_id) == (InvoiceStatus.CANCELLED, second.id)
+    assert second.status == InvoiceStatus.PENDING
+
+
+async def test_a_deposit_pays_the_invoice_and_both_agents_hear_it(
+    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
+) -> None:
+    session = await requested(orch, factory, world)
+    await orch.handle_service_message(session.id, payment())
+    target = (await to_user(factory, session.id))[-1]["data"]["deposit_target"]
+    async with factory() as db:
+        await platform_settings.set(db, SIM_CONFIRM_DELAY_SECONDS, 0, reason="tests")
+        await sim_state.record_transfer(
+            db,
+            chain=Chain.ARC,
+            from_address="0x" + "11" * 20,
+            to_address=target["address"],
+            to_ref="",
+            token="USDC",
+            amount=500_000,
+            external=True,
+        )
+        await db.commit()
+
+    indexer = SimulatedIndexer(Chain.ARC, factory)
+    await indexer.sweep(DepositWriter(factory))  # settles and stores it FINAL
+    assert await match_pending(factory=factory) == 1
+
+    async with factory() as db:
+        job = await db.scalar(select(Job).where(Job.session_id == session.id))
+        invoice = await db.scalar(select(Invoice).where(Invoice.job_id == job.id))
     assert job.status == JobStatus.IN_PROGRESS and job.paid_at is not None
-    assert (await to_user(factory, session.id))[-1]["type"] == "PAYMENT_SUCCESSFUL"
-    assert (await to_service(factory, session.id))[-1] == {
-        "command": "payment_confirmed",
-        "arguments": {"invoice_id": invoice_id},
-        "job_id": str(job.id),
+    assert invoice.status == InvoiceStatus.PAID
+    confirmed = {"invoice_id": str(invoice.id), "job_id": str(job.id)}
+    assert (await to_user(factory, session.id))[-1] == {
+        "type": "PAYMENT_CONFIRMED",
+        "data": confirmed,
     }
+    assert (await to_service(factory, session.id))[-1] == {
+        "type": "PAYMENT_CONFIRMED",
+        "data": confirmed,
+    }
+    assert "invoice.paid" in await outbox_types(factory)
 
 
-async def test_unpaid_invoice_leaves_the_job_waiting(
+async def test_payment_successful_is_gone(
     orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
 ) -> None:
-    session = await connected(factory, world)
-    job = await make_job(factory, session, JobStatus.AWAITING_PAYMENT)
-    await _in_job(factory, session)
-    invoice = await make_invoice(factory, job)
-    invoices: FakeInvoices = orch._invoice_service  # type: ignore[assignment]
-    invoices.paid = False
+    session = await requested(orch, factory, world)
 
-    await orch.handle_user_message(
-        session.id, msg("PAYMENT_SUCCESSFUL", {"invoice_id": str(invoice.id)})
-    )
+    await orch.handle_user_message(session.id, msg("PAYMENT_SUCCESSFUL", {"invoice_id": "x"}))
 
-    assert (await reload(factory, Job, job.id)).status == JobStatus.AWAITING_PAYMENT
-    assert "not yet received" in (await last_error(factory, session.id))["message"]
-
-
-async def test_an_invoice_of_another_job_is_rejected(
-    orch: OrchestratorAgent, factory: Factory, world: dict[str, Any]
-) -> None:
-    session = await connected(factory, world)
-    await make_job(factory, session, JobStatus.AWAITING_PAYMENT)
-    await _in_job(factory, session)
-    other_session = await connected(factory, world)
-    other_job = await make_job(factory, other_session, JobStatus.AWAITING_PAYMENT)
-    foreign = await make_invoice(factory, other_job)
-
-    await orch.handle_user_message(
-        session.id, msg("PAYMENT_SUCCESSFUL", {"invoice_id": str(foreign.id)})
-    )
-
-    assert (await last_error(factory, session.id))["error_type"] == "not_found_error"
+    assert (await last_error(factory, session.id))["error_type"] == "validation_error"
 
 
 async def _in_job(factory: Factory, session: Session) -> None:
@@ -585,8 +674,6 @@ async def test_close_never_pays_out(
 
     row = await reload(factory, Session, session.id)
     assert (row.phase, row.close_reason) == (SessionPhase.CLOSED, "USER")
-    invoices: FakeInvoices = orch._invoice_service  # type: ignore[assignment]
-    assert invoices.disbursed == []
     assert "job.accepted" not in await outbox_types(factory)
     assert (await to_user(factory, session.id))[-1]["type"] == "SESSION_CLOSED"
     assert (await to_service(factory, session.id))[-1]["type"] == "SESSION_CLOSED"

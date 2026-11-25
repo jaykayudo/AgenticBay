@@ -79,6 +79,7 @@ class MarketplaceSearchHit(APIModel):
     relevance_score: float = Field(alias="relevanceScore")
     match_reason: str = Field(alias="matchReason")
     payable_chains: list[str] = Field(default_factory=list, alias="payableChains")
+    price_range: dict[str, Any] | None = Field(default=None, alias="priceRange")
 
 
 class MarketplaceSearchResponse(APIModel):
@@ -203,10 +204,11 @@ async def get_marketplace_agent_detail(
 async def search_marketplace(
     q: str = Query(min_length=1),
     limit: int = Query(default=10, ge=1, le=50),
+    chain: str | None = Query(default=None, description="Only agents payable on this chain"),
     db: AsyncSession = Depends(get_session),
 ) -> MarketplaceSearchResponse:
     try:
-        result = await SearchService(db).search(query=q, limit=limit)
+        result = await SearchService(db).search(query=q, limit=limit, chain=chain)
     except MarketplaceSearchError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -220,6 +222,7 @@ async def search_marketplace(
                 relevanceScore=hit.relevance_score,
                 matchReason=hit.match_reason,
                 payableChains=list(hit.payable_chains),
+                priceRange=hit.price_range,
             )
             for hit in result.results
         ],

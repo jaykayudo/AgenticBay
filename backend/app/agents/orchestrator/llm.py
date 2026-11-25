@@ -10,14 +10,6 @@ logger = logging.getLogger(__name__)
 
 _CODE_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 
-_DEFAULT_PAYMENT_COMMAND: dict[str, Any] = {
-    "command": "PAYMENT_SUCCESSFUL",
-    "arguments_template": {
-        "invoice_id": "<invoice_id>",
-        "invoice_contract": "<contract_address>",
-    },
-}
-
 
 class OrchestratorLLM:
     """
@@ -149,56 +141,6 @@ class OrchestratorLLM:
         return reranked
 
     # ──────────────────────────────────────────
-    # 3. PAYMENT SUCCESS COMMAND FINDER
-    # ──────────────────────────────────────────
-    async def find_payment_success_command(self, capabilities: str) -> dict[str, Any]:
-        """Read a capability document and find the command that tells the agent a payment succeeded."""
-        raw = await self._ask(
-            system="""
-                You are analyzing a service agent's capability document.
-                Your job is to find the command the agent uses to
-                receive payment confirmation.
-
-                Look for any mention of:
-                - PAYMENT_SUCCESSFUL
-                - payment confirmed
-                - payment done
-                - payment received
-
-                Return JSON in this exact format:
-                {
-                  "command": "the_command_name",
-                  "arguments_template": {
-                    "argument_name": "placeholder"
-                  }
-                }
-
-                If no specific payment confirmation command is documented,
-                default to:
-                {
-                  "command": "PAYMENT_SUCCESSFUL",
-                  "arguments_template": {
-                    "invoice_id": "<invoice_id>",
-                    "invoice_contract": "<contract_address>"
-                  }
-                }
-
-                Return ONLY the JSON, no other text.
-            """,
-            prompt=f"Capability document:\n\n{capabilities}",
-            max_tokens=1024,
-        )
-
-        try:
-            result = self._parse_json(raw)
-        except json.JSONDecodeError:
-            result = None
-        if not isinstance(result, dict) or "command" not in result:
-            logger.error("Failed to parse payment command response: %s", raw)
-            return {**_DEFAULT_PAYMENT_COMMAND}
-        return result
-
-    # ──────────────────────────────────────────
     # 4. ORCHESTRATOR SUGGESTION TEXT
     # ──────────────────────────────────────────
     async def generate_search_suggestion(
@@ -261,7 +203,6 @@ class OrchestratorLLM:
                 - SEARCH_AGENT     → user wants to find an agent
                 - CONNECT_AGENT    → user wants to connect to a specific agent
                 - SERVICE_AGENT    → user wants to send a command to the connected agent
-                - PAYMENT_SUCCESSFUL → user has made a payment
                 - CLOSE            → user wants to end the session
                 - UNKNOWN          → cannot determine intent
 

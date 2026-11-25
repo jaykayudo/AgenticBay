@@ -7,7 +7,6 @@ scripted text and records each request), so no real LLM API is ever called.
 Covers:
   enrich_search_query  — strips whitespace, forwards raw query, requests temperature 0
   rerank_agents        — empty list, sorting by score, JSON parse fallback, merges match_reason
-  find_payment_success_command — happy path, JSON parse fallback → default command
   JSON parsing         — tolerates ```json fenced output from non-Claude models
   provider wiring      — defaults to the configured provider
 """
@@ -211,58 +210,6 @@ async def test_rerank_agents_skips_ids_not_in_original_list() -> None:
 
     assert len(result) == 1
     assert result[0]["id"] == "real-id"
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# find_payment_success_command
-# ═══════════════════════════════════════════════════════════════════════════════
-
-
-async def test_find_payment_success_command_returns_parsed_command() -> None:
-    expected = {
-        "command": "CONFIRM_PAYMENT",
-        "arguments_template": {"invoice_id": "<invoice_id>"},
-    }
-    llm, _ = _make_llm(json.dumps(expected))
-
-    result = await llm.find_payment_success_command("capability document text")
-
-    assert result["command"] == "CONFIRM_PAYMENT"
-    assert "invoice_id" in result["arguments_template"]
-
-
-async def test_find_payment_success_command_passes_capabilities_to_llm() -> None:
-    caps = "PAYMENT_SUCCESSFUL command: send invoice_id and contract address"
-    llm, provider = _make_llm(json.dumps({"command": "X", "arguments_template": {}}))
-
-    await llm.find_payment_success_command(caps)
-
-    assert caps in provider.calls[0]["messages"][0].content
-
-
-async def test_find_payment_success_command_defaults_on_json_parse_error() -> None:
-    llm, _ = _make_llm("this is not valid JSON!!!")
-
-    result = await llm.find_payment_success_command("caps doc")
-
-    assert result["command"] == "PAYMENT_SUCCESSFUL"
-    assert "invoice_id" in result["arguments_template"]
-
-
-async def test_find_payment_success_command_defaults_when_command_missing() -> None:
-    llm, _ = _make_llm(json.dumps({"arguments_template": {}}))
-
-    result = await llm.find_payment_success_command("caps doc")
-
-    assert result["command"] == "PAYMENT_SUCCESSFUL"
-
-
-async def test_find_payment_success_command_default_has_invoice_contract() -> None:
-    llm, _ = _make_llm("bad output")
-
-    result = await llm.find_payment_success_command("caps")
-
-    assert "invoice_contract" in result["arguments_template"]
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.services.agent_probe import AgentProbeClient, ConnectCheckResult
+from app.services.capabilities import CapabilitiesError, parse_capabilities
 from app.services.health_client import HealthCheckResult
 
 
@@ -84,6 +85,10 @@ class AgentValidator:
             capabilities = await probe.fetch_capabilities()
             if not capabilities.ok or capabilities.capabilities is None:
                 raise AgentValidationError(capabilities.reason or "GET /capabilities failed.")
+            try:
+                parse_capabilities(capabilities.capabilities)
+            except CapabilitiesError as exc:
+                raise AgentValidationError(str(exc)) from exc
 
             connect = await probe.check_connect()
             if not connect.ok:

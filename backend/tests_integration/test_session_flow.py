@@ -39,6 +39,18 @@ from app.sessions.outbound import Outbound, unit_of_work
 from app.sessions.relay import SessionRelay, session_relay
 
 KEY = "integration-agent-key"
+CAPABILITIES = {
+    "schema_version": 2,
+    "message": "I summarize.",
+    "actions": [
+        {
+            "command": "summarize",
+            "description": "d",
+            "pricing": {"model": "FIXED", "amount": "0.5", "token": "USDC"},
+            "accepted_payment": [{"chain": "ARC", "token": "USDC"}],
+        }
+    ],
+}
 
 
 class Health:
@@ -49,15 +61,10 @@ class Health:
         return None
 
 
-class Invoices:
-    async def disburse_session_invoices(self, session_id: str) -> list[Any]:
-        raise AssertionError("CLOSE must never pay out")
-
-
 def agent_http() -> httpx.AsyncClient:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/capabilities":
-            return httpx.Response(200, json={"message": "I summarize."})
+            return httpx.Response(200, json=CAPABILITIES)
         return httpx.Response(200, json={"status": "connected"})
 
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -142,7 +149,6 @@ async def test_two_jobs_then_close_with_redis_flushed_between_steps(people: dict
 
     orch = OrchestratorAgent(
         health_client=Health(),  # type: ignore[arg-type]
-        invoice_service=Invoices(),  # type: ignore[arg-type]
         http_client=agent_http(),
     )
     to_ua: list[dict[str, Any]] = []

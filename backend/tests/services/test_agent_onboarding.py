@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.agents import Agent, AgentStatus
+from app.models.agents import Agent, AgentAction, AgentStatus
 from app.payments.payout import active_addresses, add_address, payable_chains
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_probe import ConnectCheckResult
@@ -28,6 +29,20 @@ HEALTHY = HealthCheckResult(
 )
 
 
+CAPABILITIES = {
+    "schema_version": 2,
+    "message": "I can summarize documents.",
+    "actions": [
+        {
+            "command": "summarize",
+            "description": "Summarize a document",
+            "pricing": {"model": "FIXED", "amount": "0.5", "token": "USDC"},
+            "accepted_payment": [{"chain": "ARC", "token": "USDC"}],
+        }
+    ],
+}
+
+
 class FakeValidator:
     def __init__(self, error: str | None = None) -> None:
         self.error = error
@@ -40,7 +55,7 @@ class FakeValidator:
         return AgentVerificationResult(
             base_url=base_url,
             health=HEALTHY,
-            capabilities={"message": "caps"},
+            capabilities=CAPABILITIES,
             connect=ConnectCheckResult(True, True, True, None, "probe-x", 5.0),
         )
 
@@ -108,7 +123,19 @@ async def test_verify_uses_the_listing_key_and_moves_to_pending(db_session: Asyn
 
     assert validator.verified == [(agent.base_url, agent.orchestrator_api_key)]
     assert verified.status == AgentStatus.PENDING
-    assert verified.capabilities_cache == {"message": "caps"}
+    assert verified.capabilities_cache == CAPABILITIES
+    (action,) = list(
+        await db_session.scalars(
+            select(AgentAction).where(
+                AgentAction.agent_id == agent.id, AgentAction.is_active.is_(True)
+            )
+        )
+    )
+    assert (action.name, action.pricing["amount"], action.accepted_payment) == (
+        "summarize",
+        "0.5",
+        [{"chain": "ARC", "token": "USDC"}],
+    )
     assert verified.agent_version == "3.1.0"
     assert index.calls == [("sync_status", agent.id, AgentStatus.PENDING)]
 

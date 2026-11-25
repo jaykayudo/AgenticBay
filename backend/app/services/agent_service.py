@@ -22,7 +22,18 @@ from app.payments.payout import (
 from app.payments.registry import enabled_chains
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_index_service import AgentIndexService
-from app.services.agent_validator import AgentPrecheckResult, AgentValidator, normalize_base_url
+from app.services.agent_validator import (
+    AgentPrecheckResult,
+    AgentValidationError,
+    AgentValidator,
+    normalize_base_url,
+)
+from app.services.capabilities import (
+    CapabilitiesError,
+    check_accepted_payment,
+    parse_capabilities,
+    sync_actions,
+)
 
 
 class AgentServiceError(Exception):
@@ -208,7 +219,7 @@ class AgentService:
             if agent.status != AgentStatus.DRAFT:
                 # A verified agent must pass the full check at its new address first.
                 verification = await self.validator.verify(new_base_url, agent.orchestrator_api_key)
-                agent.capabilities_cache = verification.capabilities
+                await self.apply_capabilities(agent, verification.capabilities)
                 agent.agent_version = verification.health.agent_version
             agent.base_url = new_base_url
         if "name" in updates:
@@ -258,7 +269,7 @@ class AgentService:
 
         await self.ensure_payable(agent.id)
         verification = await self.validator.verify(agent.base_url, agent.orchestrator_api_key)
-        agent.capabilities_cache = verification.capabilities
+        await self.apply_capabilities(agent, verification.capabilities)
         agent.agent_version = verification.health.agent_version
         agent.status = AgentStatus.PENDING
         await self.index_service.sync_status(agent)
@@ -288,6 +299,16 @@ class AgentService:
         if updated_agent is None:
             raise AgentNotFoundError("Agent was updated but could not be reloaded.")
         return updated_agent
+
+    async def apply_capabilities(self, agent: Agent, document: dict[str, Any]) -> None:
+        """Validate capabilities v2 against the payout chains and store its actions."""
+        try:
+            capabilities = parse_capabilities(document)
+            payout_chains = {p.chain for p in await active_addresses(self.db, agent.id)}
+            check_accepted_payment(capabilities, payout_chains)
+        except CapabilitiesError as exc:
+            raise AgentValidationError(str(exc)) from exc
+        await sync_actions(self.db, agent, capabilities)
 
     async def ensure_payable(self, agent_id: uuid.UUID) -> None:
         """Recheck the agent's payout addresses; raise unless one is READY on an enabled chain.
