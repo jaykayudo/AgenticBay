@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import re
 import uuid
-from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-import aiohttp
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -14,10 +12,17 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.users import User
+from app.payments.payout import (
+    PayoutAddressError,
+    active_addresses,
+    add_address,
+    check_readiness,
+    payable_chains,
+)
+from app.payments.registry import enabled_chains
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_index_service import AgentIndexService
 from app.services.agent_validator import AgentPrecheckResult, AgentValidator, normalize_base_url
-from app.services.circle_client import CircleClient
 
 
 class AgentServiceError(Exception):
@@ -36,8 +41,8 @@ class AgentConflictError(AgentServiceError):
     """Raised when an agent slug or base URL conflicts with another listing."""
 
 
-class AgentWalletProvisionError(AgentServiceError):
-    """Raised when Circle wallet provisioning fails."""
+class AgentPayoutAddressError(AgentServiceError):
+    """A payout address is invalid, or none can receive payments (C-2)."""
 
 
 class AgentImageUploadError(AgentServiceError):
@@ -46,14 +51,6 @@ class AgentImageUploadError(AgentServiceError):
 
 class AgentStateError(AgentServiceError):
     """Raised when an operation is not allowed in the agent's current status."""
-
-
-@dataclass(frozen=True)
-class AgentWallet:
-    """The Circle wallet that receives an agent's payouts."""
-
-    circle_wallet_id: str
-    wallet_address: str
 
 
 class ProfileImageStorage:
@@ -79,33 +76,6 @@ class ProfileImageStorage:
         return f"{cdn_base_url}/{agent_slug}/profile-image"
 
 
-class AgentWalletService:
-    """Creates agents' Circle payout wallets."""
-
-    def __init__(self, circle: CircleClient | None = None) -> None:
-        self.circle = circle or CircleClient()
-
-    async def create_wallet(self, *, agent_name: str) -> AgentWallet:
-        """Create a Circle developer wallet for the agent's payouts."""
-        try:
-            wallet = await self.circle.create_developer_wallet(
-                wallet_set_id=settings.CIRCLE_WALLET_SET_ID,
-                blockchain=settings.BLOCKCHAIN,
-                name=f"{agent_name} payout wallet",
-            )
-        except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as exc:
-            raise AgentWalletProvisionError("Circle wallet could not be created.") from exc
-
-        wallet_id = str(wallet.get("id") or "")
-        wallet_address = str(wallet.get("address") or "")
-        if not wallet_id or not wallet_address:
-            raise AgentWalletProvisionError(
-                "Circle wallet response did not include id and address."
-            )
-
-        return AgentWallet(circle_wallet_id=wallet_id, wallet_address=wallet_address)
-
-
 def build_slug(name: str) -> str:
     """A URL slug from the agent's name, or a random one if the name has no usable characters."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
@@ -120,13 +90,11 @@ class AgentService:
         db: AsyncSession,
         *,
         validator: AgentValidator | None = None,
-        wallet_service: AgentWalletService | None = None,
         index_service: AgentIndexService | None = None,
         image_storage: ProfileImageStorage | None = None,
     ) -> None:
         self.db = db
         self.validator = validator or AgentValidator()
-        self.wallet_service = wallet_service or AgentWalletService()
         self.index_service = index_service or AgentIndexService(db)
         self.image_storage = image_storage or ProfileImageStorage()
 
@@ -160,7 +128,6 @@ class AgentService:
         slug = payload.slug or build_slug(payload.name)
         await self._ensure_unique_listing(slug=slug, base_url=base_url)
 
-        wallet = await self.wallet_service.create_wallet(agent_name=payload.name)
         profile_image_url = await self.image_storage.upload(
             agent_slug=slug,
             image_url=str(payload.profile_image_url) if payload.profile_image_url else None,
@@ -179,8 +146,6 @@ class AgentService:
             status=AgentStatus.DRAFT,
             categories=payload.categories,
             tags=payload.tags,
-            circle_wallet_id=wallet.circle_wallet_id,
-            wallet_address=wallet.wallet_address,
             capabilities_cache=None,
             pricing_summary=payload.pricing_summary,
         )
@@ -204,6 +169,21 @@ class AgentService:
                     is_active=True,
                 )
             )
+
+        # Payout addresses can come now or later; verify needs one READY (C-2).
+        for entry in payload.payout_addresses:
+            try:
+                await add_address(
+                    self.db,
+                    agent.id,
+                    chain=entry.chain,
+                    token=entry.token,
+                    address=entry.address,
+                    generated_in_browser=entry.generated_in_browser,
+                    user_id=owner.id,
+                )
+            except PayoutAddressError as exc:
+                raise AgentPayoutAddressError(str(exc)) from exc
 
         # Indexed with its real status (DRAFT); search only returns ACTIVE rows.
         agent.embedding_id = await self.index_service.index(agent)
@@ -276,6 +256,7 @@ class AgentService:
         if agent.status != AgentStatus.DRAFT:
             raise AgentStateError("Only DRAFT agents can be verified.")
 
+        await self.ensure_payable(agent.id)
         verification = await self.validator.verify(agent.base_url, agent.orchestrator_api_key)
         agent.capabilities_cache = verification.capabilities
         agent.agent_version = verification.health.agent_version
@@ -308,14 +289,26 @@ class AgentService:
             raise AgentNotFoundError("Agent was updated but could not be reloaded.")
         return updated_agent
 
-    async def get_wallet(self, agent_id: uuid.UUID) -> AgentWallet:
-        """The agent's payout wallet, or raise AgentNotFoundError if it has none."""
-        agent = await self.get_agent(agent_id)
-        if not agent.circle_wallet_id or not agent.wallet_address:
-            raise AgentNotFoundError("Agent wallet is not available.")
-        return AgentWallet(
-            circle_wallet_id=agent.circle_wallet_id, wallet_address=agent.wallet_address
+    async def ensure_payable(self, agent_id: uuid.UUID) -> None:
+        """Recheck the agent's payout addresses; raise unless one is READY on an enabled chain.
+
+        The error names each address and what to fix (C-2: checked at verify).
+        """
+        addresses = await active_addresses(self.db, agent_id)
+        for payout in addresses:
+            await check_readiness(self.db, payout)
+        if await payable_chains(self.db, agent_id):
+            return
+        if not addresses:
+            raise AgentPayoutAddressError(
+                "Add a payout address on an enabled chain ("
+                + ", ".join(c.value for c in enabled_chains())
+                + ") before verifying."
+            )
+        problems = "; ".join(
+            f"{p.chain.value} {p.token} {p.address}: {p.readiness_detail}" for p in addresses
         )
+        raise AgentPayoutAddressError(f"No payout address can receive payments yet. {problems}")
 
     async def get_analytics_summary(self, agent_id: uuid.UUID) -> dict[str, Any]:
         """Headline numbers for the agent's dashboard."""

@@ -22,6 +22,15 @@ class AgentActionInput(APIModel):
     price_usdc: Decimal | None = Field(default=None, ge=0, alias="priceUsdc")
 
 
+class PayoutAddressInput(APIModel):
+    """An external payout address (generated in the browser or the owner's wallet)."""
+
+    chain: str
+    token: str = "USDC"
+    address: str = Field(min_length=1, max_length=128)
+    generated_in_browser: bool = Field(default=False, alias="generatedInBrowser")
+
+
 class AgentSubmitRequest(APIModel):
     name: str = Field(min_length=1, max_length=100)
     slug: str | None = Field(default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -34,6 +43,10 @@ class AgentSubmitRequest(APIModel):
     tags: list[str] = Field(default_factory=list)
     pricing_summary: dict[str, Any] = Field(default_factory=dict, alias="pricingSummary")
     actions: list[AgentActionInput] = Field(default_factory=list)
+    # Optional now; verify needs at least one READY (C-2)
+    payout_addresses: list[PayoutAddressInput] = Field(
+        default_factory=list, alias="payoutAddresses"
+    )
 
 
 class AgentUpdateRequest(APIModel):

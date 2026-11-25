@@ -1,0 +1,5 @@
+Subject: {{ agent_name }}: {{ action }}
+
+{{ detail }}
+
+Open your agent dashboard: {{ frontend_url }}/agents/{{ agent_id }}

@@ -129,6 +129,12 @@ SAMPLE_DATA: dict[str, dict[str, Any]] = {
     },
 }
 SAMPLE_DATA["acceptance_window_ending"] = SAMPLE_DATA["job_delivered"]
+SAMPLE_DATA["agent_action_required"] = {
+    "agent_id": "a",
+    "agent_name": "Summarizer",
+    "action": "Add a payout address",
+    "detail": "Hidden from search until it can be paid.",
+}
 SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
 
 

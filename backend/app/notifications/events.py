@@ -139,6 +139,15 @@ _EVENTS = [
         ),
         high_priority=True,
     ),
+    EventSpec(
+        "agent_action_required",
+        Category.JOBS,
+        _ALL,
+        NotificationType.AGENT_ACTION_REQUIRED,
+        inapp_title="{{ agent_name }}: {{ action }}",
+        inapp_body="{{ detail }}",
+        high_priority=True,
+    ),
     # Jobs and sessions (Phase 5)
     EventSpec(
         "job_delivered",

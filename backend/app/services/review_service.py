@@ -14,7 +14,6 @@ from app.models.jobs import Job
 from app.models.users import User, UserStatus
 from app.notifications.sender import NotificationSender
 from app.services.agent_index_service import AgentIndexService
-from app.services.agent_service import AgentWalletService
 
 
 class ReviewServiceError(Exception):
@@ -36,11 +35,9 @@ class ReviewService:
         self,
         db: AsyncSession,
         *,
-        wallet_service: AgentWalletService | None = None,
         index_service: AgentIndexService | None = None,
     ) -> None:
         self.db = db
-        self.wallet_service = wallet_service or AgentWalletService()
         self.index_service = index_service or AgentIndexService(db)
 
     async def pending_agents(self) -> list[Agent]:
@@ -61,17 +58,13 @@ class ReviewService:
         return agent
 
     async def approve_agent(self, agent_id: uuid.UUID, admin: AdminUser) -> Agent:
-        """Approve a PENDING agent: ensure its payout wallet, make it ACTIVE and searchable, and
-        notify the owner.
+        """Approve a PENDING agent: make it ACTIVE and searchable, and notify the owner.
+
+        Payouts go to the owner's external addresses (D-36); none is created here.
         """
         del admin
         agent = await self.review_detail(agent_id)
         self._ensure_pending(agent)
-        if not agent.circle_wallet_id or not agent.wallet_address:
-            wallet = await self.wallet_service.create_wallet(agent_name=agent.name)
-            agent.circle_wallet_id = wallet.circle_wallet_id
-            agent.wallet_address = wallet.wallet_address
-
         agent.status = AgentStatus.ACTIVE
         # Upsert (not just sync) so an agent whose index row is missing still becomes searchable.
         agent.embedding_id = await self.index_service.index(agent)

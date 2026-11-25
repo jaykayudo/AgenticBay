@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from redis.exceptions import RedisError
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -17,7 +17,10 @@ from app.core.redis import RedisCache
 from app.models.agents import Agent, AgentAction, AgentStatus
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
+from app.models.payments import AgentPayoutAddress
 from app.models.reviews import Review, ReviewStatus
+from app.payments.core.enums import ReadinessStatus
+from app.payments.registry import enabled_chains
 
 MarketplaceSort = Literal["relevance", "rating", "price_asc", "price_desc", "jobs"]
 
@@ -55,6 +58,7 @@ class MarketplaceSearchHit:
     agent: Agent
     relevance_score: float
     match_reason: str
+    payable_chains: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,16 @@ def speed_limit_seconds(speed: str | None) -> int | None:
         "three_to_seven_days": 7 * 24 * 60 * 60,
     }
     return limits.get(speed or "")
+
+
+def payable_agent_clause() -> ColumnElement[bool]:
+    """Agents with an active READY payout address on an enabled chain (D-45)."""
+    return exists().where(
+        AgentPayoutAddress.agent_id == Agent.id,
+        AgentPayoutAddress.replaced_at.is_(None),
+        AgentPayoutAddress.readiness_status == ReadinessStatus.READY,
+        AgentPayoutAddress.chain.in_(enabled_chains()),
+    )
 
 
 class SearchService:
@@ -197,13 +211,16 @@ class SearchService:
                 str(agent.id): max(0.3, 0.72 - (index * 0.04)) for index, agent in enumerate(agents)
             }
 
+        chains = await self._payable_chains([agent.id for agent in agents[:limit]])
         ranked_hits = [
             MarketplaceSearchHit(
                 agent=agent,
                 relevance_score=round(hits_by_id.get(str(agent.id), 0), 4),
                 match_reason=self.build_match_reason(agent, normalized_query),
+                payable_chains=tuple(chains.get(agent.id, [])),
             )
             for agent in agents[:limit]
+            if chains.get(agent.id)
         ]
 
         return MarketplaceSearchResult(
@@ -214,6 +231,25 @@ class SearchService:
             ),
             results=ranked_hits,
         )
+
+    async def _payable_chains(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+        """Each agent's payable chains (enabled chains with an active READY address)."""
+        if not agent_ids:
+            return {}
+        rows = await self.db.execute(
+            select(AgentPayoutAddress.agent_id, AgentPayoutAddress.chain)
+            .where(
+                AgentPayoutAddress.agent_id.in_(agent_ids),
+                AgentPayoutAddress.replaced_at.is_(None),
+                AgentPayoutAddress.readiness_status == ReadinessStatus.READY,
+                AgentPayoutAddress.chain.in_(enabled_chains()),
+            )
+            .distinct()
+        )
+        out: dict[uuid.UUID, list[str]] = {}
+        for agent_id, chain in rows:
+            out.setdefault(agent_id, []).append(chain.value)
+        return {k: sorted(v) for k, v in out.items()}
 
     async def categories(self) -> list[dict[str, Any]]:
         """Active-agent counts per category (cached in Redis)."""
@@ -424,6 +460,7 @@ class SearchService:
             .where(
                 Agent.status == AgentStatus.ACTIVE,
                 or_(Agent.name.ilike(pattern), Agent.description.ilike(pattern)),
+                payable_agent_clause(),
             )
             .order_by(Agent.avg_rating.desc(), Agent.total_jobs.desc())
             .limit(limit)

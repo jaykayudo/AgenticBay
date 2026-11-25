@@ -19,6 +19,7 @@ wallets bootstrap-platform --chain C
 wallets bootstrap-escrow --chain C --count N
                               Add N pooled escrow addresses (Arc, Solana) or create the
                               shared escrow account (Stellar).
+agents notify-missing-payout  Tell owners of ACTIVE agents without a READY payout address.
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
 admin create EMAIL --role R [--password-stdin]
@@ -55,12 +56,15 @@ from app.core.platform_settings import (
     platform_settings,
 )
 from app.models.admin import AdminRole, AdminUser
+from app.models.agents import Agent, AgentStatus
 from app.models.payments import CustodyWallet
 from app.notifications.push import generate_vapid_keys
+from app.notifications.sender import NotificationSender
 from app.outbox.dispatcher import list_failed, retry_failed
 from app.payments.core.enums import Chain
 from app.payments.custody.service import bootstrap_escrow, bootstrap_platform
 from app.payments.keys.rotation import rotate_master_key
+from app.payments.payout import payable_chains
 from app.payments.registry import ChainConfigError, ChainUnavailableError
 from app.services.agent_index_service import RESYNC_ALL_STATUSES, reindex_embeddings
 
@@ -182,6 +186,30 @@ async def wallets_bootstrap(action: str, chain: str, count: int) -> int:
     return 0
 
 
+async def agents_notify_missing_payout() -> int:
+    """Notify owners of ACTIVE agents with no payable chain (rollout of Phase 6, A1)."""
+    count = 0
+    async with AsyncSessionLocal() as db:
+        agents = list(await db.scalars(select(Agent).where(Agent.status == AgentStatus.ACTIVE)))
+        for agent in agents:
+            if await payable_chains(db, agent.id):
+                continue
+            NotificationSender(db).agent_action_required(
+                agent.owner_id,
+                agent_id=agent.id,
+                agent_name=agent.name,
+                action="Add a payout address",
+                detail=(
+                    "Your agent is hidden from search until it has a payout address that "
+                    "can receive USDC on an enabled chain."
+                ),
+            )
+            count += 1
+        await db.commit()
+    print(f"notified {count} owner(s)")
+    return 0
+
+
 async def notifications_vapid_keys() -> int:
     """Print a new VAPID key pair as env lines."""
     public, private = generate_vapid_keys()
@@ -270,6 +298,8 @@ def _parser() -> argparse.ArgumentParser:
         wallet_cmd = wallets_cmd.add_parser(name)
         wallet_cmd.add_argument("--chain", required=True, choices=[c.value for c in Chain])
         wallet_cmd.add_argument("--count", type=int, default=5)
+    agents_cmd = commands.add_parser("agents").add_subparsers(dest="action", required=True)
+    agents_cmd.add_parser("notify-missing-payout")
     notifications_cmd = commands.add_parser("notifications").add_subparsers(
         dest="action", required=True
     )
@@ -311,6 +341,8 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
         return keys_generate_master_key()
     if args.command == "wallets":
         return wallets_bootstrap(args.action, args.chain, args.count)
+    if args.command == "agents":
+        return agents_notify_missing_payout()
     if args.command == "outbox":
         return outbox_failed() if args.action == "failed" else outbox_retry(args.event_id)
     if args.action == "list":

@@ -30,9 +30,13 @@ from app.models.base import Base
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job, JobStatus
 from app.models.outbox import OutboxEvent
+from app.models.payments import AgentPayoutAddress
 from app.models.sessions import MessageDirection, Session, SessionMessage, SessionPhase
 from app.models.users import User, UserRole, UserStatus
+from app.payments.core.enums import Chain, ReadinessStatus
+from app.payments.core.types import DepositTarget, PaymentRequest
 from app.services.health_client import HealthCheckResult
+from app.services.invoice_service import CreatedInvoice
 from app.sessions import cache, relay
 from tests.fakes import FakeRedis
 
@@ -123,11 +127,24 @@ def agent(owner: User, key: str | None = None, **kw: Any) -> Agent:
         categories=[],
         tags=[],
         pricing_summary={},
-        wallet_address=f"0x{uuid.uuid4().hex}",
         **kw,
     )
     a.orchestrator_api_key = key or f"key-{uuid.uuid4().hex}"
     return a
+
+
+PAYOUT_ADDRESS = "0x52908400098527886E0F7030069857D2E4169EE7"
+
+
+def payout(a: Agent, chain: Chain = Chain.ARC, ready: bool = True) -> AgentPayoutAddress:
+    """An active payout address (READY unless told otherwise)."""
+    return AgentPayoutAddress(
+        agent_id=a.id,
+        chain=chain,
+        token="USDC",
+        address=PAYOUT_ADDRESS,
+        readiness_status=ReadinessStatus.READY if ready else ReadinessStatus.NOT_READY,
+    )
 
 
 def action(a: Agent, name: str = "summarize", **kw: Any) -> AgentAction:
@@ -156,7 +173,7 @@ async def world(factory: async_sessionmaker[AsyncSession]) -> dict[str, Any]:
     await add(factory, buyer, owner)
     a = agent(owner, key=AGENT_KEY)
     await add(factory, a)
-    await add(factory, action(a, max_duration_minutes=30))
+    await add(factory, action(a, max_duration_minutes=30), payout(a))
     return {"buyer": buyer, "owner": owner, "agent": a}
 
 
@@ -350,16 +367,14 @@ class FakeInvoices:
         self.paid = True
         self.disbursed: list[str] = []
 
-    async def create_invoice(self, **kw: Any) -> tuple[Invoice, Any]:
+    async def create_invoice(self, **kw: Any) -> CreatedInvoice:
         async with self.factory() as db:
             job = await db.get(Job, uuid.UUID(kw["job_id"]))
         assert job is not None
         invoice = await make_invoice(self.factory, job)
-
-        class Wallet:
-            wallet_address = "0xESCROW"
-
-        return invoice, Wallet()
+        target = DepositTarget(Chain.ARC, "0xESCROW", "", uuid.uuid4())
+        request = PaymentRequest(Chain.ARC, "ethereum:usdc", "0xESCROW", "", "0.5", "USDC")
+        return CreatedInvoice(invoice, target, request)
 
     async def confirm_payment(self, invoice_id: str) -> bool:
         return self.paid

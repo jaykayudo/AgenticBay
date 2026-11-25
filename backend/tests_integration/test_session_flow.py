@@ -30,8 +30,10 @@ from app.main import app
 from app.models.agents import Agent, AgentAction, AgentStatus
 from app.models.jobs import Job, JobStatus
 from app.models.outbox import OutboxEvent
+from app.models.payments import AgentPayoutAddress
 from app.models.sessions import Session, SessionPhase
 from app.models.users import User, UserRole, UserStatus
+from app.payments.core.enums import Chain, ReadinessStatus
 from app.services.health_client import HealthCheckResult
 from app.sessions.outbound import Outbound, unit_of_work
 from app.sessions.relay import SessionRelay, session_relay
@@ -91,6 +93,15 @@ async def people() -> AsyncIterator[dict[str, Any]]:
         db.add(agent)
         await db.flush()
         db.add(AgentAction(agent_id=agent.id, name="summarize", description="d", input_schema={}))
+        db.add(  # searchable and connectable only with a READY payout address
+            AgentPayoutAddress(
+                agent_id=agent.id,
+                chain=Chain.ARC,
+                token="USDC",
+                address="0x52908400098527886E0F7030069857D2E4169EE7",
+                readiness_status=ReadinessStatus.READY,
+            )
+        )
         await db.commit()
         ids = {"buyer": buyer, "owner": owner, "agent": agent}
     yield ids

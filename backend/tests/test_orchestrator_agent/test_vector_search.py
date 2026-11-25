@@ -114,6 +114,7 @@ async def test_search_returns_agent_list_on_success() -> None:
             "rating": 4.8,
             "pricing": json.dumps({"analysis": 20}),
             "similarity_score": 0.95,
+            "payable_chains": ["ARC"],
         }
     ]
     ctx, _ = _fake_conn(db_rows)
@@ -154,6 +155,7 @@ async def test_search_parses_jsonb_pricing_string() -> None:
             "rating": 4.0,
             "pricing": '{"task": 10}',  # JSON string as returned by asyncpg
             "similarity_score": 0.8,
+            "payable_chains": ["ARC"],
         }
     ]
     ctx, _ = _fake_conn(db_rows)
@@ -266,5 +268,18 @@ async def test_search_only_compares_vectors_of_the_current_model() -> None:
 
     sql, *params = conn_mock.fetch.call_args[0]
     assert "ae.embedding_model = $3" in sql
-    assert "ae.category = $4" in sql
-    assert params[2:] == ["voyage-test", "legal"]
+    assert "ae.category = $5" in sql
+    assert params[2:] == ["voyage-test", ["ARC", "SOLANA", "STELLAR"], "legal"]
+
+
+async def test_search_lists_only_agents_payable_on_an_enabled_chain() -> None:
+    vs = _make_vs()
+    vs._vo.embed = AsyncMock(return_value=_voyage_result([0.1]))
+    ctx, conn_mock = _fake_conn([])
+
+    with patch("app.agents.orchestrator.vector_search.asyncpg_connection", ctx):
+        await vs.search("query")
+
+    sql = conn_mock.fetch.call_args[0][0]
+    assert "agent_payout_addresses" in sql and "readiness_status = 'READY'" in sql
+    assert "AS payable_chains" in sql

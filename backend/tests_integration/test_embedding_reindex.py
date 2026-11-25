@@ -17,7 +17,9 @@ from app.agents.orchestrator.vector_search import VectorSearch
 from app.core.database import AsyncSessionLocal
 from app.llm.embeddings import BaseEmbeddingProvider, InputKind
 from app.models.agents import Agent, AgentHostingType, AgentStatus
+from app.models.payments import AgentPayoutAddress
 from app.models.users import User, UserRole, UserStatus
+from app.payments.core.enums import Chain, ReadinessStatus
 from app.services.agent_index_service import AgentIndexService, reindex_embeddings
 
 KEYWORDS = ["translat", "legal", "image", "audio"]
@@ -78,6 +80,16 @@ async def agents() -> AsyncGenerator[dict[str, uuid.UUID], None]:
             )
             db.add(created[name])
         await db.flush()
+        for agent in created.values():
+            db.add(  # searchable and connectable only with a READY payout address
+                AgentPayoutAddress(
+                    agent_id=agent.id,
+                    chain=Chain.ARC,
+                    token="USDC",
+                    address="0x52908400098527886E0F7030069857D2E4169EE7",
+                    readiness_status=ReadinessStatus.READY,
+                )
+            )
         # Indexed with the old model (3 dimensions).
         service = AgentIndexService(db, vector_search=vector_search("fake-old", 3))
         for agent in created.values():

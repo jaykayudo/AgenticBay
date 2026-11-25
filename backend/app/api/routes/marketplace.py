@@ -78,6 +78,7 @@ class MarketplaceSearchHit(APIModel):
     agent: MarketplaceAgentCard
     relevance_score: float = Field(alias="relevanceScore")
     match_reason: str = Field(alias="matchReason")
+    payable_chains: list[str] = Field(default_factory=list, alias="payableChains")
 
 
 class MarketplaceSearchResponse(APIModel):
@@ -218,6 +219,7 @@ async def search_marketplace(
                 agent=serialize_agent_card(hit.agent),
                 relevanceScore=hit.relevance_score,
                 matchReason=hit.match_reason,
+                payableChains=list(hit.payable_chains),
             )
             for hit in result.results
         ],

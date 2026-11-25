@@ -52,8 +52,9 @@ from app.models.disputes import DisputeReason
 from app.models.invoices import Invoice
 from app.models.jobs import Job, JobStatus
 from app.models.sessions import CloseReason, MessageDirection, MessageKind, Session
+from app.payments.payout import payable_chains
 from app.services.health_client import AgentHealthClient
-from app.services.invoice_service import InvoiceService
+from app.services.invoice_service import InvoiceError, InvoiceService
 from app.sessions import messages
 from app.sessions.disputes import DisputeService
 from app.sessions.errors import (
@@ -241,6 +242,7 @@ class OrchestratorAgent:
                 "description": str(a["description"]),
                 "rating": float(a["rating"]),
                 "pricing": a.get("pricing") or {},
+                "payable_chains": list(a.get("payable_chains") or []),
             }
             for a in ranked
         ]
@@ -272,6 +274,13 @@ class OrchestratorAgent:
                 for a in agent.actions
                 if a.is_active
             ]
+
+        async with self.session_factory() as db:
+            chains = [c.value for c in await payable_chains(db, agent_id)]
+        if not chains:
+            raise AgentUnavailableError(
+                "This agent can't be paid on any enabled chain yet (no ready payout address)."
+            )
 
         health = await self.health_client.check(base_url)
         await self.health_client.set_cached(str(agent_id), health, 0 if health.healthy else 1)
@@ -306,6 +315,7 @@ class OrchestratorAgent:
                     "agent_id": str(agent_id),
                     "capabilities": capabilities,
                     "actions": actions,
+                    "payable_chains": chains,
                     "next_suggested_command": "SERVICE_AGENT",
                 },
             )
@@ -535,25 +545,28 @@ class OrchestratorAgent:
         return job
 
     async def _payment_request(self, session_id: uuid.UUID, request: ServicePaymentRequest) -> None:
+        """An invoice on one of the agent's payable chains, paid to its registered address.
+
+        The agent's own `address` in the message is ignored: payouts go only to
+        payout addresses the owner registered (D-36).
+        """
         async with self.session_factory() as db:
             job = await SessionService(db).open_job(session_id)
             if job is None or job.status != JobStatus.CREATED:
                 raise InvalidPhaseError("A payment can only be requested for a new job.")
-            agent = await db.get(Agent, job.agent_id)
             job_id, buyer_id, agent_id = job.id, job.buyer_id, job.agent_id
-            payee = request.data.address or (agent.wallet_address if agent else None)
-        if not payee:
-            raise SessionError("No payment address available.")
-        amount = float(request.data.amount)
-        invoice, escrow_wallet = await self.invoice_service.create_invoice(
-            session_id=str(session_id),
-            job_id=str(job_id),
-            payer_user_id=str(buyer_id),
-            service_agent_id=str(agent_id),
-            amount=amount,
-            description=request.data.description,
-            payee_wallet_address=payee,
-        )
+        try:
+            created = await self.invoice_service.create_invoice(
+                session_id=str(session_id),
+                job_id=str(job_id),
+                payer_user_id=str(buyer_id),
+                service_agent_id=str(agent_id),
+                amount=request.data.amount,
+                description=request.data.description,
+            )
+        except InvoiceError as exc:
+            raise SessionError(str(exc)) from exc
+        invoice, target, payment = created.invoice, created.target, created.request
         async with self._uow() as (db, out):
             if await JobService(db, out).awaiting_payment(job_id) is None:
                 raise InvalidPhaseError("The job is no longer new.")
@@ -562,12 +575,18 @@ class OrchestratorAgent:
                 "PAYMENT",
                 {
                     "job_id": str(job_id),
-                    "amount": amount,
+                    "amount": payment.amount,
+                    "token": payment.token,
                     "description": request.data.description,
                     "payment_info": {
                         "invoice_id": str(invoice.id),
-                        "invoice_wallet": escrow_wallet.wallet_address,
-                        "blockchain": settings.BLOCKCHAIN,
+                        "chain": target.chain.value,
+                        "address": target.address,
+                        "to_ref": target.to_ref,
+                        "payment_uri": payment.uri,
+                        # kept for clients that read the old fields
+                        "invoice_wallet": target.address,
+                        "blockchain": target.chain.value,
                     },
                 },
                 job_id=job_id,

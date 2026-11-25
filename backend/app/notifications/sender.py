@@ -179,6 +179,22 @@ class NotificationSender:
             },
         )
 
+    def agent_action_required(
+        self,
+        owner_id: uuid.UUID,
+        *,
+        agent_id: uuid.UUID,
+        agent_name: str,
+        action: str,
+        detail: str,
+    ) -> None:
+        """The owner must do something before the agent is listed again."""
+        self.notify(
+            "agent_action_required",
+            owner_id,
+            {"agent_id": agent_id, "agent_name": agent_name, "action": action, "detail": detail},
+        )
+
     # ── Jobs and sessions (Phase 5) ──────────────────────────────────────────────
 
     JOB_EVENTS = frozenset(

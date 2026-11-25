@@ -8,6 +8,7 @@ from loguru import logger
 
 from app.core.database import asyncpg_connection
 from app.llm.embeddings import BaseEmbeddingProvider, get_embedding_provider
+from app.payments.registry import enabled_chains
 from app.services.health_client import AgentHealthClient
 
 
@@ -109,11 +110,22 @@ class VectorSearch:
         top_k: int,
         filters: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        # $1 = embedding, $2 = top_k, $3 = embedding model; extra filter params start at $4.
-        # Only vectors from the current model are comparable (D-28).
-        filter_clause = "WHERE ae.status = 'ACTIVE' AND ae.embedding_model = $3"
-        params: list[Any] = [str(embedding), top_k, self.embedding_model]
-        param_idx = 4
+        # $1 = embedding, $2 = top_k, $3 = embedding model, $4 = enabled chains; extra
+        # filter params start at $5. Only vectors from the current model are comparable
+        # (D-28), and only agents payable on an enabled chain are listed (D-45).
+        filter_clause = (
+            "WHERE ae.status = 'ACTIVE' AND ae.embedding_model = $3 "
+            "AND EXISTS (SELECT 1 FROM agent_payout_addresses p WHERE p.agent_id = ae.agent_id "
+            "AND p.replaced_at IS NULL AND p.readiness_status = 'READY' "
+            "AND p.chain::text = ANY($4::text[]))"
+        )
+        params: list[Any] = [
+            str(embedding),
+            top_k,
+            self.embedding_model,
+            [c.value for c in enabled_chains()],
+        ]
+        param_idx = 5
 
         if filters:
             if filters.get("category"):
@@ -134,7 +146,13 @@ class VectorSearch:
                 ae.tags,
                 ae.rating,
                 ae.pricing,
-                1 - (ae.embedding <=> $1::vector) AS similarity_score
+                1 - (ae.embedding <=> $1::vector) AS similarity_score,
+                ARRAY(
+                    SELECT DISTINCT p.chain::text FROM agent_payout_addresses p
+                    WHERE p.agent_id = ae.agent_id AND p.replaced_at IS NULL
+                      AND p.readiness_status = 'READY' AND p.chain::text = ANY($4::text[])
+                    ORDER BY 1
+                ) AS payable_chains
             FROM agent_embeddings ae
             {filter_clause}
             ORDER BY ae.embedding <=> $1::vector
@@ -157,6 +175,7 @@ class VectorSearch:
                 if isinstance(row["pricing"], str)
                 else row["pricing"],
                 "similarity_score": float(row["similarity_score"]),
+                "payable_chains": list(row["payable_chains"] or []),
             }
             for row in rows
         ]

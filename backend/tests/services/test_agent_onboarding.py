@@ -8,9 +8,10 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agents import Agent, AgentStatus
+from app.payments.payout import active_addresses, add_address, payable_chains
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_probe import ConnectCheckResult
-from app.services.agent_service import AgentService, AgentStateError, AgentWallet
+from app.services.agent_service import AgentPayoutAddressError, AgentService, AgentStateError
 from app.services.agent_validator import AgentValidationError, AgentVerificationResult
 from app.services.health_client import HealthCheckResult
 from app.services.review_service import AgentReviewStateError, ReviewService
@@ -44,9 +45,11 @@ class FakeValidator:
         )
 
 
-class FakeWallets:
-    async def create_wallet(self, *, agent_name: str) -> AgentWallet:
-        return AgentWallet(circle_wallet_id="cw-1", wallet_address="0xAGENT")
+ARC_ADDRESS = "0x52908400098527886E0F7030069857D2E4169EE7"
+
+
+async def with_payout(db: AsyncSession, agent: Agent) -> None:
+    await add_address(db, agent.id, chain="ARC", address=ARC_ADDRESS)
 
 
 class FakeIndex:
@@ -72,7 +75,6 @@ def service(
     return AgentService(
         db,
         validator=validator or FakeValidator(),  # type: ignore[arg-type]
-        wallet_service=FakeWallets(),  # type: ignore[arg-type]
         index_service=index or FakeIndex(),  # type: ignore[arg-type]
     )
 
@@ -98,6 +100,7 @@ async def test_submit_registers_a_draft_without_probing(db_session: AsyncSession
 async def test_verify_uses_the_listing_key_and_moves_to_pending(db_session: AsyncSession) -> None:
     owner = await make_user(db_session)
     agent = await make_agent(db_session, owner.id, status=AgentStatus.DRAFT)
+    await with_payout(db_session, agent)
     validator = FakeValidator()
     index = FakeIndex()
 
@@ -113,11 +116,53 @@ async def test_verify_uses_the_listing_key_and_moves_to_pending(db_session: Asyn
 async def test_failed_verification_keeps_the_draft(db_session: AsyncSession) -> None:
     owner = await make_user(db_session)
     agent = await make_agent(db_session, owner.id, status=AgentStatus.DRAFT)
+    await with_payout(db_session, agent)
 
     with pytest.raises(AgentValidationError):
         await service(db_session, FakeValidator(error="no dial-back")).verify_agent(owner, agent.id)
 
     assert agent.status == AgentStatus.DRAFT
+
+
+async def test_verify_needs_a_ready_payout_address_before_probing(db_session: AsyncSession) -> None:
+    owner = await make_user(db_session)
+    agent = await make_agent(db_session, owner.id, status=AgentStatus.DRAFT)
+    validator = FakeValidator()
+
+    with pytest.raises(AgentPayoutAddressError, match="Add a payout address"):
+        await service(db_session, validator).verify_agent(owner, agent.id)
+
+    assert validator.verified == [], "the protocol probe doesn't run first"
+    assert agent.status == AgentStatus.DRAFT
+
+
+async def test_submit_accepts_payout_addresses(db_session: AsyncSession) -> None:
+    owner = await make_user(db_session)
+    payload = AgentSubmitRequest(
+        name="Paid",
+        description="d",
+        baseUrl="https://paid.example.com/",
+        payoutAddresses=[{"chain": "arc", "address": ARC_ADDRESS.lower()}],
+    )
+
+    agent = await service(db_session).submit_agent(owner, payload)
+
+    (payout,) = await active_addresses(db_session, agent.id)
+    assert payout.address == ARC_ADDRESS, "stored checksummed"
+    assert [c.value for c in await payable_chains(db_session, agent.id)] == ["ARC"]
+
+
+async def test_submit_rejects_a_malformed_payout_address(db_session: AsyncSession) -> None:
+    owner = await make_user(db_session)
+    payload = AgentSubmitRequest(
+        name="Bad",
+        description="d",
+        baseUrl="https://bad.example.com/",
+        payoutAddresses=[{"chain": "SOLANA", "address": "not-base58-0OIl"}],
+    )
+
+    with pytest.raises(AgentPayoutAddressError, match="SOLANA"):
+        await service(db_session).submit_agent(owner, payload)
 
 
 @pytest.mark.parametrize("status", [AgentStatus.PENDING, AgentStatus.ACTIVE, AgentStatus.REJECTED])
@@ -197,7 +242,6 @@ async def test_admin_reviews_only_pending_agents(
     reviews = ReviewService(
         db_session,
         index_service=FakeIndex(),  # type: ignore[arg-type]
-        wallet_service=FakeWallets(),  # type: ignore[arg-type]
     )
 
     with pytest.raises(AgentReviewStateError):
@@ -215,7 +259,6 @@ async def test_admin_approve_and_reject_update_the_index_status(db_session: Asyn
     reviews = ReviewService(
         db_session,
         index_service=index,  # type: ignore[arg-type]
-        wallet_service=FakeWallets(),  # type: ignore[arg-type]
     )
 
     await reviews.approve_agent(approved.id, admin)
