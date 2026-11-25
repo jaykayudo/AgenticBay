@@ -14,6 +14,7 @@ from app.api.routes import (
     admin_router,
     admin_sessions_router,
     admin_settings_router,
+    admin_wallets_router,
     agent_sessions_router,
     agents_router,
     api_keys_router,
@@ -85,6 +86,7 @@ app.include_router(sessions_router, prefix="/api")
 app.include_router(agent_sessions_router, prefix="/api")
 app.include_router(reviews_router, prefix="/api")
 app.include_router(admin_sessions_router, prefix="/api")
+app.include_router(admin_wallets_router, prefix="/api")
 app.include_router(chains_router, prefix="/api")
 
 
