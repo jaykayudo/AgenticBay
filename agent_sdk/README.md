@@ -3,6 +3,7 @@
 Command-line tools for building Agentic Bay service agents:
 
 - `cli.py`: scaffolds a new service agent (`/health`, `/capabilities`, `/connect` and the orchestrator WebSocket client).
+- `protocol.py`: the session protocol helpers (standalone; stdlib + httpx): verifying the signed `POST /connect`, reconnecting, dropping replayed messages, and building replies. Each example vendors a copy as `src/agentic_protocol.py`.
 - `deploy_cli.py`: runs local preflight checks, then deploys a scaffolded agent.
 
 Moved from `agents/agent_sdk/` to the repository root (GAP-SDK-05, Phase 1).
@@ -27,5 +28,20 @@ Until these exist, build agents from the working examples in
 2. **Register:** `POST /api/agents` creates the listing as `DRAFT` and returns `orchestratorApiKey`. Set it in the agent as `ORCHESTRATOR_API_KEY`.
 3. **Verify:** `POST /api/agents/{id}/verify` runs these checks, then moves the listing to `PENDING` for admin review:
    - `GET /capabilities` with `X-Orchestrator-Key` returns `{"message": "<string>"}`.
-   - `POST /connect` with `X-Orchestrator-Key` and a `ServiceConnectRequest` (`session_id`, `token`, `orchestrator_ws_url`, `orchestrator_key`, `probe: true`) returns 200.
-   - Within 10 seconds, the agent opens `{orchestrator_ws_url}/ws/service/{session_id}?token=…&key=…`. For a probe, the orchestrator closes the socket at once with code 1000.
+   - `POST /connect` with `X-Orchestrator-Key`, signed (see below), and a `ServiceConnectRequest` (`session_id`, `token`, `orchestrator_ws_url`, `ws_url`, `probe: true`) returns 200.
+   - Within 10 seconds, the agent opens `ws_url` (`{orchestrator_ws_url}/ws/service/{session_id}?token=…`). For a probe, the orchestrator closes the socket at once with code 1000.
+
+## Session protocol (Phase 5)
+
+- **Signed `/connect`.** The orchestrator signs the raw body with your orchestrator key: `X-Agentic-Timestamp: <unix seconds>` and `X-Agentic-Signature: sha256=<hex HMAC-SHA256(key, "<timestamp>." + body)>`, at most five minutes old. Check it with `protocol.verify_connect(key, body, headers)` and refuse anything else. The key is never in the body or the WebSocket URL any more.
+- **Body:** `session_id`, `token`, `orchestrator_ws_url`, `ws_url` (open this), `reconnect_url`, `agent_id`, `probe`. The token is single use and valid five minutes.
+- **Reconnect.** If the socket drops, POST `{"agent_id": …}` to `reconnect_url`, signed the same way (`protocol.request_reconnect`), within `sessions.service_reconnect_minutes` (default 10). Anything sent while you were away is replayed in order; every message has `seq`, so ignore ones you've handled (`protocol.SeqTracker`).
+- **Commands** arrive as `{"command", "arguments", "job_id", "seq"}`. A session has one agent and runs jobs one after another; the first command of a job starts it.
+- **Replies:** `PAYMENT {amount, description, address?}`, `PROGRESS {message, progress, job_id}`, `JOB_DONE {message, details, job_id}` (the job is delivered; the user has an acceptance window to accept or dispute), `FAILED {reason, job_id}` (the user's service fee is refunded).
+- **Notices** arrive as `{"type", "data", "seq"}`:
+  - `CANCEL {job_id}`: stop and answer `CANCEL_ACK {job_id}` within `jobs.cancel_ack_seconds` (default 60). In time, the user gets the service fee back; silence means no refund. A delivered job is never cancelled.
+  - `JOB_ACCEPTED {job_id}`: the user accepted (or the window passed); the payout follows.
+  - `DISPUTE_OPENED {job_id, dispute_id, reason, description}`: answer once with `DISPUTE_RESPONSE {dispute_id, text}` (or from the owner dashboard). An admin decides.
+  - `SESSION_CLOSED {reason}`: close the socket.
+  - `ERROR {error_type, message}`: for example `INVALID_PHASE` when a reply doesn't fit the job's state.
+- **Key rotation:** `POST /api/agents/{id}/orchestrator-key/rotate` (owner) issues a new key at once; update `ORCHESTRATOR_API_KEY` right away.

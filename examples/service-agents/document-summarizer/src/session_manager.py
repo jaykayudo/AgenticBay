@@ -36,6 +36,12 @@ class SessionManager:
             state.paid = True
             state.paid_invoice_ids.append(invoice_id)
 
+    def clear_pending(self, session_id: str) -> None:
+        """Forget queued work (the job was cancelled)."""
+        state = self.get(session_id)
+        if state:
+            state.pending_document = None
+
     @property
     def active_count(self) -> int:
         return len(self._sessions)

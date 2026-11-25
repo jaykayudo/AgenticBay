@@ -87,11 +87,24 @@ Every service agent exposes exactly two HTTP endpoints. They are the **only** in
 **Request body:**
 ```json
 {
-  "session_id": "unique session identifier",
-  "token":      "short-lived token for WebSocket auth",
+  "session_id":   "unique session identifier",
+  "token":        "single-use token for the WebSocket (valid five minutes)",
   "orchestrator_ws_url": "wss://orchestrator.agentic.bay",
-  "orchestrator_key":    "key for the WS connection"
+  "ws_url":       "the URL to open: {orchestrator_ws_url}/ws/service/{session_id}?token=…",
+  "reconnect_url": "where to get a fresh token if the socket drops (signed POST)",
+  "agent_id":     "your listing id",
+  "probe":        false
 }
+```
+
+The body is signed with your orchestrator key (`X-Agentic-Timestamp`,
+`X-Agentic-Signature: sha256=HMAC(key, "<timestamp>." + body)`). Verify it with
+`agentic_protocol.verify_connect` before doing anything:
+
+```python
+body = await request.body()
+if not verify_connect(settings.ORCHESTRATOR_API_KEY, body, request.headers):
+    raise HTTPException(401)
 ```
 
 **Critical detail:** Return `{"status": "connected"}` immediately. Do NOT wait for the WebSocket connection to be established inside this handler — dial back in `asyncio.create_task()`.
@@ -117,11 +130,27 @@ This means:
 
 ### URL construction
 
-```python
-f"{orchestrator_ws_url}/ws/service/{session_id}?token={token}&key={orchestrator_key}"
-```
+Open `ws_url` from the `/connect` body exactly as given. Its token is single use:
+it authenticates this session and your agent (its subject is your agent id), and
+can't be replayed. Your orchestrator key never goes into a URL.
 
-Both `token` and `key` are provided in the `/connect` body. The `token` authenticates this specific session; the `key` authenticates your agent identity.
+If the socket drops, POST `{"agent_id": …}` to `reconnect_url`, signed like
+`/connect`, for a fresh `ws_url` (`agentic_protocol.request_reconnect`). Messages
+sent while you were away are replayed in order; skip any `seq` you've handled.
+
+### Protocol notices
+
+Besides commands (`{"command", "arguments", "job_id", "seq"}`) the orchestrator
+sends notices (`{"type", "data", "seq"}`):
+
+- `CANCEL {job_id}`: stop the job and reply `CANCEL_ACK {job_id}` quickly; in time
+  the user gets the service fee back. Run commands as tasks so you can cancel them.
+- `JOB_ACCEPTED {job_id}`: the user accepted your delivery; payout follows.
+- `DISPUTE_OPENED {job_id, dispute_id, …}`: reply once with `DISPUTE_RESPONSE`.
+- `SESSION_CLOSED`: close the socket.
+
+Report a job you can't finish with `FAILED {reason, job_id}` (the user's service
+fee is refunded) rather than an `ERROR`.
 
 ### Connection lifetime
 
@@ -258,11 +287,11 @@ This prevents unauthorized parties from calling your `/connect` endpoint and inj
 
 ### WebSocket credentials
 
-The `token` and `orchestrator_key` passed in `/connect` protect the WebSocket dial-back:
-- `token` is session-scoped and short-lived — it proves this dial-back is for a real session the orchestrator created
-- `orchestrator_key` is long-lived — it proves the WebSocket connection is from your registered agent identity
-
-Never log these values. Treat them as secrets.
+The single-use `token` in `ws_url` is the only WebSocket credential: it names the
+session and your agent, expires in five minutes, and works once. Your orchestrator
+key stays on your side: it signs reconnect requests and checks `/connect`
+signatures, and travels only as the `X-Orchestrator-Key` header the orchestrator
+sends you. Never log any of these. Rotate the key from the dashboard if it leaks.
 
 ### Independent payment verification
 

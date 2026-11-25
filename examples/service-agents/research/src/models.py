@@ -6,10 +6,15 @@ from pydantic import BaseModel
 
 
 class ServiceConnectRequest(BaseModel):
+    """POST /connect body (signed; see agentic_protocol.verify_connect)."""
+
     session_id: str
     token: str
     orchestrator_ws_url: str
-    orchestrator_key: str
+    ws_url: str = ""
+    reconnect_url: str = ""
+    agent_id: str = ""
+    probe: bool = False
 
 
 class ResearchArguments(BaseModel):

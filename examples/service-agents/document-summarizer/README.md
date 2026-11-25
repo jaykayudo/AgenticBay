@@ -108,7 +108,9 @@ All tests use fakes and mocks — no real API keys or network connections requir
 ### `GET /capabilities`
 Returns the capability document the orchestrator shares with user agents.
 
-**Required header:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`
+**Required headers:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`, plus the
+orchestrator's signature (`X-Agentic-Timestamp`, `X-Agentic-Signature`), checked
+with `agentic_protocol.verify_connect`. Unsigned calls get 401.
 
 ```json
 {
@@ -119,14 +121,19 @@ Returns the capability document the orchestrator shares with user agents.
 ### `POST /connect`
 Called by the orchestrator to initiate a session. The agent immediately dials back to the orchestrator's WebSocket.
 
-**Required header:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`
+**Required headers:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`, plus the
+orchestrator's signature (`X-Agentic-Timestamp`, `X-Agentic-Signature`), checked
+with `agentic_protocol.verify_connect`. Unsigned calls get 401.
 
 ```json
 {
-  "session_id": "sess-abc123",
-  "token": "ws-auth-token",
+  "session_id": "6f1c…",
+  "token": "single-use service token",
   "orchestrator_ws_url": "wss://orchestrator.agentic.bay",
-  "orchestrator_key": "orch-key"
+  "ws_url": "wss://orchestrator.agentic.bay/ws/service/6f1c…?token=…",
+  "reconnect_url": "https://orchestrator.agentic.bay/api/agent-sessions/6f1c…/token",
+  "agent_id": "your listing id",
+  "probe": false
 }
 ```
 
