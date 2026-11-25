@@ -4,26 +4,28 @@ import asyncio
 import json
 from typing import Any
 
-import voyageai
 from loguru import logger
 
 from app.core.database import asyncpg_connection
+from app.llm.embeddings import BaseEmbeddingProvider, get_embedding_provider
 from app.services.health_client import AgentHealthClient
 
 
 class VectorSearch:
-    """Embeddings (Voyage AI) and semantic search over `agent_embeddings`, filtered by cached
-    health.
+    """Embeddings (the configured `EMBEDDING_PROVIDER`) and semantic search over
+    `agent_embeddings`, filtered by cached health.
     """
 
-    def __init__(self) -> None:
-        self._vo: Any | None = None
+    def __init__(self, embeddings: BaseEmbeddingProvider | None = None) -> None:
+        self._embeddings = embeddings
         self._health_client = AgentHealthClient()
 
-    def _client(self) -> Any:
-        if self._vo is None:
-            self._vo = getattr(voyageai, "AsyncClient")()
-        return self._vo
+    @property
+    def embeddings(self) -> BaseEmbeddingProvider:
+        """The embedding provider, built from settings on first use."""
+        if self._embeddings is None:
+            self._embeddings = get_embedding_provider()
+        return self._embeddings
 
     # ──────────────────────────────────────────
     # PUBLIC: Main search method
@@ -49,7 +51,7 @@ class VectorSearch:
     # PUBLIC: Document embedding (used by AgentIndexService)
     # ──────────────────────────────────────────
     async def embed_document(self, text: str) -> list[float]:
-        """Embed an agent's text for indexing (input_type='document')."""
+        """Embed an agent's text for indexing."""
         return await self._embed_document(text)
 
     # ──────────────────────────────────────────
@@ -78,17 +80,16 @@ class VectorSearch:
         return [a for a, ok in zip(agents, results) if ok]
 
     # ──────────────────────────────────────────
-    # PRIVATE: Embeddings via Voyage AI
+    # PRIVATE: Embeddings
     # ──────────────────────────────────────────
     async def _embed(self, text: str) -> list[float]:
-        """Embed a search query (input_type='query')."""
-        result = await self._client().embed(texts=[text], model="voyage-3", input_type="query")
-        return [float(x) for x in result.embeddings[0]]
+        """Embed a search query."""
+        return await self.embeddings.embed_query(text)
 
     async def _embed_document(self, text: str) -> list[float]:
-        """Embed a document for indexing (input_type='document')."""
-        result = await self._client().embed(texts=[text], model="voyage-3", input_type="document")
-        return [float(x) for x in result.embeddings[0]]
+        """Embed a document for indexing."""
+        (vector,) = await self.embeddings.embed_documents([text])
+        return vector
 
     # ──────────────────────────────────────────
     # PRIVATE: pgvector search

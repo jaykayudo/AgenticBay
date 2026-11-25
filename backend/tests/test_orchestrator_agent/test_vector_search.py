@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.agents.orchestrator.vector_search import VectorSearch
+from app.llm.embeddings import VoyageEmbeddings
 from app.services.health_client import HealthCheckResult
 
 pytestmark = [pytest.mark.asyncio]
@@ -30,9 +31,11 @@ pytestmark = [pytest.mark.asyncio]
 
 
 def _make_vs() -> VectorSearch:
-    """Construct VectorSearch without __init__; _vo is set to an AsyncMock."""
+    """Construct VectorSearch without __init__; the Voyage SDK client (`_vo`) is an AsyncMock."""
     vs = VectorSearch.__new__(VectorSearch)
-    vs._vo = AsyncMock()
+    vs._vo = AsyncMock()  # type: ignore[attr-defined]
+    # A model with no built-in size, so each test's vector length is accepted.
+    vs._embeddings = VoyageEmbeddings("voyage-test", client=vs._vo)  # type: ignore[attr-defined]
     vs._health_client = AsyncMock()
     vs._health_client.is_healthy_from_cache.return_value = True
     vs._health_client.check.return_value = HealthCheckResult(

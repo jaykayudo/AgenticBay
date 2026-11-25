@@ -165,7 +165,7 @@ class Settings(BaseSettings):
     # How long an orchestrator job session stays in Redis
     ORCHESTRATOR_SESSION_TTL_SECONDS: int = 60 * 60 * 24
 
-    # LLM provider used by the orchestrator: anthropic | ollama | deepseek
+    # LLM provider for the orchestrator and the user agent: anthropic | ollama | deepseek
     LLM_PROVIDER: str = "anthropic"
     LLM_REQUEST_TIMEOUT_SECONDS: float = 120.0
     # Empty → the Anthropic SDK resolves credentials from the environment
@@ -178,6 +178,17 @@ class Settings(BaseSettings):
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEPSEEK_MODEL: str = "deepseek-chat"
+
+    # Embeddings (D-28), configured apart from the LLM: voyage | ollama | openai.
+    # Changing the model needs `uv run python -m app.cli reindex-embeddings`.
+    EMBEDDING_PROVIDER: str = "voyage"
+    EMBEDDING_MODEL: str = "voyage-3"
+    # Only for models whose output size isn't known (app.llm.embeddings.KNOWN_DIMENSIONS)
+    EMBEDDING_DIMENSION: int | None = None
+    # Empty → the Voyage SDK reads VOYAGE_API_KEY from the process environment
+    VOYAGE_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+    OPENAI_BASE_URL: str = "https://api.openai.com/v1"
 
     # Circle Wallets API
     CIRCLE_API_KEY: str = ""
