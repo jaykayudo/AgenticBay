@@ -2,11 +2,13 @@ from app.api.routes.admin import router as admin_router
 from app.api.routes.admin_admins import router as admin_admins_router
 from app.api.routes.admin_auth import router as admin_auth_router
 from app.api.routes.admin_settings import router as admin_settings_router
+from app.api.routes.agent_sessions import router as agent_sessions_router
 from app.api.routes.agents import router as agents_router
 from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.marketplace import router as marketplace_router
 from app.api.routes.notifications import router as notifications_router
+from app.api.routes.reviews import router as reviews_router
 from app.api.routes.sessions import router as sessions_router
 from app.api.routes.wallet import router as wallet_router
 from app.api.routes.webhooks import router as webhooks_router
@@ -16,11 +18,13 @@ __all__ = [
     "admin_auth_router",
     "admin_router",
     "admin_settings_router",
+    "agent_sessions_router",
     "agents_router",
     "api_keys_router",
     "auth_router",
     "marketplace_router",
     "notifications_router",
+    "reviews_router",
     "sessions_router",
     "wallet_router",
     "webhooks_router",

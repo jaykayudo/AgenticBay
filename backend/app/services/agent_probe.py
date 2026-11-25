@@ -20,7 +20,8 @@ from typing import Any, Self
 import httpx
 
 from app.agents.orchestrator.schema import ServiceConnectRequest
-from app.auth.session_token import create_agent_probe_token
+from app.agents.signing import signed_headers
+from app.auth.ws_tokens import PROBE_SUBJECT, create_service_ws_token
 from app.core.config import settings
 from app.core.redis import get_redis
 from app.services.health_client import AgentHealthClient, HealthCheckResult
@@ -48,7 +49,7 @@ class ConnectCheckResult:
 
     ok: bool
     accepted: bool  # /connect answered 200
-    dialed_back: bool  # the agent opened /ws/service/{session_id} with the right key
+    dialed_back: bool  # the agent opened /ws/service/{session_id} with its token
     reason: str | None
     session_id: str
     dial_back_ms: float | None
@@ -62,21 +63,16 @@ def is_probe_session(session_id: str) -> bool:
     return session_id.startswith(PROBE_SESSION_PREFIX)
 
 
-async def register_probe_session(session_id: str, orchestrator_key: str) -> None:
-    """Allow one dial-back for `session_id` with `orchestrator_key`."""
+async def register_probe_session(session_id: str) -> None:
+    """Allow one dial-back for `session_id` (its single-use token proves the caller)."""
     redis = await get_redis()
-    await redis.set(f"{_PROBE_KEY_PREFIX}:{session_id}", orchestrator_key, ex=PROBE_TTL_SECONDS)
+    await redis.set(f"{_PROBE_KEY_PREFIX}:{session_id}", "1", ex=PROBE_TTL_SECONDS)
 
 
-async def record_probe_dial_back(session_id: str, orchestrator_key: str) -> bool:
-    """Called by the service WebSocket route. True if the key matches a live probe."""
+async def record_probe_dial_back(session_id: str) -> bool:
+    """Called by the service WebSocket route after the token checked out. True if live."""
     redis = await get_redis()
-    expected = await redis.get(f"{_PROBE_KEY_PREFIX}:{session_id}")
-    if expected is None:
-        return False
-    if isinstance(expected, bytes):
-        expected = expected.decode()
-    if expected != orchestrator_key:
+    if not await redis.exists(f"{_PROBE_KEY_PREFIX}:{session_id}"):
         return False
     await redis.set(f"{_PROBE_DIALED_PREFIX}:{session_id}", "1", ex=PROBE_TTL_SECONDS)
     return True
@@ -191,7 +187,7 @@ class AgentProbeClient:
             raise ValueError("check_connect needs the agent's orchestrator key")
 
         session_id = f"{PROBE_SESSION_PREFIX}{uuid.uuid4()}"
-        await register_probe_session(session_id, self.orchestrator_key)
+        await register_probe_session(session_id)
         try:
             return await self._connect_and_wait(session_id)
         finally:
@@ -200,20 +196,29 @@ class AgentProbeClient:
     async def _connect_and_wait(self, session_id: str) -> ConnectCheckResult:
         url = f"{self.base_url}/connect"
         assert self.orchestrator_key is not None
+        token = await create_service_ws_token(agent_id=PROBE_SUBJECT, session_id=session_id)
         body = ServiceConnectRequest(
             session_id=session_id,
-            token=create_agent_probe_token(session_id=session_id),
+            token=token,
             orchestrator_ws_url=settings.ORCHESTRATOR_WS_URL,
-            orchestrator_key=self.orchestrator_key,
+            ws_url=f"{settings.ORCHESTRATOR_WS_URL.rstrip('/')}/ws/service/{session_id}"
+            f"?token={token}",
             probe=True,
         )
+        raw_body = body.model_dump_json().encode()
 
         def failed(reason: str, *, accepted: bool = False) -> ConnectCheckResult:
             return ConnectCheckResult(False, accepted, False, reason, session_id, None)
 
         try:
             response = await self.client.post(
-                url, json=body.model_dump(), headers=self._key_headers()
+                url,
+                content=raw_body,
+                headers={
+                    "Content-Type": "application/json",
+                    **self._key_headers(),
+                    **signed_headers(self.orchestrator_key, raw_body),
+                },
             )
         except httpx.TimeoutException:
             return failed(f"POST {url} timed out.")
@@ -239,6 +244,6 @@ class AgentProbeClient:
             f"POST {url} succeeded, but the agent did not open "
             f"{settings.ORCHESTRATOR_WS_URL}/ws/service/{session_id} within "
             f"{self.dial_back_timeout_seconds:.0f} seconds. Check that the agent can reach "
-            "ORCHESTRATOR_WS_URL and sends ?token=…&key=… on the WebSocket URL.",
+            "ORCHESTRATOR_WS_URL and opens the ws_url from the /connect body.",
             accepted=True,
         )

@@ -51,6 +51,58 @@ SAMPLE_DATA: dict[str, dict[str, Any]] = {
         "failure_count": 5,
     },
     "admin_message": {"title": "Hello", "body": "Maintenance tonight"},
+    "job_delivered": {
+        "job_id": "j",
+        "session_id": "s",
+        "seq": 2,
+        "agent_name": "Summarizer",
+        "action": "summarize",
+        "session_url": "http://localhost:3000/sessions/s",
+        "accept_deadline": "2026-11-26 10:00 UTC",
+    },
+    "job_auto_accepted": {
+        "job_id": "j",
+        "session_id": "s",
+        "seq": 2,
+        "agent_name": "Summarizer",
+        "action": "summarize",
+        "session_url": "http://localhost:3000/sessions/s",
+    },
+    "job_cancelled": {
+        "job_id": "j",
+        "session_id": "s",
+        "seq": 2,
+        "agent_name": "Summarizer",
+        "action": "summarize",
+        "session_url": "http://localhost:3000/sessions/s",
+        "reason_text": "You cancelled it before work started.",
+    },
+    "job_failed": {
+        "job_id": "j",
+        "session_id": "s",
+        "seq": 2,
+        "agent_name": "Summarizer",
+        "action": "summarize",
+        "session_url": "http://localhost:3000/sessions/s",
+        "reason": "Upstream API down",
+    },
+    "session_closed": {"session_id": "s", "agent_name": None, "reason_text": "Idle 24 hours."},
+    "dispute_opened": {
+        "dispute_id": "d",
+        "job_id": "j",
+        "seq": 1,
+        "agent_name": "Summarizer",
+        "reason": "WRONG_RESULT",
+        "description": "Summary of another <b>document</b>",
+    },
+    "review_received": {
+        "agent_id": "a",
+        "agent_name": "Summarizer",
+        "job_id": "j",
+        "seq": 1,
+        "rating": 4,
+        "comment": None,
+    },
     "admin_dispute_opened": {
         "dispute_id": "d",
         "job_id": "j",
@@ -76,6 +128,7 @@ SAMPLE_DATA: dict[str, dict[str, Any]] = {
         "last_error": "boom",
     },
 }
+SAMPLE_DATA["acceptance_window_ending"] = SAMPLE_DATA["job_delivered"]
 SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
 
 

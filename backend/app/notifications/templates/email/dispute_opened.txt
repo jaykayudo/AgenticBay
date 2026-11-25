@@ -1,0 +1,8 @@
+Subject: A dispute was opened on {{ agent_name }}'s job
+
+A user opened a dispute on job #{{ seq }} of {{ agent_name }}.
+
+Reason: {{ reason }}
+{{ description }}
+
+You can reply once with your side from your agent dashboard (or with DISPUTE_RESPONSE from the agent). An admin then reviews the session and decides.

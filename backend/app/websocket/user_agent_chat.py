@@ -1,26 +1,32 @@
+"""The web app's chat socket with the platform user agent (GAP-UA-04, GAP-UA-07).
+
+The session row exists first (`POST /api/sessions`); the browser connects with
+the chat token. The agent's conversation and the session's messages are stored,
+so a reconnect on any instance resumes the agent: it joins the session relay and
+handles every orchestrator message it missed, in order. A session created by new-
+session routing starts with its `initial_prompt`.
+"""
+
 from __future__ import annotations
 
 import logging
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.websockets import WebSocketState
 
 from app.agents.user_agent.agent import MarketplaceUserAgent
 from app.agents.user_agent.types import AgentState
-from app.agents.user_agent.ws_clients.user_client import UserWSClient
-from app.auth.session_token import (
-    ChatSessionTokenError,
-    decode_chat_session_token,
-)
+from app.agents.user_agent.ws_clients.user_client import UserWSClient, log_chat
+from app.auth.session_token import ChatSessionTokenError, decode_chat_session_token
 from app.core.database import AsyncSessionLocal
-from app.models.sessions import Session, SessionPhase
+from app.models.sessions import MessageDirection, Session, SessionOrigin, SessionPhase
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# session_id → active agent instance
-# TODO: replace with external store (REDIS) to support multiple server instance.
+# This instance's agents, by session id.
 _active_agents: dict[str, MarketplaceUserAgent] = {}
 
 
@@ -30,48 +36,43 @@ async def user_agent_chat(websocket: WebSocket, session_id: str) -> None:
     Frontend chat WebSocket for the marketplace user agent.
 
     Authentication: ?token=<chat_session_token>  (from POST /api/sessions)
-    The session must have been created via POST /api/sessions first.
 
     Protocol:
       Inbound:  USER_MESSAGE | MODAL_RESPONSE | CANCEL_SESSION
-      Outbound: AGENT_MESSAGE | PAYMENT_CONFIRMATION_MODAL | USER_PROMPT_MODAL | SESSION_COMPLETE
+      Outbound: AGENT_MESSAGE | PAYMENT_CONFIRMATION_MODAL | USER_PROMPT_MODAL |
+                REVIEW_PROMPT_MODAL | SESSION_REDIRECT | SESSION_COMPLETE
     """
-    token = websocket.query_params.get("token")
-    user_id = _authenticate(token, session_id)
+    user_id = _authenticate(websocket.query_params.get("token"), session_id)
     if user_id is None:
         await websocket.close(code=4001)
         return
-
-    # Verify session exists in DB and is open
-    if not await _session_is_valid(session_id):
+    session = await _open_web_session(session_id, user_id)
+    if session is None:
         await websocket.close(code=4004)
         return
 
     await websocket.accept()
-    user_ws = UserWSClient(websocket)
+    user_ws = UserWSClient(websocket, session_id)
     agent = MarketplaceUserAgent(session_id=session_id, user_id=user_id)
     _active_agents[session_id] = agent
 
     try:
-        while True:
-            raw = await websocket.receive_json()
+        fresh = not await agent.memory.get_messages_for_llm()
+        await agent.start(user_ws, session.initial_prompt if fresh else None)
+        while agent.state != AgentState.CLOSED:
+            raw: dict[str, Any] = await websocket.receive_json()
             msg_type: str = raw.get("type", "")
-            data: dict = raw.get("data", {})
+            data: dict[str, Any] = raw.get("data", {})
+            await log_chat(session_id, MessageDirection.USER_TO_UA, raw)
 
             if msg_type == "USER_MESSAGE":
-                message_text: str = data.get("message", "")
-                if agent.state == AgentState.IDLE:
-                    await agent.start(user_ws, message_text)
-                else:
-                    await agent.handle_user_message(message_text)
-
+                await agent.handle_user_message(str(data.get("message", "")))
             elif msg_type == "MODAL_RESPONSE":
                 await agent.handle_user_response(data)
-
             elif msg_type == "CANCEL_SESSION":
-                await agent.close("Session cancelled by user")
-                break
-
+                await agent.handle_user_message(
+                    "[USER] Please close this session (cancel any job that isn't delivered)."
+                )
             else:
                 logger.warning("[%s] Unknown frontend message type: %s", session_id, msg_type)
 
@@ -82,36 +83,37 @@ async def user_agent_chat(websocket: WebSocket, session_id: str) -> None:
         if websocket.client_state != WebSocketState.DISCONNECTED:
             await websocket.close(code=1011)
     finally:
-        _active_agents.pop(session_id, None)
-        if agent.state not in (AgentState.CLOSED, AgentState.CLOSING):
-            await agent.close("Connection closed")
+        if _active_agents.get(session_id) is agent:
+            _active_agents.pop(session_id, None)
+        if agent.state != AgentState.CLOSED:
+            await agent.detach()  # keep the conversation for the next connection
 
 
 def _authenticate(token: str | None, session_id: str) -> str | None:
-    """
-    Decodes the chat session token and verifies it matches the requested session_id.
-    Returns user_id on success, None on any failure.
-    """
+    """The user id of a valid chat token issued for this session, else None."""
     if not token:
         return None
     try:
         payload = decode_chat_session_token(token)
     except ChatSessionTokenError:
         return None
-
-    # Ensure the token was issued for this exact session
     if payload.session_id != session_id:
         return None
-
     return payload.sub
 
 
-async def _session_is_valid(session_id: str) -> bool:
-    """Returns True if the session exists in DB and has not been closed."""
+async def _open_web_session(session_id: str, user_id: str) -> Session | None:
+    """The user's open web session, or None."""
     try:
         async with AsyncSessionLocal() as db:
             session = await db.get(Session, uuid.UUID(session_id))
-    except Exception:
-        return False
-
-    return session is not None and session.phase != SessionPhase.CLOSED
+    except ValueError:
+        return None
+    if (
+        session is None
+        or str(session.user_id) != user_id
+        or session.created_via != SessionOrigin.WEB
+        or session.phase == SessionPhase.CLOSED
+    ):
+        return None
+    return session

@@ -8,6 +8,7 @@ import pytest
 from app.agents.user_agent.types import AgentState
 from tests.test_user_agent.conftest import (
     _llm_response,
+    _orch,
     _text_block,
     _tool_use_block,
     build_agent,
@@ -33,8 +34,7 @@ async def test_happy_path_full_session() -> None:
                     {"message": "Searching for agents...", "type": "progress"},
                     "tu_1",
                 ),
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "SEARCH_AGENT", "data": {"message": "summarize document"}},
                     "tu_2",
                 ),
@@ -48,8 +48,7 @@ async def test_happy_path_full_session() -> None:
                     {"message": "Connecting to Doc Summarizer", "type": "progress"},
                     "tu_3",
                 ),
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "CONNECT_AGENT", "data": {"agent_id": "agent-1"}},
                     "tu_4",
                 ),
@@ -58,8 +57,7 @@ async def test_happy_path_full_session() -> None:
         # Turn 3: after CONNECT context — invoke service
         _llm_response(
             [
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {
                         "message_type": "SERVICE_AGENT",
                         "data": {"command": "summarize", "arguments": {"document": "hello world"}},
@@ -71,14 +69,15 @@ async def test_happy_path_full_session() -> None:
         # Turn 4: after PAYMENT context — confirm payment
         _llm_response(
             [
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": "inv-1"}},
                     "tu_6",
                 ),
             ]
         ),
-        # Turn 5: after CLOSE_APPEAL context — close session
+        # Turn 5: after JOB_DONE — the user's result is good, accept it
+        _llm_response([_orch({"message_type": "ACCEPT", "data": {"job_id": "job-1"}}, "tu_7a")]),
+        # Turn 6: after the JOB_UPDATE (ACCEPTED) — close the session
         _llm_response(
             [
                 _tool_use_block(
@@ -141,12 +140,20 @@ async def test_happy_path_full_session() -> None:
         }
     )
 
-    # Simulate CLOSE_APPEAL response
+    # Simulate JOB_DONE (delivery), then the acceptance update
     await agent.handle_orchestrator_message(
         {
-            "type": "CLOSE_APPEAL",
-            "data": {"message": "Done", "details": {"summary": "Summary text here"}},
+            "type": "JOB_DONE",
+            "data": {
+                "job_id": "job-1",
+                "message": "Done",
+                "details": {"summary": "Summary text here"},
+                "accept_deadline": "2026-11-26T10:00:00+00:00",
+            },
         }
+    )
+    await agent.handle_orchestrator_message(
+        {"type": "JOB_UPDATE", "data": {"jobId": "job-1", "seq": 1, "status": "ACCEPTED"}}
     )
 
     # Verify key orchestrator messages were sent
@@ -155,6 +162,7 @@ async def test_happy_path_full_session() -> None:
     assert "CONNECT_AGENT" in orch_types
     assert "SERVICE_AGENT" in orch_types
     assert "PAYMENT_SUCCESSFUL" in orch_types
+    assert "ACCEPT" in orch_types
     assert "CLOSE" in orch_types
 
     # Verify user was informed

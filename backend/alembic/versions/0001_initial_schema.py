@@ -40,7 +40,9 @@ def downgrade() -> None:
     # drop them first or drop_all fails on their foreign keys.
     op.execute("DROP TABLE IF EXISTS agent_spending")
     op.execute("DROP TABLE IF EXISTS registered_agents")
+    op.execute("DROP TABLE IF EXISTS messages")  # recreated by 0017's downgrade
     Base.metadata.drop_all(bind=bind, checkfirst=True)
+    op.execute("DROP TYPE IF EXISTS agent_type")
 
 
 def _create_agent_embeddings_table() -> None:

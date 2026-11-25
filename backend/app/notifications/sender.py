@@ -17,12 +17,18 @@ from typing import Any
 from pydantic_core import to_jsonable_python
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.outbox import OutboxEvent
 from app.notifications import delivery
 from app.notifications.events import spec_for
 from app.outbox import OutboxWriter
 
 NOTIFICATION_REQUESTED = "notification.requested"
+
+
+def session_url(session_id: uuid.UUID) -> str:
+    """The web app page of a session."""
+    return f"{settings.FRONTEND_URL.rstrip('/')}/sessions/{session_id}"
 
 
 class NotificationSender:
@@ -170,6 +176,107 @@ class NotificationSender:
                 "base_url": base_url,
                 "reason": reason,
                 "failure_count": failure_count,
+            },
+        )
+
+    # ── Jobs and sessions (Phase 5) ──────────────────────────────────────────────
+
+    JOB_EVENTS = frozenset(
+        {
+            "job_delivered",
+            "acceptance_window_ending",
+            "job_auto_accepted",
+            "job_cancelled",
+            "job_failed",
+        }
+    )
+
+    def job_event(
+        self,
+        event: str,
+        buyer_id: uuid.UUID,
+        *,
+        job_id: uuid.UUID,
+        session_id: uuid.UUID,
+        seq: int,
+        agent_name: str,
+        action: str | None,
+        **extra: Any,
+    ) -> None:
+        """A job the user bought changed: delivered, about to auto-accept, cancelled, failed."""
+        if event not in self.JOB_EVENTS:
+            raise ValueError(f"{event} is not a job event")
+        self.notify(
+            event,
+            buyer_id,
+            {
+                "job_id": job_id,
+                "session_id": session_id,
+                "seq": seq,
+                "agent_name": agent_name,
+                "action": action or "",
+                "session_url": session_url(session_id),
+                **extra,
+            },
+        )
+
+    def session_closed(
+        self, user_id: uuid.UUID, *, session_id: uuid.UUID, agent_name: str | None, reason_text: str
+    ) -> None:
+        """The platform closed the user's session (inactivity or an admin)."""
+        self.notify(
+            "session_closed",
+            user_id,
+            {"session_id": session_id, "agent_name": agent_name, "reason_text": reason_text},
+        )
+
+    def dispute_opened(
+        self,
+        owner_id: uuid.UUID,
+        *,
+        dispute_id: uuid.UUID,
+        job_id: uuid.UUID,
+        seq: int,
+        agent_name: str,
+        reason: str,
+        description: str,
+    ) -> None:
+        """A user disputed a delivery of the owner's agent (D-53)."""
+        self.notify(
+            "dispute_opened",
+            owner_id,
+            {
+                "dispute_id": dispute_id,
+                "job_id": job_id,
+                "seq": seq,
+                "agent_name": agent_name,
+                "reason": reason,
+                "description": description,
+            },
+        )
+
+    def review_received(
+        self,
+        owner_id: uuid.UUID,
+        *,
+        agent_id: uuid.UUID,
+        agent_name: str,
+        job_id: uuid.UUID,
+        seq: int,
+        rating: int,
+        comment: str | None,
+    ) -> None:
+        """A user reviewed a job of the owner's agent (D-33)."""
+        self.notify(
+            "review_received",
+            owner_id,
+            {
+                "agent_id": agent_id,
+                "agent_name": agent_name,
+                "job_id": job_id,
+                "seq": seq,
+                "rating": rating,
+                "comment": comment,
             },
         )
 

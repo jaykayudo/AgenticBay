@@ -8,8 +8,6 @@ from uuid import uuid4
 
 from jose import jwt
 
-from app.agents.orchestrator.schema import JobSessionState, SessionPhase
-from app.agents.orchestrator.session_store import SessionStore
 from app.core.config import settings
 from app.schemas.marketplace import (
     MarketplaceAgentInsightsResponse,
@@ -344,7 +342,6 @@ class MarketplacePublicService:
         self.now = now
         self.agent_seeds = {seed.slug: seed for seed in PUBLIC_AGENT_SEEDS}
         self.sessions: dict[str, MarketplaceSessionRead] = {}
-        self.session_store = SessionStore()
 
     def get_stats(self) -> MarketplaceStats:
         total_volume = round(
@@ -461,23 +458,8 @@ class MarketplacePublicService:
         )
         self.sessions[session_id] = session
 
-        state = JobSessionState(
-            session_id=session_id,
-            user_id="00000000-0000-0000-0000-000000000000",
-            phase=SessionPhase.STARTED,
-            auth_token=session_token,
-            created_at=now.isoformat(),
-            last_activity_at=now.isoformat(),
-            public_mode=True,
-            marketplace_agent_slug=seed.slug,
-            marketplace_agent_name=seed.name,
-            marketplace_action_id=payload.action_id,
-            marketplace_action_name=payload.action_name,
-            marketplace_input_summary=payload.input_summary,
-            marketplace_price_usdc=payload.price_usdc,
-            marketplace_amount_locked_usdc=0,
-        )
-        await self.session_store.save(state)
+        # Demo data (GAP-SRCH-03): this session is not a database session, so the
+        # orchestrator never accepts its socket. Phase 12 replaces seeded sessions.
         return session
 
     def get_session(self, session_id: str) -> MarketplaceSessionRead:

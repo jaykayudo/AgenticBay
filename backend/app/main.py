@@ -13,11 +13,13 @@ from app.api.routes import (
     admin_auth_router,
     admin_router,
     admin_settings_router,
+    agent_sessions_router,
     agents_router,
     api_keys_router,
     auth_router,
     marketplace_router,
     notifications_router,
+    reviews_router,
     sessions_router,
     wallet_router,
     webhooks_router,
@@ -28,6 +30,7 @@ from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
 from app.core.startup import run_startup_checks
 from app.notifications.realtime import notification_hub
+from app.sessions.relay import session_relay
 from app.websocket.orchestrator import router as ws_router
 from app.websocket.user_agent_chat import router as user_agent_ws_router
 
@@ -41,6 +44,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         yield
     finally:
         await notification_hub.close()
+        await session_relay.close()
         await close_redis()
         await close_asyncpg_pool()
 
@@ -74,6 +78,8 @@ app.include_router(notifications_router, prefix="/api")
 app.include_router(wallet_router, prefix="/api")
 app.include_router(webhooks_router, prefix="/api")
 app.include_router(sessions_router, prefix="/api")
+app.include_router(agent_sessions_router, prefix="/api")
+app.include_router(reviews_router, prefix="/api")
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 app.include_router(ws_router)
 app.include_router(user_agent_ws_router)

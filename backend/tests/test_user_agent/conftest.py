@@ -11,6 +11,7 @@ Fakes:
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 from app.agents.user_agent.agent import MarketplaceUserAgent
@@ -44,20 +45,32 @@ class FakeUserWS:
         return [m for m in self.messages if m.get("type") == msg_type]
 
 
-class FakeOrchestratorWS:
-    """Captures messages sent to the orchestrator."""
+class FakeLink:
+    """Stands in for the in-process orchestrator link: records what the agent sends.
 
-    def __init__(self) -> None:
+    CLOSE is answered with SESSION_CLOSED, as the orchestrator does for a closable session.
+    """
+
+    def __init__(self, agent: Any = None) -> None:
+        self.agent = agent
         self.sent: list[dict[str, Any]] = []
 
-    async def start_and_connect(self) -> None:
+    async def start(self) -> None:
         pass
 
     async def send(self, payload: dict[str, Any]) -> None:
         self.sent.append(payload)
+        if payload.get("type") == "CLOSE" and self.agent is not None:
+            await self.agent.handle_orchestrator_message(
+                {"type": "SESSION_CLOSED", "data": {"reason": "USER"}}
+            )
 
     async def close(self) -> None:
         pass
+
+
+# Kept for older test modules
+FakeOrchestratorWS = FakeLink
 
 
 # ── Memory fake ───────────────────────────────────────────────────────────────
@@ -109,6 +122,25 @@ def _tool_use_block(name: str, input: dict[str, Any], tool_id: str = "tu_1") -> 
     return ToolCall(id=tool_id, name=name, arguments=input)
 
 
+_TYPED = {
+    "SEARCH_AGENT": ("search_agents", lambda d: {"query": d.get("message", "")}),
+    "CONNECT_AGENT": ("connect_agent", lambda d: {"agent_id": d["agent_id"]}),
+    "SERVICE_AGENT": (
+        "run_agent_action",
+        lambda d: {"action": d["command"], "arguments": d.get("arguments", {})},
+    ),
+    "PAYMENT_SUCCESSFUL": ("report_payment", lambda d: {"invoice_id": d["invoice_id"]}),
+    "ACCEPT": ("accept_job", lambda d: {"job_id": d["job_id"]}),
+    "CANCEL": ("cancel_job", lambda d: {"job_id": d["job_id"]}),
+}
+
+
+def _orch(input: dict[str, Any], tool_id: str = "tu_1") -> ToolCall:
+    """The typed tool call for a protocol message ({"message_type", "data"})."""
+    name, build = _TYPED[input["message_type"]]
+    return ToolCall(id=tool_id, name=name, arguments=build(input.get("data", {})))
+
+
 def _text_block(text: str) -> str:
     return text
 
@@ -148,18 +180,18 @@ class ScriptedLLM:
 def build_agent(
     llm_responses: list[LLMResult],
     auto_pay: AutoPaySettings | None = None,
-) -> tuple[MarketplaceUserAgent, FakeUserWS, FakeOrchestratorWS]:
+) -> tuple[MarketplaceUserAgent, FakeUserWS, FakeLink]:
     """Build a fully wired agent with fakes instead of real I/O."""
-    agent = MarketplaceUserAgent(session_id="test-session", user_id="test-user")
+    agent = MarketplaceUserAgent(session_id=str(uuid.uuid4()), user_id=str(uuid.uuid4()))
 
     # Swap in fakes
     fake_user_ws = FakeUserWS()
-    fake_orch_ws = FakeOrchestratorWS()
+    fake_orch_ws = FakeLink(agent)
 
     agent.user_ws = fake_user_ws  # type: ignore[assignment]
     agent.memory = FakeMemory()  # type: ignore[assignment]
     agent.llm = ScriptedLLM(llm_responses)  # type: ignore[assignment]
-    agent.orchestrator_ws = fake_orch_ws  # type: ignore[assignment]
+    agent.link = fake_orch_ws  # type: ignore[assignment]
 
     _auto_pay = auto_pay or AutoPaySettings(
         auto_pay_enabled=False,

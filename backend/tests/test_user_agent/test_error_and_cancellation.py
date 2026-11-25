@@ -8,6 +8,7 @@ from app.agents.user_agent.agent import MAX_TOOL_ROUNDS
 from app.agents.user_agent.types import AgentState
 from tests.test_user_agent.conftest import (
     _llm_response,
+    _orch,
     _text_block,
     _tool_use_block,
     build_agent,
@@ -27,8 +28,7 @@ async def test_orchestrator_error_triggers_llm_turn() -> None:
                     {"message": "An error occurred, retrying...", "type": "warning"},
                     "tu_1",
                 ),
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "SEARCH_AGENT", "data": {"message": "retry"}},
                     "tu_2",
                 ),

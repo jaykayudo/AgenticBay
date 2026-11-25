@@ -41,11 +41,7 @@ SCRIPT = [
         text="Let me look.",
         calls=[
             ("c1", "user_feedback", {"message": "Searching for agents...", "type": "progress"}),
-            (
-                "c2",
-                "send_orchestrator_message",
-                {"message_type": "SEARCH_AGENT", "data": {"message": "translate a pdf"}},
-            ),
+            ("c2", "search_agents", {"query": "translate a pdf"}),
         ],
     ),
     Turn(text="I found PDF Translator, rated 4.8. Shall I connect to it?"),
@@ -173,9 +169,7 @@ async def test_scripted_conversation_runs_the_same_on_each_adapter(
     else:
         roles = [m["role"] for m in second["messages"]]
         assert roles == ["system", "user", "assistant", "tool", "tool", "user"]
-        assert second["messages"][2]["tool_calls"][1]["function"]["name"] == (
-            "send_orchestrator_message"
-        )
+        assert second["messages"][2]["tool_calls"][1]["function"]["name"] == "search_agents"
 
 
 async def test_switching_provider_mid_conversation_keeps_working(redis: FakeRedis) -> None:

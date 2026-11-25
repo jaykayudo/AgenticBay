@@ -23,6 +23,7 @@ _handlers: dict[str, OutboxHandler] = {}
 HANDLER_MODULES = [
     "app.notifications.handlers",
     "app.admin.notifier",
+    "app.sessions.reviews",
 ]
 
 

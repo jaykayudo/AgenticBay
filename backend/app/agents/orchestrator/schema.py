@@ -1,7 +1,6 @@
 # schemas/messages.py
 from __future__ import annotations
 
-import enum
 import json
 from typing import Any, Literal, cast
 
@@ -39,19 +38,6 @@ class BaseMessage(BaseModel):
 # ══════════════
 # USER → ORCHESTRATOR REQUESTS
 # ══════════════
-
-
-class StartRequestData(BaseModel):
-    """Payload of START: the user's API key, which identifies the paying user."""
-
-    user_api_key: str
-
-
-class StartRequest(BaseMessage):
-    """User agent → orchestrator: open a job session."""
-
-    type: Literal["START"]
-    data: StartRequestData
 
 
 class SearchAgentRequestData(BaseModel):
@@ -108,20 +94,58 @@ class PaymentSuccessfulRequest(BaseMessage):
 
 
 class CloseRequest(BaseMessage):
-    """User agent → orchestrator: close the session."""
+    """User agent → orchestrator: close the session. Never pays out (GAP-ORC-03)."""
 
     type: Literal["CLOSE"]
     data: dict[str, Any] | None = None
 
 
+class JobRef(BaseModel):
+    """Payload naming one job."""
+
+    job_id: str
+
+
+class AcceptRequest(BaseMessage):
+    """User agent → orchestrator: accept a delivered job (D-23); the payout may go."""
+
+    type: Literal["ACCEPT"]
+    data: JobRef
+
+
+class CancelRequest(BaseMessage):
+    """User agent → orchestrator: cancel a job that isn't delivered yet (D-52)."""
+
+    type: Literal["CANCEL"]
+    data: JobRef
+
+
+class DisputeRequestData(BaseModel):
+    """Payload of DISPUTE: which job, why, and any evidence (message seqs, links)."""
+
+    job_id: str
+    reason: Literal["NOT_DELIVERED", "WRONG_RESULT", "POOR_QUALITY", "OTHER"]
+    description: str = Field(min_length=1, max_length=4000)
+    evidence: dict[str, Any] = Field(default_factory=dict)
+
+
+class DisputeRequest(BaseMessage):
+    """User agent → orchestrator: dispute a delivered job inside the acceptance window."""
+
+    type: Literal["DISPUTE"]
+    data: DisputeRequestData
+
+
 # Union of all possible inbound messages from user agent
 UserAgentMessage = (
-    StartRequest
-    | SearchAgentRequest
+    SearchAgentRequest
     | ConnectAgentRequest
     | ServiceAgentRequest
     | PaymentSuccessfulRequest
     | CloseRequest
+    | AcceptRequest
+    | CancelRequest
+    | DisputeRequest
 )
 
 
@@ -140,21 +164,6 @@ class AgentSearchResult(BaseModel):
     pricing: dict[str, Any]  # e.g {"summarization": 90, "extraction": 30}
 
 
-class StartResponseData(BaseModel):
-    """Payload of the START response: the new session id and its WebSocket token."""
-
-    job_session_id: str
-    job_session_auth_token: str
-    next_suggested_command: Literal["SEARCH_AGENT"] = "SEARCH_AGENT"
-
-
-class StartResponse(BaseMessage):
-    """Orchestrator → user agent: the session is open."""
-
-    type: Literal["START"]
-    data: StartResponseData
-
-
 class SearchAgentResponseData(BaseModel):
     """Payload of the SEARCH_AGENT response: matching agents, best first."""
 
@@ -170,10 +179,12 @@ class SearchAgentResponse(BaseMessage):
 
 
 class ConnectResponseData(BaseModel):
-    """Payload of the CONNECT response: the agent's capability document."""
+    """Payload of the CONNECT response: the agent's capability document and listed actions."""
 
     agent_id: str
     capabilities: str  # raw capability document text
+    # Listed actions: name, description, input_schema (used to type run_agent_action)
+    actions: list[dict[str, Any]] = Field(default_factory=list)
     next_suggested_command: Literal["SERVICE_AGENT"] = "SERVICE_AGENT"
 
 
@@ -195,6 +206,7 @@ class PaymentInfo(BaseModel):
 class PaymentResponseData(BaseModel):
     """Payload of PAYMENT: the amount, what it is for, and where to pay."""
 
+    job_id: str | None = None
     amount: float
     description: str
     payment_info: PaymentInfo
@@ -211,6 +223,7 @@ class PaymentSuccessfulResponseData(BaseModel):
     """Payload of the PAYMENT_SUCCESSFUL response: the confirmed invoice."""
 
     invoice_id: str
+    job_id: str | None = None
 
 
 class PaymentSuccessfulResponse(BaseMessage):
@@ -218,14 +231,6 @@ class PaymentSuccessfulResponse(BaseMessage):
 
     type: Literal["PAYMENT_SUCCESSFUL"]
     data: PaymentSuccessfulResponseData
-
-
-class CloseAppealResponse(BaseMessage):
-    """Orchestrator → user agent: the service agent asks to close the session."""
-
-    type: Literal["CLOSE_APPEAL"]
-    data: dict[str, Any]
-    next_suggested_command: Literal["CLOSE"] = "CLOSE"
 
 
 class ServiceAgentResponse(BaseMessage):
@@ -252,13 +257,15 @@ class ErrorResponse(BaseMessage):
 
 
 # Union of all possible outbound messages to user agent
+# Also sent to the user agent (built directly as {"type", "data"}):
+#   JOB_UPDATE {jobId, seq, status, …}   a job changed (created, paid, cancelled, failed, accepted)
+#   JOB_DONE {job_id, message, details, accept_deadline}   delivered; ACCEPT or DISPUTE next
+#   SESSION_CLOSED {reason}
 OrchestratorToUserMessage = (
-    StartResponse
-    | SearchAgentResponse
+    SearchAgentResponse
     | ConnectResponse
     | PaymentResponse
     | PaymentSuccessfulResponse
-    | CloseAppealResponse
     | ServiceAgentResponse
     | ErrorResponse
 )
@@ -279,14 +286,19 @@ OrchestratorToUserMessage = (
 
 class ServiceConnectRequest(BaseModel):
     """
-    Sent by orchestrator to service agent's HTTP POST /connect.
-    Service agent uses token + key to open the return WS connection.
+    Sent by orchestrator to service agent's HTTP POST /connect, signed with the
+    agent's orchestrator key (X-Agentic-Timestamp / X-Agentic-Signature).
+    The agent opens `ws_url` (the token is single use and valid five minutes).
     """
 
     session_id: str
-    token: str  # JWT — used as ?token= on /ws/service/{session_id}
+    token: str  # single-use service-ws JWT — used as ?token= on /ws/service/{session_id}
     orchestrator_ws_url: str  # base WS URL, e.g. "wss://api.example.com"
-    orchestrator_key: str  # per-agent key — used as ?key= on /ws/service/{session_id}
+    ws_url: str = ""  # the full URL to open: {orchestrator_ws_url}/ws/service/{id}?token=…
+    # Where to get a fresh token after a dropped connection (signed POST, see SDK)
+    reconnect_url: str = ""
+    # The agent's marketplace id (it signs reconnect requests with it); empty for probes
+    agent_id: str = ""
     # True for the onboarding probe: dial back, expect the orchestrator to close the
     # socket at once, and keep no state. Agents may ignore it.
     probe: bool = False
@@ -303,10 +315,15 @@ class ServiceAgentInvokeRequest(BaseModel):
     Sent over the service WS room.
     command and arguments come from the user agent's SERVICE_AGENT request
     or from orchestrator internal logic (e.g. payment_confirmed).
+
+    Protocol notices go the other way as {"type", "data"}: CANCEL {job_id},
+    JOB_ACCEPTED {job_id}, DISPUTE_OPENED {job_id, dispute_id, reason, description},
+    SESSION_CLOSED {reason}.
     """
 
     command: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+    job_id: str | None = None
 
     def to_text(self) -> str:
         """Serialise the command for the service WebSocket."""
@@ -344,6 +361,7 @@ class ServiceJobDoneData(BaseModel):
 
     message: str
     details: dict[str, Any] = Field(default_factory=dict)
+    job_id: str | None = None
 
 
 class ServiceJobDone(BaseModel):
@@ -367,6 +385,47 @@ class ServiceProgressUpdate(BaseModel):
     data: ServiceProgressUpdateData
 
 
+class ServiceFailedData(BaseModel):
+    """Service agent → orchestrator: payload of FAILED."""
+
+    reason: str = Field(min_length=1, max_length=2000)
+    job_id: str | None = None
+
+
+class ServiceFailed(BaseModel):
+    """Service agent reports the job failed; the service fee is refunded."""
+
+    type: Literal["FAILED"]
+    data: ServiceFailedData
+
+
+class ServiceCancelAckData(BaseModel):
+    """Service agent → orchestrator: payload of CANCEL_ACK."""
+
+    job_id: str
+
+
+class ServiceCancelAck(BaseModel):
+    """Service agent confirms a CANCEL; in time, the service fee is refunded."""
+
+    type: Literal["CANCEL_ACK"]
+    data: ServiceCancelAckData
+
+
+class ServiceDisputeResponseData(BaseModel):
+    """Service agent → orchestrator: its one reply to a dispute."""
+
+    dispute_id: str
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ServiceDisputeResponse(BaseModel):
+    """Service agent answers DISPUTE_OPENED (once)."""
+
+    type: Literal["DISPUTE_RESPONSE"]
+    data: ServiceDisputeResponseData
+
+
 class ServiceCapabilityResponse(BaseModel):
     """Response from /capabilities endpoint (HTTP GET)"""
 
@@ -384,91 +443,14 @@ class ServiceGenericResponse(BaseModel):
 
 # Union of all possible messages from service agent over WS
 ServiceAgentResponseBody = (
-    ServicePaymentRequest | ServiceJobDone | ServiceProgressUpdate | ServiceGenericResponse
+    ServicePaymentRequest
+    | ServiceJobDone
+    | ServiceProgressUpdate
+    | ServiceFailed
+    | ServiceCancelAck
+    | ServiceDisputeResponse
+    | ServiceGenericResponse
 )
-
-
-# ─────────────────────────────────────────────────
-# ═══════════════════════════════════════════════
-# HTTP REST — Job Session Start
-# (before WebSocket, authenticated with API key)
-# ═══════════════════════════════════════════════
-# ─────────────────────────────────────────────────
-
-
-class StartJobSessionRequest(BaseModel):
-    """POST /api/start-job-session/"""
-
-    user_api_key: str
-
-
-class StartJobSessionResponse(BaseModel):
-    """HTTP response — client then opens WebSocket"""
-
-    type: Literal["START"] = "START"
-    data: StartResponseData
-
-
-# ─────────────────────────────────────────────────
-# ═══════════════════════════════════════════════
-# SESSION STATE
-# Internal state object for the orchestrator
-# ═══════════════════════════════════════════════
-# ─────────────────────────────────────────────────
-
-
-class SessionPhase(enum.StrEnum):
-    """Where a job session is in its lifecycle; stored in the session state."""
-
-    STARTED = "STARTED"
-    SEARCHING = "SEARCHING"
-    CONNECTING = "CONNECTING"
-    ACTIVE = "ACTIVE"  # in a job loop with service agent
-    AWAITING_PAYMENT = "AWAITING_PAYMENT"
-    CLOSING = "CLOSING"
-    CLOSED = "CLOSED"
-
-
-class JobSessionState(BaseModel):
-    """
-    Full state of a job session.
-    Stored in Redis, updated on every event.
-    """
-
-    # Identity
-    session_id: str
-    user_id: str
-    job_id: str | None = None  # set after Job is created in DB during CONNECT_AGENT
-
-    # Phase
-    phase: SessionPhase = SessionPhase.STARTED
-
-    # Agent
-    connected_agent_id: str | None = None
-    agent_endpoint: str | None = None
-    agent_wallet_address: str | None = None
-    agent_capabilities: str | None = None  # raw capability doc
-    agent_orchestrator_key: str | None = None  # per-agent X-Orchestrator-Key
-
-    # Payment tracking
-    pending_invoice_id: str | None = None
-    paid_invoice_ids: list[str] = Field(default_factory=list)
-    total_paid: float = 0.0
-
-    # Session
-    auth_token: str = ""
-    created_at: str = ""
-    last_activity_at: str = ""
-
-    # Public marketplace sessions
-    public_mode: bool = False
-    marketplace_agent_slug: str | None = None
-    marketplace_agent_name: str | None = None
-    marketplace_action_id: str | None = None
-    marketplace_action_name: str | None = None
-    marketplace_input_summary: str | None = None
-    marketplace_price_usdc: float | None = None
-    marketplace_amount_locked_usdc: float = 0.0
 
 
 # ─────────────────────────────────────────────────
@@ -489,12 +471,14 @@ def parse_user_agent_message(raw: str) -> UserAgentMessage:
     msg_type = (data.get("type") or "").upper()
 
     type_map: dict[str, type[BaseMessage]] = {
-        "START": StartRequest,
         "SEARCH_AGENT": SearchAgentRequest,
         "CONNECT_AGENT": ConnectAgentRequest,
         "SERVICE_AGENT": ServiceAgentRequest,
         "PAYMENT_SUCCESSFUL": PaymentSuccessfulRequest,
         "CLOSE": CloseRequest,
+        "ACCEPT": AcceptRequest,
+        "CANCEL": CancelRequest,
+        "DISPUTE": DisputeRequest,
     }
 
     handler = type_map.get(msg_type)
@@ -508,13 +492,16 @@ def parse_service_agent_response(raw: dict[str, Any]) -> ServiceAgentResponseBod
     """
     Parse a WS message dict from the service agent into the correct typed object.
     """
-    msg_type: str = (raw.get("type") or "").lower()
-
-    if msg_type.lower() == "payment":
-        return ServicePaymentRequest.model_validate(raw)
-    elif msg_type.lower() == "job_done":
-        return ServiceJobDone.model_validate(raw)
-    elif msg_type.lower() == "progress":
-        return ServiceProgressUpdate.model_validate(raw)
-    else:
+    msg_type: str = str(raw.get("type") or "").upper()
+    typed: dict[str, type[BaseModel]] = {
+        "PAYMENT": ServicePaymentRequest,
+        "JOB_DONE": ServiceJobDone,
+        "PROGRESS": ServiceProgressUpdate,
+        "FAILED": ServiceFailed,
+        "CANCEL_ACK": ServiceCancelAck,
+        "DISPUTE_RESPONSE": ServiceDisputeResponse,
+    }
+    model = typed.get(msg_type)
+    if model is None:
         return ServiceGenericResponse.model_validate(raw)
+    return cast(ServiceAgentResponseBody, model.model_validate({**raw, "type": msg_type}))

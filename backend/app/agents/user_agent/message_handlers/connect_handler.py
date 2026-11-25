@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from app.agents.user_agent.types import AgentState
+
 if TYPE_CHECKING:
     from app.agents.user_agent.agent import MarketplaceUserAgent
 
@@ -13,18 +15,18 @@ class ConnectHandler:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
-        """Give the LLM the agent's capability document so it can send the right SERVICE_AGENT
-        command.
-        """
+        """Remember the agent's actions (they type run_agent_action) and tell the LLM."""
         data = message.get("data", {})
         capabilities: str = data.get("capabilities", "")
         agent_id: str = data.get("agent_id", "")
+        self.agent.connected_actions = list(data.get("actions") or [])
+        self.agent.state = AgentState.CONNECTED
 
         context = (
             f"Successfully connected to service agent (id={agent_id}).\n"
             f"Capability document:\n{capabilities}\n\n"
-            "Read the capability document carefully to determine the correct SERVICE_AGENT "
-            "command name and argument structure, then send it."
+            "Pick the action that does the user's request and call run_agent_action with "
+            "arguments that match its schema."
         )
 
         await self.agent.memory.add_system_context(context)

@@ -10,6 +10,7 @@ import pytest
 from app.agents.user_agent.types import AgentState, AutoPaySettings
 from tests.test_user_agent.conftest import (
     _llm_response,
+    _orch,
     _tool_use_block,
     build_agent,
     user_texts,
@@ -31,7 +32,7 @@ _PAYMENT_MSG = {
 
 @pytest.mark.asyncio
 async def test_auto_pay_enabled_sends_payment_successful_directly() -> None:
-    """With auto_pay on and amount within limit, LLM should call send_orchestrator_message(PAYMENT_SUCCESSFUL)."""
+    """With auto_pay on and amount within limit, LLM should call report_payment."""
     auto_pay = AutoPaySettings(
         auto_pay_enabled=True,
         auto_pay_max_per_job=10.0,
@@ -41,8 +42,7 @@ async def test_auto_pay_enabled_sends_payment_successful_directly() -> None:
     responses = [
         _llm_response(
             [
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": "inv-99"}},
                     "tu_1",
                 ),
@@ -154,8 +154,7 @@ async def test_user_modal_response_triggers_llm_turn() -> None:
     responses = [
         _llm_response(
             [
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": "inv-99"}},
                     "tu_1",
                 ),

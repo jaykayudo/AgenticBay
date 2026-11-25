@@ -3,9 +3,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from app.agents.user_agent.message_handlers.close_appeal_handler import CloseAppealHandler
 from app.agents.user_agent.message_handlers.connect_handler import ConnectHandler
 from app.agents.user_agent.message_handlers.error_handler import ErrorHandler
+from app.agents.user_agent.message_handlers.job_handlers import (
+    JobDoneHandler,
+    JobUpdateHandler,
+    SessionClosedHandler,
+)
 from app.agents.user_agent.message_handlers.payment_handler import (
     PaymentConfirmedHandler,
     PaymentHandler,
@@ -17,14 +21,15 @@ if TYPE_CHECKING:
     from app.agents.user_agent.agent import MarketplaceUserAgent
 
 logger = logging.getLogger(__name__)
-# TODO: all handlers should inherit from an abstraction that requires implemntation of the handle method.
-_HANDLER_MAP = {
+_HANDLER_MAP: dict[str, Any] = {
     "SEARCH_AGENT": SearchHandler,
     "CONNECT": ConnectHandler,
     "SERVICE_AGENT": ServiceHandler,
     "PAYMENT": PaymentHandler,
     "PAYMENT_SUCCESSFUL": PaymentConfirmedHandler,
-    "CLOSE_APPEAL": CloseAppealHandler,
+    "JOB_UPDATE": JobUpdateHandler,
+    "JOB_DONE": JobDoneHandler,
+    "SESSION_CLOSED": SessionClosedHandler,
     "ERROR": ErrorHandler,
 }
 

@@ -12,8 +12,9 @@ from app.models.auth import AuthProviderType, UserAuthProvider
 from app.models.auth_session import AuthSession
 from app.models.base import Base, BaseModel
 from app.models.deployment import DeploymentMeta
+from app.models.disputes import Dispute, DisputeNote, DisputeOutcome, DisputeReason, DisputeStatus
 from app.models.invoices import Invoice, InvoiceStatus
-from app.models.jobs import Job, JobStatus
+from app.models.jobs import CancelOutcome, CancelReason, Job, JobStatus
 from app.models.llm_usage import LLMUsageRecord
 from app.models.notifications import Notification, NotificationType
 from app.models.outbox import OutboxEvent
@@ -21,11 +22,13 @@ from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
 from app.models.push_subscriptions import PushSubscription
 from app.models.reviews import Review, ReviewStatus
 from app.models.sessions import (
-    AgentType,
+    CloseReason,
     ConnectionType,
-    Message,
     MessageDirection,
+    MessageKind,
     Session,
+    SessionMessage,
+    SessionOrigin,
     SessionPhase,
 )
 from app.models.task_runs import TaskRun
@@ -80,14 +83,24 @@ __all__ = [
     "AgentHostingType",
     # Sessions & Messages
     "Session",
-    "Message",
+    "SessionMessage",
     "SessionPhase",
+    "SessionOrigin",
+    "CloseReason",
     "ConnectionType",
     "MessageDirection",
-    "AgentType",
+    "MessageKind",
     # Jobs
     "Job",
     "JobStatus",
+    "CancelOutcome",
+    "CancelReason",
+    # Disputes
+    "Dispute",
+    "DisputeNote",
+    "DisputeOutcome",
+    "DisputeReason",
+    "DisputeStatus",
     # Invoices
     "Invoice",
     "InvoiceStatus",

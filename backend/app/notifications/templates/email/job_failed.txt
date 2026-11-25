@@ -1,0 +1,5 @@
+Subject: Job #{{ seq }} failed
+
+{{ agent_name }} reported that job #{{ seq }} failed: {{ reason }}
+
+The service fee is refunded to you.

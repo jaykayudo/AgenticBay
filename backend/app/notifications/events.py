@@ -139,6 +139,82 @@ _EVENTS = [
         ),
         high_priority=True,
     ),
+    # Jobs and sessions (Phase 5)
+    EventSpec(
+        "job_delivered",
+        Category.JOBS,
+        _ALL,
+        NotificationType.JOB_DELIVERED,
+        inapp_title="{{ agent_name }} delivered job #{{ seq }}",
+        inapp_body=(
+            "Review the result and accept it or open a dispute. It is accepted "
+            "automatically at {{ accept_deadline }}."
+        ),
+        high_priority=True,
+    ),
+    EventSpec(
+        "acceptance_window_ending",
+        Category.JOBS,
+        _ALL,
+        NotificationType.ACCEPTANCE_WINDOW_ENDING,
+        inapp_title="Job #{{ seq }} is accepted automatically soon",
+        inapp_body=(
+            "{{ agent_name }}'s delivery is accepted at {{ accept_deadline }} unless you "
+            "open a dispute before then."
+        ),
+        high_priority=True,
+    ),
+    EventSpec(
+        "job_auto_accepted",
+        Category.JOBS,
+        _IN_APP_EMAIL,
+        NotificationType.JOB_ACCEPTED,
+        inapp_title="Job #{{ seq }} was accepted automatically",
+        inapp_body="The acceptance window for {{ agent_name }}'s delivery ended without a dispute.",
+    ),
+    EventSpec(
+        "job_cancelled",
+        Category.JOBS,
+        _IN_APP_EMAIL,
+        NotificationType.JOB_CANCELLED,
+        inapp_title="Job #{{ seq }} was cancelled",
+        inapp_body="{{ reason_text }}",
+    ),
+    EventSpec(
+        "job_failed",
+        Category.JOBS,
+        _ALL,
+        NotificationType.JOB_FAILED,
+        inapp_title="Job #{{ seq }} failed",
+        inapp_body="{{ agent_name }} reported: {{ reason }}",
+    ),
+    EventSpec(
+        "session_closed",
+        Category.JOBS,
+        frozenset({Channel.IN_APP}),
+        NotificationType.SESSION_CLOSED,
+        inapp_title="Your session with {{ agent_name or 'the marketplace' }} was closed",
+        inapp_body="{{ reason_text }}",
+    ),
+    EventSpec(
+        "dispute_opened",
+        Category.JOBS,
+        _ALL,
+        NotificationType.DISPUTE_OPENED,
+        inapp_title="A dispute was opened on {{ agent_name }}'s job",
+        inapp_body=(
+            "Reason: {{ reason }}. You can reply once with your side before an admin reviews it."
+        ),
+        high_priority=True,
+    ),
+    EventSpec(
+        "review_received",
+        Category.JOBS,
+        _IN_APP_EMAIL,
+        NotificationType.REVIEW_RECEIVED,
+        inapp_title="{{ agent_name }} got a {{ rating }}-star review",
+        inapp_body="{{ comment or 'No comment.' }}",
+    ),
     # Admin alerts (AdminNotifier): email only, straight to admin addresses.
     EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),

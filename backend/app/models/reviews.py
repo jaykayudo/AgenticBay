@@ -2,9 +2,18 @@ from __future__ import annotations
 
 import enum
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -21,6 +30,13 @@ class ReviewStatus(enum.StrEnum):
     PENDING = "PENDING"
     PUBLISHED = "PUBLISHED"
     REMOVED = "REMOVED"
+
+
+class ReviewAuthorKind(enum.StrEnum):
+    """Who wrote the review: the user, or their user agent after the user confirmed."""
+
+    USER = "USER"
+    USER_AGENT_ON_BEHALF = "USER_AGENT_ON_BEHALF"
 
 
 class Review(BaseModel):
@@ -63,6 +79,15 @@ class Review(BaseModel):
         index=True,
     )
 
+    author_kind: Mapped[ReviewAuthorKind] = mapped_column(
+        SAEnum(ReviewAuthorKind, name="review_author_kind", create_type=True),
+        default=ReviewAuthorKind.USER,
+        server_default="USER",
+        nullable=False,
+    )
+    # The user may change the review until then (reviews.edit_days after it was written)
+    editable_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # Relationships
     job: Mapped[Job] = relationship("Job", foreign_keys=[job_id])
     reviewer: Mapped[User] = relationship("User", foreign_keys=[reviewer_id])
@@ -74,4 +99,4 @@ class Review(BaseModel):
         )
 
 
-__all__ = ["Review", "ReviewStatus"]
+__all__ = ["Review", "ReviewAuthorKind", "ReviewStatus"]

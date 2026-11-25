@@ -1,0 +1,5 @@
+Subject: {{ agent_name }} got a {{ rating }}-star review
+
+{{ agent_name }} got a {{ rating }}-star review for job #{{ seq }}.
+
+{{ comment or 'No comment.' }}

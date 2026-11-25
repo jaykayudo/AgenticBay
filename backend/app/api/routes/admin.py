@@ -61,6 +61,7 @@ class AgentReviewDetail(APIModel):
 class JobAdminRead(APIModel):
     id: UUID
     session_id: UUID = Field(alias="sessionId")
+    seq: int
     buyer_id: UUID = Field(alias="buyerId")
     agent_id: UUID = Field(alias="agentId")
     status: JobStatus
@@ -136,6 +137,7 @@ def serialize_job(job: Job) -> JobAdminRead:
     return JobAdminRead(
         id=job.id,
         sessionId=job.session_id,
+        seq=job.seq,
         buyerId=job.buyer_id,
         agentId=job.agent_id,
         status=job.status,

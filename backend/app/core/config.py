@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     TASK_WALLETS_SYNC_SECONDS: int = 600
     TASK_ESCROW_RECONCILE_SECONDS: int = 1800
     TASK_AGENTS_HEALTH_SECONDS: int = 60
+    # Session and job timers (Phase 5)
+    TASK_JOBS_AUTO_ACCEPT_SECONDS: int = 60
+    TASK_JOBS_DEADLINES_SECONDS: int = 300
+    TASK_JOBS_CANCEL_TIMEOUTS_SECONDS: int = 30
+    TASK_JOBS_ACCEPT_REMINDERS_SECONDS: int = 900
+    TASK_SESSIONS_AUTO_CLOSE_SECONDS: int = 900
 
     # Transactional outbox: dispatch right after a commit that wrote events (tests turn it
     # off), plus a beat sweep every OUTBOX_SWEEP_SECONDS for retries and anything missed.

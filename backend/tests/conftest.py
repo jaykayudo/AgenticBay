@@ -167,10 +167,8 @@ async def make_agent(session: AsyncSession, owner_id: uuid.UUID, **kwargs) -> Ag
 async def make_session(session: AsyncSession, user_id: uuid.UUID, **kwargs) -> Session:
     defaults: dict = dict(
         user_id=user_id,
-        phase=SessionPhase.ACTIVE,
+        phase=SessionPhase.CONNECTED,
         connection_type=ConnectionType.WEBSOCKET,
-        job_session_auth_token=f"tok-{uuid.uuid4().hex}",
-        graph_state={},
     )
     defaults.update(kwargs)
     return await SessionRepository(session).create(**defaults)
@@ -183,11 +181,17 @@ async def make_job(
     agent_id: uuid.UUID,
     **kwargs,
 ) -> Job:
+    seq = kwargs.pop("seq", None)
+    if seq is None:
+        existing = await JobRepository(session).get_by_session(session_id)
+        seq = len(existing) + 1
     defaults: dict = dict(
         session_id=session_id,
+        seq=seq,
         buyer_id=buyer_id,
         agent_id=agent_id,
-        status=JobStatus.AWAITING_INVOICE,
+        status=JobStatus.CREATED,
+        arguments={},
     )
     defaults.update(kwargs)
     return await JobRepository(session).create(**defaults)

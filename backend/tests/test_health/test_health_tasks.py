@@ -4,7 +4,6 @@ Tests for the background health check task:
   - Consecutive failure counting
   - Auto-suspension after 5 failures
   - Search filters out unhealthy agents from results
-  - Pre-connect health check blocks connection to unhealthy agents
 """
 
 from __future__ import annotations
@@ -15,13 +14,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agents.orchestrator.agent import OrchestratorAgent
-from app.agents.orchestrator.schema import (
-    ConnectAgentRequest,
-    ConnectAgentRequestData,
-    JobSessionState,
-    SessionPhase,
-)
 from app.agents.orchestrator.vector_search import VectorSearch
 from app.services.health_client import AgentHealthClient, HealthCheckResult
 from app.tasks.agent_health_tasks import _check_and_persist
@@ -307,49 +299,4 @@ async def test_vector_search_excludes_live_checked_unhealthy() -> None:
     assert len(result) == 0
 
 
-# ── Pre-connect health check ──────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_pre_connect_blocks_unhealthy_agent() -> None:
-    """OrchestratorAgent._handle_connect sends error if health check fails."""
-
-    orchestrator = OrchestratorAgent()
-
-    state = JobSessionState(
-        session_id="sess-1",
-        user_id="user-1",
-        phase=SessionPhase.STARTED,
-        auth_token="tok",
-        created_at="2026-04-25T00:00:00",
-        last_activity_at="2026-04-25T00:00:00",
-    )
-
-    message = ConnectAgentRequest(
-        type="CONNECT_AGENT",
-        data=ConnectAgentRequestData(agent_id="agent-123"),
-    )
-
-    mock_agent = MagicMock()
-    mock_agent.id = uuid.UUID("00000000-0000-0000-0000-000000000001")
-    mock_agent.base_url = "http://agent.local"
-    mock_agent.wallet_address = "0xABC"
-    mock_agent.orchestrator_api_key = "key-123"
-
-    sent: list[str] = []
-
-    async def fake_send(text: str) -> None:
-        sent.append(text)
-
-    with (
-        patch.object(orchestrator, "_get_agent_from_db", return_value=mock_agent),
-        patch.object(orchestrator._health_client, "check", return_value=_unhealthy_result()),
-        patch.object(orchestrator._health_client, "set_cached"),
-        patch.object(orchestrator.session_store, "save"),
-    ):
-        await orchestrator._handle_connect(state, message, fake_send)
-
-    assert len(sent) == 1
-    response = json.loads(sent[0])
-    assert response["type"] == "ERROR"
-    assert response["data"]["error_type"] == "agent_unavailable"
+# The pre-connect health check is covered by tests/test_sessions/test_orchestrator.py.

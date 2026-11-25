@@ -1,0 +1,3 @@
+Subject: Job #{{ seq }} was cancelled
+
+Job #{{ seq }} with {{ agent_name }} was cancelled. {{ reason_text }}

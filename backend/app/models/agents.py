@@ -1,21 +1,36 @@
 from __future__ import annotations
 
 import enum
+import hashlib
 import secrets
 import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, event
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.crypto import decrypt, encrypt
 from app.models.base import BaseModel
 
 if TYPE_CHECKING:
     from app.models.users import User
+
+
+ORCHESTRATOR_KEY_CONTEXT = "agent.orchestrator_key"
+
+
+def new_orchestrator_key() -> str:
+    """A fresh random orchestrator key."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_orchestrator_key(key: str) -> str:
+    """SHA-256 of a key (uniqueness without storing it in clear)."""
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 class AgentHostingType(enum.StrEnum):
@@ -80,14 +95,12 @@ class Agent(BaseModel):
         String(255), unique=True, nullable=True, index=True
     )
 
-    # Issued at listing time; sent as X-Orchestrator-Key on every HTTP invocation.
-    # Unique per agent so a key from agent A cannot be used against agent B.
-    orchestrator_api_key: Mapped[str] = mapped_column(
-        String(64),
-        unique=True,
-        nullable=False,
-        index=True,
-        default=lambda: secrets.token_urlsafe(32),
+    # Issued at listing time; sent as X-Orchestrator-Key on every HTTP call and used to
+    # sign POST /connect. Stored encrypted (C-4); the hash keeps keys unique per agent.
+    # Read and set it through `orchestrator_api_key`.
+    orchestrator_key_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    orchestrator_key_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True
     )
 
     # Vector search — reference ID in the agent_embeddings table
@@ -130,6 +143,16 @@ class Agent(BaseModel):
         "AgentAction", back_populates="agent", cascade="all, delete-orphan"
     )
 
+    @property
+    def orchestrator_api_key(self) -> str:
+        """The agent's orchestrator key, decrypted."""
+        return decrypt(self.orchestrator_key_encrypted, context=ORCHESTRATOR_KEY_CONTEXT).decode()
+
+    @orchestrator_api_key.setter
+    def orchestrator_api_key(self, value: str) -> None:
+        self.orchestrator_key_encrypted = encrypt(value.encode(), context=ORCHESTRATOR_KEY_CONTEXT)
+        self.orchestrator_key_hash = hash_orchestrator_key(value)
+
     def __repr__(self) -> str:
         return f"<Agent id={self.id} name={self.name} status={self.status}>"
 
@@ -161,6 +184,10 @@ class AgentAction(BaseModel):
     # Per-action price in USDC; None means free or bundled in agent pricing
     price: Mapped[Decimal | None] = mapped_column(Numeric(precision=20, scale=6), nullable=True)
 
+    # How long a paid job of this action may take before it is cancelled;
+    # None → the platform setting jobs.default_max_duration_minutes.
+    max_duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Relationships
@@ -168,6 +195,13 @@ class AgentAction(BaseModel):
 
     def __repr__(self) -> str:
         return f"<AgentAction id={self.id} name={self.name} agent_id={self.agent_id}>"
+
+
+@event.listens_for(Agent, "before_insert")
+def _issue_orchestrator_key(mapper: Any, connection: Any, agent: Agent) -> None:
+    """Every agent gets a key; callers may set one first (for example to show it)."""
+    if not agent.orchestrator_key_encrypted:
+        agent.orchestrator_api_key = new_orchestrator_key()
 
 
 __all__ = ["Agent", "AgentAction", "AgentStatus", "AgentHostingType"]

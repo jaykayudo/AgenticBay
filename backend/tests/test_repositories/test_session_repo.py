@@ -1,5 +1,3 @@
-import uuid
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.sessions import SessionPhase
@@ -14,7 +12,7 @@ async def test_create_session(db_session: AsyncSession) -> None:
     sess = await make_session(db_session, user.id)
     assert sess.id is not None
     assert sess.user_id == user.id
-    assert sess.phase == SessionPhase.ACTIVE
+    assert sess.phase == SessionPhase.CONNECTED
 
 
 # ── get_active_sessions ───────────────────────────────────────────────────────
@@ -22,15 +20,15 @@ async def test_create_session(db_session: AsyncSession) -> None:
 
 async def test_get_active_sessions_excludes_closed(db_session: AsyncSession) -> None:
     user = await make_user(db_session)
-    active = await make_session(db_session, user.id, phase=SessionPhase.ACTIVE)
-    searching = await make_session(db_session, user.id, phase=SessionPhase.SEARCHING)
+    active = await make_session(db_session, user.id, phase=SessionPhase.CONNECTED)
+    started = await make_session(db_session, user.id, phase=SessionPhase.STARTED)
     await make_session(db_session, user.id, phase=SessionPhase.CLOSED)
 
     repo = SessionRepository(db_session)
     results = await repo.get_active_sessions()
     ids = {r.id for r in results}
     assert active.id in ids
-    assert searching.id in ids
+    assert started.id in ids
     # Closed session must not appear
     closed_sessions = [r for r in results if r.phase == SessionPhase.CLOSED]
     assert closed_sessions == []
@@ -46,27 +44,9 @@ async def test_get_active_sessions_all_closed_returns_empty(db_session: AsyncSes
 async def test_get_active_sessions_respects_limit(db_session: AsyncSession) -> None:
     user = await make_user(db_session)
     for _ in range(5):
-        await make_session(db_session, user.id, phase=SessionPhase.ACTIVE)
+        await make_session(db_session, user.id, phase=SessionPhase.CONNECTED)
     results = await SessionRepository(db_session).get_active_sessions(limit=2)
     assert len(results) == 2
-
-
-# ── mark_closed ───────────────────────────────────────────────────────────────
-
-
-async def test_mark_closed_sets_phase_and_timestamp(db_session: AsyncSession) -> None:
-    user = await make_user(db_session)
-    sess = await make_session(db_session, user.id, phase=SessionPhase.ACTIVE)
-    repo = SessionRepository(db_session)
-    closed = await repo.mark_closed(sess.id)
-    assert closed is not None
-    assert closed.phase == SessionPhase.CLOSED
-    assert closed.closed_at is not None
-
-
-async def test_mark_closed_unknown_returns_none(db_session: AsyncSession) -> None:
-    result = await SessionRepository(db_session).mark_closed(uuid.uuid4())
-    assert result is None
 
 
 # ── get_by_user ───────────────────────────────────────────────────────────────

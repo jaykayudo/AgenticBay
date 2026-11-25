@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
 from app.auth.jwt import AccessTokenPayload
-from app.models.agents import Agent, AgentStatus
+from app.models.agents import Agent, AgentStatus, new_orchestrator_key
 from app.models.users import User, UserStatus
 from app.schemas.agents import (
     AgentStatusUpdateRequest,
@@ -32,6 +32,8 @@ from app.services.agent_service import (
     AgentWalletProvisionError,
 )
 from app.services.agent_validator import AgentValidationError
+from app.sessions.disputes import DisputeService, serialize_dispute
+from app.sessions.errors import SessionError
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -245,6 +247,60 @@ async def verify_agent(
         return serialize_agent(agent, include_orchestrator_key=True)
     except Exception as exc:
         raise map_service_error(exc) from exc
+
+
+@router.post("/{agent_id}/orchestrator-key/rotate", response_model=AgentRead)
+async def rotate_orchestrator_key(
+    agent_id: UUID,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> AgentRead:
+    """Issue a new orchestrator key; the old one stops working at once.
+
+    Set the new key in the agent (ORCHESTRATOR_API_KEY) right away: until then the
+    orchestrator's calls to it fail.
+    """
+    try:
+        service = AgentService(db)
+        agent = await service.get_agent(agent_id)
+        service._ensure_owner(agent, current_user)
+        agent.orchestrator_api_key = new_orchestrator_key()
+        await db.flush()
+        rotated = await service._get_agent_with_actions(agent.id)
+        assert rotated is not None
+        return serialize_agent(rotated, include_orchestrator_key=True)
+    except Exception as exc:
+        raise map_service_error(exc) from exc
+
+
+class DisputeResponseRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/{agent_id}/disputes/{dispute_id}/response")
+async def respond_to_dispute(
+    agent_id: UUID,
+    dispute_id: UUID,
+    payload: DisputeResponseRequest,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The owner's one reply to a dispute on their agent's job (D-53)."""
+    try:
+        service = AgentService(db)
+        agent = await service.get_agent(agent_id)
+        service._ensure_owner(agent, current_user)
+    except Exception as exc:
+        raise map_service_error(exc) from exc
+    try:
+        dispute = await DisputeService(db).agent_respond(
+            dispute_id, agent_id=agent_id, text=payload.text
+        )
+    except SessionError as exc:
+        raise HTTPException(
+            status_code=exc.http_status, detail={"code": exc.code, "message": exc.message}
+        ) from exc
+    return serialize_dispute(dispute)
 
 
 @router.get("/{agent_id}", response_model=AgentRead)

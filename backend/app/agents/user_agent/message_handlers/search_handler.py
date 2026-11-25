@@ -28,7 +28,7 @@ class SearchHandler:
             context = (
                 f"The orchestrator returned {len(agents)} service agent(s):\n{agent_list}\n\n"
                 "Choose the most suitable agent based on description, rating, and pricing. "
-                "Briefly explain your choice to the user via user_feedback, then send CONNECT_AGENT."
+                "Briefly explain your choice to the user via user_feedback, then call connect_agent."
             )
 
         await self.agent.memory.add_system_context(context)

@@ -259,6 +259,35 @@ ESCROW_COOLDOWN_DAYS = define(
     "Days a released escrow address rests before reuse (6).",
     scope=SettingScope.MONEY,
 )
+SESSIONS_SERVICE_RECONNECT_MINUTES = define(
+    "sessions.service_reconnect_minutes",
+    PositiveInt,
+    10,
+    "Minutes a dropped service agent may reconnect to a session with a fresh token (5).",
+)
+JOBS_CANCEL_ACK_SECONDS = define(
+    "jobs.cancel_ack_seconds",
+    PositiveInt,
+    60,
+    "Seconds an agent has to answer CANCEL_ACK when a user cancels a job in progress; "
+    "acknowledged in time the service fee is refunded, otherwise not (5).",
+)
+JOBS_ACCEPTANCE_REMINDER_HOURS = define(
+    "jobs.acceptance_reminder_hours",
+    PositiveInt,
+    3,
+    "Hours before auto-accept that the user is reminded to accept or dispute (5).",
+)
+REVIEWS_EDIT_DAYS = define(
+    "reviews.edit_days", PositiveInt, 7, "Days a user may edit their review of a job (5)."
+)
+SESSIONS_REDIRECT_MIN_CONFIDENCE = define(
+    "sessions.redirect_min_confidence",
+    Annotated[float, Field(ge=0, le=1)],
+    0.7,
+    "Least confidence for new-session routing to redirect a prompt that doesn't fit the "
+    "connected agent; below it the user agent asks the user (5).",
+)
 OUTBOX_MAX_ATTEMPTS = define(
     "outbox.max_attempts",
     PositiveInt,
