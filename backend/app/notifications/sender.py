@@ -313,6 +313,29 @@ class NotificationSender:
         """A user paid an invoice of the owner's agent (held in escrow until acceptance)."""
         self.notify("payment_received", owner_id, data)
 
+    # ── Wallets (Phase 8) ────────────────────────────────────────────────────────
+
+    WALLET_EVENTS = frozenset({"wallet_created", "wallet_activated", "low_native_balance"})
+    WITHDRAWAL_EVENTS = frozenset(
+        {"withdrawal_requested", "withdrawal_completed", "withdrawal_failed"}
+    )
+
+    def wallet_event(self, event: str, user_id: uuid.UUID, **data: Any) -> None:
+        """A user platform wallet was created, activated or runs low on gas."""
+        if event not in self.WALLET_EVENTS:
+            raise ValueError(f"{event} is not a wallet event")
+        self.notify(event, user_id, data)
+
+    def withdrawal_event(self, event: str, user_id: uuid.UUID, **data: Any) -> None:
+        """A withdrawal was requested, confirmed or failed."""
+        if event not in self.WITHDRAWAL_EVENTS:
+            raise ValueError(f"{event} is not a withdrawal event")
+        self.notify(event, user_id, data)
+
+    def payment_needs_confirmation(self, user_id: uuid.UUID, **data: Any) -> None:
+        """The assistant may not pay this one alone: the user confirms it."""
+        self.notify("payment_needs_confirmation", user_id, data)
+
     # ── Admin ────────────────────────────────────────────────────────────────────
 
     def admin_message(

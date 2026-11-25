@@ -1,0 +1,5 @@
+Subject: Your {{ chain }} wallet is low on gas
+
+Your {{ chain }} wallet {{ address }} has {{ balance }} {{ native_token }}. Payments and withdrawals need at least {{ minimum }} {{ native_token }} for gas.
+
+Send {{ native_token }} to it to keep paying from it.

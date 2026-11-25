@@ -278,12 +278,84 @@ _EVENTS = [
             "the user accepts the delivery."
         ),
     ),
+    # Wallets and payments from them (Phase 8)
+    EventSpec(
+        "wallet_created",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.WALLET_CREATED,
+        inapp_title="Your {{ chain }} wallet is ready to fund",
+        inapp_body=(
+            "Send {{ native_token }} for gas{% if needs_usdc_account %} and USDC{% endif %} to "
+            "{{ address }} to activate it."
+        ),
+    ),
+    EventSpec(
+        "wallet_activated",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.WALLET_ACTIVATED,
+        inapp_title="Your {{ chain }} wallet is active",
+        inapp_body="You can now pay invoices from {{ address }}.",
+    ),
+    EventSpec(
+        "low_native_balance",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.LOW_BALANCE,
+        inapp_title="Your {{ chain }} wallet is low on gas",
+        inapp_body=(
+            "It has {{ balance }} {{ native_token }}; payments and withdrawals need at least "
+            "{{ minimum }}. Send {{ native_token }} to {{ address }}."
+        ),
+        high_priority=True,
+    ),
+    EventSpec(
+        "withdrawal_requested",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.WITHDRAWAL_REQUESTED,
+        inapp_title="Withdrawal of {{ amount }} {{ token }} requested",
+        inapp_body="To {{ to_address }} on {{ chain }}. You'll be told when it's confirmed.",
+        mandatory=True,
+    ),
+    EventSpec(
+        "withdrawal_completed",
+        Category.PAYMENTS,
+        _IN_APP_EMAIL,
+        NotificationType.WITHDRAWAL_COMPLETED,
+        inapp_title="Withdrawal of {{ amount }} {{ token }} confirmed",
+        inapp_body="Sent to {{ to_address }} on {{ chain }}.",
+    ),
+    EventSpec(
+        "withdrawal_failed",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.WITHDRAWAL_FAILED,
+        inapp_title="Withdrawal of {{ amount }} {{ token }} failed",
+        inapp_body="It couldn't be sent to {{ to_address }}; support is looking into it.",
+        high_priority=True,
+    ),
+    EventSpec(
+        "payment_needs_confirmation",
+        Category.PAYMENTS,
+        _ALL,
+        NotificationType.PAYMENT_NEEDS_CONFIRMATION,
+        inapp_title="Confirm a payment of {{ amount }} {{ token }}",
+        inapp_body=(
+            "Your assistant wants to pay {{ agent_name }} for job #{{ seq }}; it's above your "
+            "limits, so it needs your confirmation."
+        ),
+        high_priority=True,
+    ),
     # Admin alerts (AdminNotifier): email only, straight to admin addresses.
     EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_outbox_failed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_orphan_deposit", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_indexer_stale", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_transfer_failed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_ledger_drift", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Free text from an admin (OPS or SUPERADMIN), in-app only.
     EventSpec(
         "admin_message",

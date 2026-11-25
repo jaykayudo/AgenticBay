@@ -1,0 +1,3 @@
+Subject: Your {{ chain }} wallet is active
+
+Your {{ chain }} platform wallet ({{ address }}) is active. You can now pay invoices from it.

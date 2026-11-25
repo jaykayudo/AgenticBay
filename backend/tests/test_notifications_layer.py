@@ -174,6 +174,42 @@ SAMPLE_DATA["admin_indexer_stale"] = {
     "last_seen": None,
     "threshold_seconds": 120,
 }
+_WALLET = {
+    "chain": "SOLANA",
+    "address": "So1ana",
+    "native_token": "SOL",
+    "needs_usdc_account": True,
+    "balance": "0.0001",
+    "minimum": "0.001",
+}
+for _event in ("wallet_created", "wallet_activated", "low_native_balance"):
+    SAMPLE_DATA[_event] = _WALLET
+_WITHDRAWAL = {
+    "transfer_id": "t-1",
+    "chain": "ARC",
+    "token": "USDC",
+    "amount": "5",
+    "to_address": "0xabc",
+    "explorer_url": "https://explorer/tx/1",
+}
+for _event in ("withdrawal_requested", "withdrawal_completed", "withdrawal_failed"):
+    SAMPLE_DATA[_event] = _WITHDRAWAL
+SAMPLE_DATA["payment_needs_confirmation"] = {**_INVOICE, "amount": "2.5"}
+SAMPLE_DATA["admin_transfer_failed"] = {
+    **_WITHDRAWAL,
+    "kind": "WITHDRAWAL",
+    "attempts": 5,
+    "last_error": "rpc down",
+    "admin_url": "https://app/admin/transfers/t-1",
+}
+SAMPLE_DATA["admin_ledger_drift"] = {
+    "chain": "ARC",
+    "token": "USDC",
+    "address": "0xabc",
+    "ledger_base": "1",
+    "polled_base": "2",
+    "difference_base": "1",
+}
 SAMPLE_DATA["api_key_revoked"] = SAMPLE_DATA["api_key_rotated"] = SAMPLE_DATA["api_key_created"]
 
 

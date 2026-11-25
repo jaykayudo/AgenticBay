@@ -1,0 +1,7 @@
+Subject: Transfer failed: {{ kind }} {{ amount }} {{ token }} on {{ chain }}
+
+A {{ kind }} transfer of {{ amount }} {{ token }} to {{ to_address }} failed {{ attempts }} times.
+
+Last error: {{ last_error }}
+
+Retry or cancel it: {{ admin_url }}

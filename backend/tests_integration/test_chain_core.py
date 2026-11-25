@@ -48,6 +48,14 @@ async def wipe_payments() -> None:
     async with AsyncSessionLocal() as db:
         await db.execute(text("UPDATE escrow_wallets SET locked_invoice_id = NULL"))
         await db.execute(text("UPDATE disputes SET invoice_id = NULL"))
+        await db.execute(text("UPDATE ledger_transactions SET transfer_id = NULL"))
+        for table in (
+            "transfers",
+            "user_platform_wallets",
+            "custody_wallet_balances",
+            "user_connected_addresses",
+        ):
+            await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
         for table in CHAIN_TABLES[:9]:
             await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
         await db.execute(text("DELETE FROM invoices"))

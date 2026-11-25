@@ -1,0 +1,3 @@
+Subject: Withdrawal of {{ amount }} {{ token }} failed
+
+Your withdrawal of {{ amount }} {{ token }} to {{ to_address }} on {{ chain }} couldn't be sent. The money stays in your wallet while support looks into it.
