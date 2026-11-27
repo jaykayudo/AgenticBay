@@ -21,10 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.sql import insert_ignore
 from app.models.deposits import (
     ChainDeposit,
+    CircleDepositDetail,
     DepositConfirmation,
     DepositMatchStatus,
     DepositSource,
     SimulatedDepositDetail,
+    StellarDepositDetail,
 )
 from app.models.payments import CustodyWallet
 from app.outbox import OutboxWriter
@@ -48,7 +50,8 @@ class ObservedDeposit:
     block_time: datetime
     source: DepositSource
     confirmation: DepositConfirmation
-    # What only the source knows (simulated: sim_transfer_id, created_by, scenario)
+    # What only the source knows: the simulated chain's sim_transfer_id, created_by
+    # and scenario; or {"stellar": {...}} / {"circle": {...}} for their detail rows
     detail: dict[str, Any] = field(default_factory=dict)
 
 
@@ -116,6 +119,10 @@ async def put(db: AsyncSession, observed: ObservedDeposit) -> SinkResult:
                     scenario=observed.detail.get("scenario"),
                 )
             )
+        elif "stellar" in observed.detail:
+            db.add(StellarDepositDetail(deposit_id=deposit_id, **observed.detail["stellar"]))
+        elif "circle" in observed.detail:
+            db.add(CircleDepositDetail(deposit_id=deposit_id, **observed.detail["circle"]))
     elif observed.confirmation == DepositConfirmation.FINAL:
         result = await db.execute(
             update(ChainDeposit)
@@ -124,6 +131,13 @@ async def put(db: AsyncSession, observed: ObservedDeposit) -> SinkResult:
             .execution_options(synchronize_session=False)
         )
         finalized = bool(getattr(result, "rowcount", 0))
+        if finalized and "circle" in observed.detail:
+            await db.execute(
+                update(CircleDepositDetail)
+                .where(CircleDepositDetail.deposit_id == deposit_id)
+                .values(state=observed.detail["circle"]["state"])
+                .execution_options(synchronize_session=False)
+            )
     if inserted or finalized:
         OutboxWriter.add(
             db,
