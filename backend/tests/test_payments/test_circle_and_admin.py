@@ -3,9 +3,6 @@ the Arc USDC symbol clash, and the admin chain views by role."""
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
 import json
 import uuid
 from collections.abc import Iterator
@@ -16,7 +13,6 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.main import app
 from app.models.admin import AdminRole
 from app.models.agents import Agent, AgentStatus
@@ -28,7 +24,6 @@ from app.payments.custody.service import bootstrap_escrow, bootstrap_platform
 from app.payments.payout import add_address
 from app.payments.providers.circle.client import CircleBalance, CircleTransaction, CircleWallet
 from app.payments.providers.circle.provider import build_gateway
-from app.payments.providers.circle.webhook import CircleWebhookSignatureError, verify_signature
 from app.payments.registry import chain_config, get_gateway
 from tests.admin_helpers import admin_client, signed_in_admin
 
@@ -110,28 +105,6 @@ async def test_circle_wallets_balances_and_transfers(db: AsyncSession) -> None:
 
     readiness = await gateway.addresses.check_can_receive(db, ARC_PAYOUT.lower(), config.usdc)
     assert readiness.status == ReadinessStatus.READY
-
-
-@pytest.mark.parametrize("encode", ["hex", "base64", "header"])
-def test_webhook_signature_accepts_our_hmac(monkeypatch: pytest.MonkeyPatch, encode: str) -> None:
-    monkeypatch.setattr(settings, "CIRCLE_WEBHOOK_SECRET", "s3cret")
-    body = json.dumps({"notificationType": "transactions.outbound"}).encode()
-    digest = hmac.new(b"s3cret", body, hashlib.sha256).digest()
-    signature = {
-        "hex": digest.hex(),
-        "base64": base64.b64encode(digest).decode(),
-        "header": f"v1={digest.hex()},t=1",
-    }[encode]
-
-    verify_signature(body, signature)
-    with pytest.raises(CircleWebhookSignatureError):
-        verify_signature(body + b" ", signature)
-
-
-def test_webhook_fails_closed_without_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "CIRCLE_WEBHOOK_SECRET", "")
-    with pytest.raises(CircleWebhookSignatureError):
-        verify_signature(b"{}", "anything")
 
 
 # ── Solana RPC readiness ──────────────────────────────────────────────────────

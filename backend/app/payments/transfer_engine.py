@@ -546,6 +546,20 @@ async def confirm(
     return True
 
 
+async def refresh_from_provider(db: AsyncSession, transfer: Transfer) -> None:
+    """A provider said this transfer moved (a Circle outbound webhook): ask it now and
+    confirm if it is final; anything else is left to the settlement worker's poll."""
+    if transfer.status not in IN_FLIGHT_STATUSES or transfer.provider_ref is None:
+        return
+    status = await get_gateway(transfer.chain).transfers.get(
+        db, TransferRef(transfer.chain, transfer.provider_ref, transfer.tx_hash)
+    )
+    if status.state == TransferState.CONFIRMED:
+        await confirm(db, transfer, fee=status.fee, tx_hash=status.tx_hash)
+    else:
+        request_settlement()
+
+
 async def confirm_by_tx_hash(db: AsyncSession, chain: Chain, tx_hash: str) -> Transfer | None:
     """The indexer saw one of our transfers land: confirm it (gas comes from the poll)."""
     transfer = await db.scalar(
@@ -746,6 +760,7 @@ __all__ = [
     "confirm_by_tx_hash",
     "create_transfer",
     "gas_payer_for",
+    "refresh_from_provider",
     "release_hold",
     "retarget",
     "retry",

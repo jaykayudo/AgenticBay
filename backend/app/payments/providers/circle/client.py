@@ -11,11 +11,14 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
+import httpx
 from circle.web3.configurations.api.developer_account_api import DeveloperAccountApi
 from circle.web3.configurations.api_client import ApiClient as CfgApiClient
 from circle.web3.configurations.configuration import Configuration as CfgConfiguration
+from circle.web3.developer_controlled_wallets.api.token_lookup_api import TokenLookupApi
 from circle.web3.developer_controlled_wallets.api.transactions_api import TransactionsApi
 from circle.web3.developer_controlled_wallets.api.wallet_sets_api import WalletSetsApi
 from circle.web3.developer_controlled_wallets.api.wallets_api import WalletsApi
@@ -26,12 +29,15 @@ from circle.web3.developer_controlled_wallets.models import (  # type: ignore[at
     CreateWalletRequest,
     CreateWalletSetRequest,
     FeeLevel,
+    TransactionType,
     WalletMetadata,
 )
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+_TOKENS: dict[str, dict[str, Any]] = {}
 
 # Circle wants a UUID idempotency key; ours are strings, mapped deterministically.
 _IDEMPOTENCY_NAMESPACE = uuid.UUID("6f9d2f4e-0d0f-4c43-9d5e-3e1a7b0c2a11")
@@ -168,6 +174,49 @@ class CircleClient:
         return CircleTransaction(
             str(tx.id), str(tx.state.value if tx.state else "INITIATED"), tx.tx_hash or None
         )
+
+    async def list_inbound(
+        self, *, wallet_ids: list[str], since: datetime | None, page_after: str | None = None
+    ) -> list[dict[str, Any]]:
+        """One page (up to 50) of inbound transactions into these wallets, oldest first,
+        as camelCase dicts (the shape webhooks carry)."""
+        result = await asyncio.to_thread(
+            TransactionsApi(self._client()).list_transactions,  # type: ignore[no-untyped-call]
+            wallet_ids=",".join(wallet_ids),
+            tx_type=TransactionType.INBOUND,
+            var_from=since,
+            page_after=uuid.UUID(page_after) if page_after else None,
+            page_size=50,
+            order="ASC",
+        )
+        return [tx.to_dict() for tx in result.data.transactions or []]
+
+    async def token(self, token_id: str) -> dict[str, Any]:
+        """A token's symbol, decimals and contract or mint address (cached: they never
+        change)."""
+        cached = _TOKENS.get(token_id)
+        if cached is not None:
+            return cached
+        result = await asyncio.to_thread(
+            TokenLookupApi(self._client()).get_token_id,  # type: ignore[no-untyped-call]
+            uuid.UUID(token_id),
+        )
+        token: dict[str, Any] = result.data.token.to_dict()
+        _TOKENS[token_id] = token
+        return token
+
+    async def notification_public_key(self, key_id: str) -> str:
+        """The base64 DER (SPKI) ECDSA key that signs webhooks with this key id.
+
+        GET /v2/notifications/publicKey/{id}, with our API key (static per id).
+        """
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(
+                f"{settings.CIRCLE_BASE_URL.rstrip('/')}/v2/notifications/publicKey/{key_id}",
+                headers={"Authorization": f"Bearer {settings.CIRCLE_API_KEY}"},
+            )
+        response.raise_for_status()
+        return str(response.json()["data"]["publicKey"])
 
     async def create_wallet_set(self, name: str) -> str:
         """A new wallet set; returns its id (one per deployment, CIRCLE_WALLET_SET_ID)."""

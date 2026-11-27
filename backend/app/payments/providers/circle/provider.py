@@ -26,7 +26,8 @@ from app.payments.core.types import (
 from app.payments.core.wallets import WalletProvider
 from app.payments.providers.circle.client import CircleClient
 
-_CONFIRMED = {"COMPLETE", "CONFIRMED"}
+# Circle's CONFIRMED is "in a block, waiting for confirmations": final only at COMPLETE
+_CONFIRMED = {"COMPLETE"}
 _FAILED = {"FAILED", "CANCELLED", "DENIED"}
 
 

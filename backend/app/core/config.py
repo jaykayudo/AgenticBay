@@ -236,7 +236,8 @@ class Settings(BaseSettings):
 
     # Circle Wallets API
     CIRCLE_API_KEY: str = ""
-    CIRCLE_BASE_URL: str = "https://api-sandbox.circle.com"
+    # One host for testnet and mainnet: the API key decides (TEST_API_KEY / LIVE_API_KEY)
+    CIRCLE_BASE_URL: str = "https://api.circle.com"
     # 32-byte hex string — register once with Circle, never changes
     CIRCLE_ENTITY_SECRET: str = ""
     # RSA public key PEM used to encrypt entity secret ciphertext.
@@ -251,9 +252,6 @@ class Settings(BaseSettings):
 
     MARKETPLACE_FEE_PERCENT: float = 5.0
     BLOCKCHAIN: str = "ARC-TESTNET"
-
-    # HMAC-SHA256 secret used to verify inbound Circle webhook signatures
-    CIRCLE_WEBHOOK_SECRET: str = ""
 
     @property
     def is_production(self) -> bool:

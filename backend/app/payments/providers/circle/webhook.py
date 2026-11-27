@@ -1,30 +1,70 @@
-"""Verifying Circle webhook signatures (the route is rebuilt in Phase 11)."""
+"""Verifying Circle webhook notifications (v2), per Circle's current docs:
+
+- `X-Circle-Signature`: the base64 ECDSA_SHA_256 signature (DER) of the **raw**
+  request body; never re-serialise the JSON before checking it.
+- `X-Circle-Key-Id`: the id of the public key that signed it, fetched from
+  `GET /v2/notifications/publicKey/{id}` (base64 DER SubjectPublicKeyInfo) with our
+  API key. A key never changes for its id, so it is cached in memory.
+
+Fails closed: a missing header, an unknown key or a bad signature is refused.
+"""
 
 from __future__ import annotations
 
 import base64
-import hashlib
-import hmac
+import binascii
+from collections.abc import Awaitable, Callable
 
-from app.core.config import settings
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+Fetch = Callable[[str], Awaitable[str]]
+
+_KEYS: dict[str, ec.EllipticCurvePublicKey] = {}
 
 
 class CircleWebhookSignatureError(Exception):
-    """The webhook isn't signed with our secret (or no secret is configured)."""
+    """The notification isn't signed by Circle (or can't be checked)."""
 
 
-def verify_signature(body: bytes, signature: str | None) -> None:
-    """Raise unless `signature` is HMAC-SHA256 of `body` with CIRCLE_WEBHOOK_SECRET.
+async def _public_key(key_id: str, fetch: Fetch) -> ec.EllipticCurvePublicKey:
+    cached = _KEYS.get(key_id)
+    if cached is not None:
+        return cached
+    try:
+        der = base64.b64decode(await fetch(key_id))
+        key = serialization.load_der_public_key(der)
+    except (ValueError, binascii.Error, UnsupportedAlgorithm) as exc:
+        raise CircleWebhookSignatureError("Circle's public key couldn't be read.") from exc
+    except Exception as exc:  # noqa: BLE001 - network or HTTP errors from the fetch
+        raise CircleWebhookSignatureError(f"Circle's public key {key_id} is unavailable.") from exc
+    if not isinstance(key, ec.EllipticCurvePublicKey):
+        raise CircleWebhookSignatureError("Circle's notification key isn't an ECDSA key.")
+    _KEYS[key_id] = key
+    return key
 
-    Fails closed: without a configured secret nothing is accepted.
-    """
-    secret = settings.CIRCLE_WEBHOOK_SECRET
-    if not signature or not secret:
-        raise CircleWebhookSignatureError("Missing Circle webhook signature or secret.")
-    digest = hmac.new(secret.encode(), body, hashlib.sha256).digest()
-    candidates = {digest.hex(), base64.b64encode(digest).decode()}
-    incoming = signature.strip()
-    if "=" in incoming and "," in incoming:
-        incoming = incoming.split(",", 1)[0].split("=", 1)[1].strip()
-    if not any(hmac.compare_digest(incoming, candidate) for candidate in candidates):
-        raise CircleWebhookSignatureError("Invalid Circle webhook signature.")
+
+async def verify_signature(
+    body: bytes, signature: str | None, key_id: str | None, *, fetch: Fetch | None = None
+) -> None:
+    """Raise unless `signature` is Circle's ECDSA-SHA256 signature of `body`."""
+    if not signature or not key_id:
+        raise CircleWebhookSignatureError("Missing X-Circle-Signature or X-Circle-Key-Id.")
+    if fetch is None:
+        from app.payments.providers.circle.client import CircleClient  # noqa: PLC0415
+
+        fetch = CircleClient().notification_public_key
+    key = await _public_key(key_id.strip(), fetch)
+    try:
+        key.verify(base64.b64decode(signature.strip()), body, ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, binascii.Error) as exc:
+        raise CircleWebhookSignatureError("Invalid Circle webhook signature.") from exc
+
+
+def forget_keys() -> None:
+    """Drop cached keys (tests)."""
+    _KEYS.clear()
+
+
+__all__ = ["CircleWebhookSignatureError", "forget_keys", "verify_signature"]
