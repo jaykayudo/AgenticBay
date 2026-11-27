@@ -101,6 +101,11 @@ class Settings(BaseSettings):
     INDEXER_STALE_SECONDS: int = 120
     INDEXER_SIM_POLL_SECONDS: float = 1.0
     INDEXER_SIM_SWEEP_SECONDS: float = 5.0
+    # Real chains (Phase 11): Horizon is polled per watched account; Circle is swept
+    # (its webhook is the stream)
+    INDEXER_STELLAR_POLL_SECONDS: float = 5.0
+    INDEXER_STELLAR_SWEEP_SECONDS: float = 120.0
+    INDEXER_CIRCLE_SWEEP_SECONDS: float = 60.0
     TASK_ESCROW_COOLDOWN_SECONDS: int = 900
     TASK_SIM_CONFIRM_SECONDS: int = 5
     TASK_AGENTS_HEALTH_SECONDS: int = 60
@@ -203,6 +208,18 @@ class Settings(BaseSettings):
     ARC_RPC_URL: str = ""
     SOLANA_RPC_URL: str = ""
     STELLAR_HORIZON_URL: str = ""
+    # LOCAL Stellar on the quickstart container instead of the simulator (Phase 11a):
+    # set true, run the `stellar` compose profile, then `app.cli stellar bootstrap-local`
+    # and put the issuer it prints in STELLAR_USDC_ISSUER. Horizon defaults to :8000.
+    STELLAR_LOCAL_HORIZON: bool = False
+    # USDC issuer on the LOCAL network (TESTNET and MAINNET use Circle's issuers)
+    STELLAR_USDC_ISSUER: str = ""
+    # Funds new accounts in LOCAL and TESTNET; empty in MAINNET (the GAS account does)
+    STELLAR_FRIENDBOT_URL: str = ""
+    # Base fee per operation, in stroops (fee bumps pay the same rate)
+    STELLAR_BASE_FEE: int = 100
+    # XLM the GAS account gives an account we open where there's no friendbot
+    STELLAR_ACCOUNT_STARTING_BALANCE: str = "2"
     # USDC on Arc (ERC-20 interface of the native USDC; verify per network in Phase 11)
     ARC_USDC_ADDRESS: str = "0x3600000000000000000000000000000000000000"
 

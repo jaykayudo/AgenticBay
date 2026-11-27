@@ -23,6 +23,8 @@ class Endpoints:
     rpc_url: str = ""
     horizon_url: str = ""
     circle_base_url: str = ""
+    # Funds new Stellar accounts (LOCAL and TESTNET); empty where the GAS account must
+    friendbot_url: str = ""
 
 
 @dataclass(frozen=True)
