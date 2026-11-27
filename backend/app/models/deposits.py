@@ -2,8 +2,8 @@
 
 Every transfer is stored once (`UNIQUE(chain, tx_hash, event_index)`), whichever
 indexer path saw it first. The matcher reads only `chain_deposits`; per-source
-detail tables (`simulated_deposit_details` now, Stellar and Circle in Phase 11)
-keep what only that source knows.
+detail tables (`simulated_deposit_details`, `stellar_deposit_details`,
+`circle_deposit_details`) keep what only that source knows.
 """
 
 from __future__ import annotations
@@ -12,9 +12,11 @@ import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -110,6 +112,37 @@ class SimulatedDepositDetail(Base):
     scenario: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class StellarDepositDetail(Base):
+    """What Horizon told us about a deposit: how it was addressed, and where it is."""
+
+    __tablename__ = "stellar_deposit_details"
+
+    deposit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("chain_deposits.id", ondelete="CASCADE"), primary_key=True
+    )
+    muxed_account: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    muxed_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    memo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    memo_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    paging_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    ledger_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    operation_id: Mapped[str] = mapped_column(String(32), nullable=False)
+
+
+class CircleDepositDetail(Base):
+    """What Circle told us about a deposit (webhook or list-transactions)."""
+
+    __tablename__ = "circle_deposit_details"
+
+    deposit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("chain_deposits.id", ondelete="CASCADE"), primary_key=True
+    )
+    circle_transaction_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    circle_wallet_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
 class IndexerCursor(Base):
     """How far an indexer's stream got (the meaning of `cursor` is the indexer's)."""
 
@@ -125,9 +158,11 @@ class IndexerCursor(Base):
 
 __all__ = [
     "ChainDeposit",
+    "CircleDepositDetail",
     "DepositConfirmation",
     "DepositMatchStatus",
     "DepositSource",
     "IndexerCursor",
     "SimulatedDepositDetail",
+    "StellarDepositDetail",
 ]

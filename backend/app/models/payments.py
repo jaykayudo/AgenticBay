@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -116,6 +117,45 @@ class StellarCustodyWallet(Base):
     trustlines: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"
     )
+
+
+class StellarTxStatus(enum.StrEnum):
+    SIGNED = "SIGNED"  # stored, maybe submitted: look it up before sending it again
+    APPLIED = "APPLIED"  # in a closed ledger and successful
+    FAILED = "FAILED"  # in a closed ledger but its operation failed (fee and sequence used)
+    DEAD = "DEAD"  # rejected before a ledger (bad sequence, expired): can never apply
+
+
+class StellarTransaction(Base):
+    """A signed Stellar envelope, stored before it is submitted (Phase 11).
+
+    One row per provider idempotency key. A retry looks the hash up on Horizon and
+    resubmits the same envelope only if it isn't there; its fixed sequence number
+    means it can't apply twice. Only a DEAD envelope is replaced by a new one.
+    """
+
+    __tablename__ = "stellar_transactions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    source_address: Mapped[str] = mapped_column(String(128), nullable=False)
+    fee_source_address: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    envelope_xdr: Mapped[str] = mapped_column(Text, nullable=False)
+    # The hash Horizon knows it by: the fee bump's when there is one
+    tx_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    inner_tx_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[StellarTxStatus] = mapped_column(
+        SAEnum(StellarTxStatus, name="stellar_tx_status", create_type=True),
+        nullable=False,
+        default=StellarTxStatus.SIGNED,
+    )
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    ledger: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fee_charged: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # stroops
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = _created()
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SimulatedCustodyWallet(Base):

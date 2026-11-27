@@ -15,11 +15,13 @@ from app.models.base import Base, BaseModel
 from app.models.deployment import DeploymentMeta
 from app.models.deposits import (
     ChainDeposit,
+    CircleDepositDetail,
     DepositConfirmation,
     DepositMatchStatus,
     DepositSource,
     IndexerCursor,
     SimulatedDepositDetail,
+    StellarDepositDetail,
 )
 from app.models.disputes import Dispute, DisputeNote, DisputeOutcome, DisputeReason, DisputeStatus
 from app.models.invoices import (
@@ -53,6 +55,8 @@ from app.models.payments import (
     SimTransfer,
     SimulatedCustodyWallet,
     StellarCustodyWallet,
+    StellarTransaction,
+    StellarTxStatus,
 )
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
 from app.models.push_subscriptions import PushSubscription
@@ -145,6 +149,8 @@ __all__ = [
     "SimTransfer",
     "SimulatedCustodyWallet",
     "StellarCustodyWallet",
+    "StellarTransaction",
+    "StellarTxStatus",
     # Disputes
     "Dispute",
     "DisputeNote",
@@ -163,6 +169,8 @@ __all__ = [
     "DepositSource",
     "IndexerCursor",
     "SimulatedDepositDetail",
+    "StellarDepositDetail",
+    "CircleDepositDetail",
     "LedgerAccount",
     "LedgerAccountKind",
     "LedgerEntry",
