@@ -19,6 +19,11 @@ wallets bootstrap-platform --chain C
 wallets bootstrap-escrow --chain C --count N
                               Add N pooled escrow addresses (Arc, Solana) or create the
                               shared escrow account (Stellar).
+stellar bootstrap-local       LOCAL with STELLAR_LOCAL_HORIZON: the test USDC issuer, then the
+                              FEES, GAS and escrow accounts (funded, trusting USDC). Rerun
+                              after the quickstart container restarts.
+stellar open-accounts         (Re)open every Stellar platform and escrow account.
+stellar mint ADDRESS AMOUNT   LOCAL: the issuer pays AMOUNT USDC to ADDRESS.
 agents notify-missing-payout  Tell owners of ACTIVE agents without a READY payout address.
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
@@ -186,6 +191,40 @@ async def wallets_bootstrap(action: str, chain: str, count: int) -> int:
     return 0
 
 
+async def stellar_command(action: str, address: str = "", amount: str = "") -> int:
+    """LOCAL Stellar (quickstart container): bootstrap, reopen accounts, mint USDC."""
+    from app.payments.providers.stellar import local  # noqa: PLC0415
+    from app.payments.providers.stellar.horizon import HorizonError  # noqa: PLC0415
+    from app.payments.providers.stellar.provider import StellarError  # noqa: PLC0415
+
+    try:
+        async with AsyncSessionLocal() as db:
+            if action == "bootstrap-local":
+                result = await local.bootstrap_local(db)
+                if not result.issuer_configured:
+                    print(
+                        f"USDC issuer: {result.issuer}\n"
+                        f"Set STELLAR_USDC_ISSUER={result.issuer} in backend/.env, restart, "
+                        "and run this again to open the platform and escrow accounts."
+                    )
+                    return 1
+                print(f"USDC issuer: {result.issuer}")
+                for label, account in result.accounts.items():
+                    print(f"{label}: {account}")
+                return 0
+            if action == "open-accounts":
+                opened = await local.open_accounts(db)
+                await db.commit()
+                for label, account in opened.items():
+                    print(f"{label}: {account}")
+                return 0
+            print(await local.mint(db, address, amount))
+            return 0
+    except (StellarError, HorizonError) as exc:
+        print(f"stellar: {exc}", file=sys.stderr)
+        return 1
+
+
 async def agents_notify_missing_payout() -> int:
     """Notify owners of ACTIVE agents with no payable chain (rollout of Phase 6, A1)."""
     count = 0
@@ -315,6 +354,12 @@ def _parser() -> argparse.ArgumentParser:
     demote_cmd = admin_cmd.add_parser("demote")
     demote_cmd.add_argument("email")
     demote_cmd.add_argument("--role", required=True, choices=["OPS", "FINANCE"])
+    stellar_cmd = commands.add_parser("stellar").add_subparsers(dest="action", required=True)
+    stellar_cmd.add_parser("bootstrap-local")
+    stellar_cmd.add_parser("open-accounts")
+    mint_cmd = stellar_cmd.add_parser("mint")
+    mint_cmd.add_argument("address")
+    mint_cmd.add_argument("amount")
     outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
     outbox_cmd.add_parser("failed")
     retry_cmd = outbox_cmd.add_parser("retry")
@@ -343,6 +388,10 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
         return wallets_bootstrap(args.action, args.chain, args.count)
     if args.command == "agents":
         return agents_notify_missing_payout()
+    if args.command == "stellar":
+        return stellar_command(
+            args.action, getattr(args, "address", ""), getattr(args, "amount", "")
+        )
     if args.command == "outbox":
         return outbox_failed() if args.action == "failed" else outbox_retry(args.event_id)
     if args.action == "list":

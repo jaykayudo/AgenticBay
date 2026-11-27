@@ -38,6 +38,26 @@ services:
       timeout: 5s
       retries: 5
 
+  stellar:
+    # A private Stellar network (Horizon + friendbot) for LOCAL with real Stellar
+    # (Phase 11a): `docker compose --profile stellar up -d stellar`, then set
+    # STELLAR_LOCAL_HORIZON=true and run `uv run python -m app.cli stellar bootstrap-local`.
+    # From the host Horizon is http://localhost:8000; from other containers set
+    # STELLAR_HORIZON_URL=http://stellar:8000. The network starts empty on every restart.
+    profiles:
+      - stellar
+    image: stellar/quickstart:latest
+    container_name: agentic_bay_stellar
+    restart: unless-stopped
+    command: --local --enable core,horizon
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/ | grep -q core_latest_ledger"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
   # ── Application ───────────────────────────────────────────────────────────────
 
   backend:

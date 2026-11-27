@@ -1,4 +1,5 @@
 .PHONY: help up down build restart logs ps db-create db-adopt-legacy migrate test-integration \
+        test-integration-stellar stellar-up \
         backend-shell backend-logs backend-lint backend-format backend-test backend-migrate backend-migrate-create \
         web-shell web-logs web-lint web-format web-type-check \
         up-local-db db-shell db-reset redis-cli \
@@ -83,6 +84,16 @@ test-integration: ## Run the integration suite on real Postgres + Redis (agentic
 	@$(COMPOSE_LOCAL_DB) up -d postgres redis
 	@$(MAKE) --no-print-directory db-create MODE=test
 	cd backend && TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/agentic_bay_test \
+		TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest tests_integration -v
+
+stellar-up: ## Start the private Stellar network (quickstart: Horizon + friendbot on :8000)
+	@$(COMPOSE_LOCAL_DB) --profile stellar up -d stellar
+
+test-integration-stellar: stellar-up ## The integration suite with real Stellar (LOCAL quickstart), Arc and Solana simulated
+	@$(COMPOSE_LOCAL_DB) up -d postgres redis
+	@$(MAKE) --no-print-directory db-create MODE=test
+	cd backend && STELLAR_LOCAL_HORIZON=true \
+		TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/agentic_bay_test \
 		TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest tests_integration -v
 
 backend-test-cov: ## Run backend tests with coverage report
