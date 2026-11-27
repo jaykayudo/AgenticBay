@@ -27,6 +27,8 @@ CHAIN_TABLES = (
     "ledger_transactions",
     "ledger_accounts",
     "simulated_deposit_details",
+    "stellar_deposit_details",
+    "circle_deposit_details",
     "chain_deposits",
     "invoice_deposit_targets",
     "invoice_items",
@@ -36,10 +38,13 @@ CHAIN_TABLES = (
     "escrow_wallets",
     "platform_wallets",
     "simulated_custody_wallets",
+    "stellar_custody_wallets",
+    "circle_custody_wallets",
     "custody_wallets",
     "managed_keys",
     "sim_balances",
     "sim_transfers",
+    "stellar_transactions",
 )
 
 
@@ -58,10 +63,10 @@ async def wipe_payments() -> None:
             "user_connected_addresses",
         ):
             await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
-        for table in CHAIN_TABLES[:9]:
+        for table in CHAIN_TABLES[:11]:
             await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
         await db.execute(text("DELETE FROM invoices"))
-        for table in CHAIN_TABLES[9:]:
+        for table in CHAIN_TABLES[11:]:
             await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
         await db.commit()
 
