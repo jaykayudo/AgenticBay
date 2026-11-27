@@ -127,7 +127,7 @@ async def test_unacknowledged_cancel_ends_without_refund(
     )
     _, fresh = await session_with(factory, world, JobStatus.IN_PROGRESS, cancel_requested_at=NOW)
 
-    assert await timers.cancel_timeouts(factory=factory) == 1
+    assert await timers.cancel_timeouts(now=NOW, factory=factory) == 1
 
     job = await reload(factory, Job, late.id)
     assert (job.status, job.cancel_outcome) == (JobStatus.CANCELLED, CancelOutcome.NO_REFUND)
