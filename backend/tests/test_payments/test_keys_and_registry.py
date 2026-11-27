@@ -103,26 +103,32 @@ def test_testnet_refuses_a_simulated_chain(monkeypatch: pytest.MonkeyPatch) -> N
         registry.check_chain_configs(NetworkMode.TESTNET)
 
 
-def test_endpoints_must_match_the_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "ENABLED_CHAINS", "ARC,SOLANA")
-    monkeypatch.setattr(settings, "CIRCLE_BASE_URL", "https://api.circle.com")
+def test_endpoints_and_keys_must_match_the_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ENABLED_CHAINS", "ARC,SOLANA,STELLAR")
+    monkeypatch.setattr(settings, "CIRCLE_WALLET_SET_ID", "set-1")
+    monkeypatch.setattr(settings, "CIRCLE_API_KEY", "LIVE_API_KEY:abc:def")
     monkeypatch.setattr(settings, "SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com")
+    monkeypatch.setattr(settings, "STELLAR_HORIZON_URL", "https://horizon.stellar.org")
     with pytest.raises(registry.ChainConfigError) as testnet:
         registry.check_chain_configs(NetworkMode.TESTNET)
-    assert "sandbox in TESTNET" in str(testnet.value) and "devnet RPC in TESTNET" in str(
-        testnet.value
-    )
+    message = str(testnet.value)
+    assert "TEST_API_KEY:… key in TESTNET" in message
+    assert "devnet RPC in TESTNET" in message and "testnet Horizon in TESTNET" in message
     registry.check_chain_configs(NetworkMode.MAINNET)
 
-    monkeypatch.setattr(settings, "CIRCLE_BASE_URL", "https://api-sandbox.circle.com")
+    monkeypatch.setattr(settings, "CIRCLE_API_KEY", "TEST_API_KEY:abc:def")
     monkeypatch.setattr(settings, "SOLANA_RPC_URL", "https://api.devnet.solana.com")
+    monkeypatch.setattr(settings, "STELLAR_HORIZON_URL", "https://horizon-testnet.stellar.org")
     registry.check_chain_configs(NetworkMode.TESTNET)
-    with pytest.raises(registry.ChainConfigError, match="MAINNET"):
+    with pytest.raises(registry.ChainConfigError, match="LIVE_API_KEY:… key in MAINNET"):
         registry.check_chain_configs(NetworkMode.MAINNET)
 
 
-def test_stellar_waits_for_its_provider_outside_simulation() -> None:
-    assert Chain.STELLAR not in registry.enabled_chains(NetworkMode.TESTNET)
+def test_stellar_runs_on_its_own_provider_outside_simulation() -> None:
+    assert registry.chain_config(Chain.STELLAR, NetworkMode.TESTNET).provider == (
+        ProviderKind.STELLAR_LOCAL
+    )
+    assert Chain.STELLAR in registry.enabled_chains(NetworkMode.TESTNET)
     assert Chain.STELLAR in registry.enabled_chains(NetworkMode.DEMO)
 
 
