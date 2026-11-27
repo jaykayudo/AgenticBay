@@ -2,7 +2,8 @@
 
 - Arc (EVM): `0x` + 20 bytes from keccak256(public key); EIP-55 checksum
 - Solana: base58 of the 32-byte ed25519 public key
-- Stellar: StrKey `G…` (version byte 6 << 3, the key, CRC16-XModem, base32)
+- Stellar: StrKey `G…` (version byte 6 << 3, the key, CRC16-XModem, base32), and
+  muxed `M…` (version byte 12 << 3, the key, then the 64-bit id big-endian)
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ _B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _B58_INDEX = {c: i for i, c in enumerate(_B58_ALPHABET)}
 _EVM = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _STELLAR_ACCOUNT_VERSION = 6 << 3  # "G"
+_STELLAR_MUXED_VERSION = 12 << 3  # "M"
 
 
 class AddressFormatError(ValueError):
@@ -124,3 +126,34 @@ def normalize_stellar(address: str) -> str:
     if crc16_xmodem(payload).to_bytes(2, "little") != checksum:
         raise AddressFormatError("the Stellar account id's checksum is wrong")
     return address
+
+
+def _strkey(version: int, body: bytes) -> str:
+    payload = bytes([version]) + body
+    checksum = crc16_xmodem(payload).to_bytes(2, "little")
+    return base64.b32encode(payload + checksum).decode().rstrip("=")
+
+
+def stellar_muxed_address(account: str, muxed_id: int) -> str:
+    """The `M…` address of account `G…` with a 64-bit muxed id (SEP-23)."""
+    normalize_stellar(account)
+    if not 0 <= muxed_id < 2**64:
+        raise AddressFormatError("a muxed id is an unsigned 64-bit integer")
+    key = base64.b32decode(account + "=" * (-len(account) % 8))[1:33]
+    return _strkey(_STELLAR_MUXED_VERSION, key + muxed_id.to_bytes(8, "big"))
+
+
+def parse_stellar_muxed(address: str) -> tuple[str, int]:
+    """`M…` → (the `G…` account, the muxed id)."""
+    if len(address) != 69 or not address.startswith("M"):
+        raise AddressFormatError("a muxed Stellar address is 69 characters starting with M")
+    try:
+        raw = base64.b32decode(address + "=" * (-len(address) % 8))
+    except ValueError as exc:
+        raise AddressFormatError("a muxed Stellar address is base32") from exc
+    payload, checksum = raw[:-2], raw[-2:]
+    if payload[0] != _STELLAR_MUXED_VERSION or len(payload) != 41:
+        raise AddressFormatError("not a muxed Stellar address (wrong version byte)")
+    if crc16_xmodem(payload).to_bytes(2, "little") != checksum:
+        raise AddressFormatError("the muxed address's checksum is wrong")
+    return stellar_address(payload[1:33]), int.from_bytes(payload[33:41], "big")
