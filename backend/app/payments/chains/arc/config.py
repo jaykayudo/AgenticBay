@@ -11,6 +11,8 @@ from app.payments.core.config import ChainConfig, Endpoints, FinalityRule
 from app.payments.core.enums import Chain, EscrowKind, NetworkMode, ProviderKind, TokenSymbol
 from app.payments.core.tokens import TokenRef
 
+ARC_TESTNET_CHAIN_ID = 5042002  # Arc public testnet (ArcScan, Circle's network details)
+
 
 def arc_configs() -> dict[NetworkMode, ChainConfig]:
     """Arc in every mode."""
@@ -18,7 +20,11 @@ def arc_configs() -> dict[NetworkMode, ChainConfig]:
     usdc = TokenRef(Chain.ARC, TokenSymbol.USDC, 6, settings.ARC_USDC_ADDRESS)
 
     def config(
-        mode: NetworkMode, provider: ProviderKind, network: str, explorer: str
+        mode: NetworkMode,
+        provider: ProviderKind,
+        network: str,
+        explorer: str,
+        evm_chain_id: int | None = None,
     ) -> ChainConfig:
         live = provider != ProviderKind.SIMULATED
         return ChainConfig(
@@ -32,6 +38,7 @@ def arc_configs() -> dict[NetworkMode, ChainConfig]:
             escrow_kind=EscrowKind.POOLED_ADDRESS,
             finality=FinalityRule(confirmations=1),
             explorer_tx_url=explorer,
+            evm_chain_id=evm_chain_id,
             endpoints=Endpoints(
                 rpc_url=settings.ARC_RPC_URL if live else "",
                 circle_base_url=settings.CIRCLE_BASE_URL if live else "",
@@ -47,6 +54,7 @@ def arc_configs() -> dict[NetworkMode, ChainConfig]:
             ProviderKind.CIRCLE,
             "ARC-TESTNET",
             "https://testnet.arcscan.app/tx/{tx_hash}",
+            evm_chain_id=ARC_TESTNET_CHAIN_ID,
         ),
         NetworkMode.MAINNET: config(
             NetworkMode.MAINNET, ProviderKind.CIRCLE, "ARC", "https://arcscan.app/tx/{tx_hash}"

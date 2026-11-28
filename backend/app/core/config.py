@@ -210,6 +210,8 @@ class Settings(BaseSettings):
     KEY_MANAGER: str = "LOCAL"
     # Endpoints for TESTNET/MAINNET (checked against the mode at startup)
     ARC_RPC_URL: str = ""
+    # A public Arc RPC the browser's wallet kit may use (never ARC_RPC_URL: it can hold a key)
+    ARC_PUBLIC_RPC_URL: str = ""
     SOLANA_RPC_URL: str = ""
     STELLAR_HORIZON_URL: str = ""
     # LOCAL Stellar on the quickstart container instead of the simulator (Phase 11a):

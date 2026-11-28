@@ -42,6 +42,8 @@ class ChainConfig:
     finality: FinalityRule
     explorer_tx_url: str  # template with {tx_hash}
     endpoints: Endpoints = field(default_factory=Endpoints)
+    # EVM chains: the chain id wallets switch to (None when simulated or unknown)
+    evm_chain_id: int | None = None
 
     def token(self, symbol: TokenSymbol | str) -> TokenRef:
         """The payment or native token with this symbol."""

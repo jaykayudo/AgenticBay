@@ -163,9 +163,18 @@ async def create_api_key(
     return ApiKeyCreatedResponse(**serialized, key=created.raw_key)
 
 
-@router.get("/limits/current")
-async def get_api_key_limits() -> dict[str, int]:
-    return {"max_active_keys": settings.API_KEY_MAX_ACTIVE}
+class ApiKeyLimitsRead(BaseModel):
+    max_active_keys: int
+    max_created_per_day: int
+
+
+@router.get("/limits/current", response_model=ApiKeyLimitsRead)
+async def get_api_key_limits() -> ApiKeyLimitsRead:
+    """The plan's key limits (shown in Settings → API keys)."""
+    return ApiKeyLimitsRead(
+        max_active_keys=settings.API_KEY_MAX_ACTIVE,
+        max_created_per_day=settings.API_KEY_MAX_PER_DAY,
+    )
 
 
 @router.get("/{key_id}", response_model=ApiKeyRead)
