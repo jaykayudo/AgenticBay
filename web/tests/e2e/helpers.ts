@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+
+import type { Page } from "@playwright/test";
+
+export const backendEnabled = process.env.E2E_BACKEND === "1";
+
+/** A fresh address per run so registrations never collide. */
+export function uniqueEmail(tag: string): string {
+  return `e2e-${tag}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@example.com`;
+}
+
+/** Every console-delivered email to `email`, oldest first (the text parts). */
+function mailsTo(email: string): string[] {
+  const files = (process.env.E2E_MAIL_LOG ?? "").split(",").filter(Boolean);
+  if (files.length === 0) throw new Error("Set E2E_MAIL_LOG to the API/worker log files.");
+  const mails: string[] = [];
+  for (const file of files) {
+    let text = "";
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const block of text.split("EMAIL (console delivery, not sent)").slice(1)) {
+      if (block.includes(`To:      ${email}`)) mails.push(block);
+    }
+  }
+  return mails;
+}
+
+/** How many emails `email` has had so far (pass it to `codeFor` to wait for a new one). */
+export function mailCount(email: string): number {
+  return mailsTo(email).length;
+}
+
+/** The 6-digit code in the first email to `email` after the first `after` ones. */
+export async function codeFor(email: string, after = 0, timeoutMs = 20_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const fresh = mailsTo(email).slice(after);
+    for (let i = fresh.length - 1; i >= 0; i -= 1) {
+      const match = fresh[i].match(/code is: (\d{6})/);
+      if (match) return match[1];
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`No new code emailed to ${email} within ${timeoutMs} ms`);
+}
+
+export async function typeCode(page: Page, code: string): Promise<void> {
+  await page.getByLabel("Digit 1").click();
+  await page.keyboard.type(code);
+}
+
+export const PASSWORD = "e2e-Correct-Horse-42!";
