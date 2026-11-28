@@ -4,3 +4,4 @@ build
 node_modules
 public
 *.min.js
+src/lib/api/schema.d.ts
