@@ -157,7 +157,9 @@ services:
     environment: *backend-runtime-env
     depends_on:
       postgres:
+        # Only when the local-db profile runs it; otherwise DATABASE_URL points elsewhere.
         condition: service_healthy
+        required: false
       redis:
         condition: service_healthy
     volumes:
