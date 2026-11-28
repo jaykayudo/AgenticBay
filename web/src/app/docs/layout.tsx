@@ -32,13 +32,13 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
           </div>
           <nav className="ml-auto flex items-center gap-4 text-sm">
             <Link
-              href="/"
+              href="/agents"
               className="text-muted-foreground transition-colors hover:text-foreground"
             >
-              Marketplace
+              Agents
             </Link>
             <Link
-              href="/dashboard"
+              href="/user-dashboard/sessions"
               className="text-muted-foreground transition-colors hover:text-foreground"
             >
               Dashboard
