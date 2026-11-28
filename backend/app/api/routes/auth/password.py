@@ -16,9 +16,12 @@ from app.auth.passwords import PasswordPolicyError
 from app.auth.providers.password import (
     AccountLockedError,
     AccountUnavailableError,
+    EmailTakenError,
     InvalidCredentialsError,
     InvalidResetTokenError,
+    PasswordAlreadySetError,
     PasswordAuthService,
+    PasswordNotSetError,
     PasswordSignInResult,
     RegistrationExpiredError,
 )
@@ -34,6 +37,8 @@ router = APIRouter(prefix="/auth/password", tags=["auth"])
 class RegisterRequest(APIModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1, max_length=1024)
+    first_name: str | None = Field(default=None, alias="firstName", max_length=80)
+    last_name: str | None = Field(default=None, alias="lastName", max_length=80)
 
 
 class RegisterResponse(APIModel):
@@ -65,6 +70,11 @@ class ChangePasswordRequest(APIModel):
     new_password: str = Field(min_length=1, max_length=1024)
 
 
+class SetPasswordRequest(APIModel):
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=1, max_length=1024)
+
+
 async def get_password_auth(db: AsyncSession = Depends(get_session)) -> PasswordAuthService:
     return PasswordAuthService(db, await get_redis())
 
@@ -79,9 +89,17 @@ def _signed_in(result: PasswordSignInResult) -> VerifyOTPResponse:
             id=result.user.id,
             email=result.user.email,
             display_name=result.user.display_name,
+            first_name=result.user.first_name,
+            last_name=result.user.last_name,
             role=result.user.role,
             is_new_user=result.is_new_user,
         ),
+    )
+
+
+def _taken(exc: Exception) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT, detail={"code": "EMAIL_TAKEN", "message": str(exc)}
     )
 
 
@@ -99,7 +117,14 @@ async def register(
 ) -> RegisterResponse | JSONResponse:
     """Start registration: emails a code; the account exists only after /verify-email."""
     try:
-        email = await service.register(payload.email, payload.password)
+        email = await service.register(
+            payload.email,
+            payload.password,
+            first_name=payload.first_name,
+            last_name=payload.last_name,
+        )
+    except EmailTakenError as exc:
+        raise _taken(exc) from exc
     except PasswordPolicyError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     except OTPSendRateLimitError as exc:
@@ -121,6 +146,8 @@ async def verify_email(
         )
     except (OTPError, RegistrationExpiredError) as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+    except EmailTakenError as exc:
+        raise _taken(exc) from exc
     except AccountUnavailableError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     return _signed_in(result)
@@ -192,6 +219,50 @@ async def change_password(
             current_session_id=token.sid,
         )
     except InvalidCredentialsError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+    except PasswordNotSetError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail={"code": "PASSWORD_NOT_SET", "message": str(exc)}
+        ) from exc
+    except PasswordPolicyError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/set/start", status_code=status.HTTP_202_ACCEPTED, response_class=Response)
+async def start_set_password(
+    user: User = Depends(get_current_user),
+    service: PasswordAuthService = Depends(get_password_auth),
+) -> Response:
+    """An account without a password: email a code to prove the address (D-95)."""
+    try:
+        await service.start_set(user)
+    except PasswordAlreadySetError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail={"code": "PASSWORD_SET", "message": str(exc)}
+        ) from exc
+    except OTPSendRateLimitError as exc:
+        return _too_many(exc.retry_after, "Too many codes. Try again later.")
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/set", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def set_password(
+    payload: SetPasswordRequest,
+    user: User = Depends(get_current_user),
+    token: AccessTokenPayload = Depends(get_current_access_token),
+    service: PasswordAuthService = Depends(get_password_auth),
+) -> Response:
+    """Set the first password with the emailed code; other sessions are signed out."""
+    try:
+        await service.set_with_code(
+            user, code=payload.code, new_password=payload.new_password, current_session_id=token.sid
+        )
+    except PasswordAlreadySetError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail={"code": "PASSWORD_SET", "message": str(exc)}
+        ) from exc
+    except OTPError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
     except PasswordPolicyError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

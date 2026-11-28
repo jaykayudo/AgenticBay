@@ -1,8 +1,12 @@
-"""Email + password sign-in (D-29): register, verify, login, reset, change.
+"""Email + password sign-in (D-29): register, verify, login, reset, change, set.
 
 Registration never attaches a password to an account until the email is proven:
-the password hash waits in Redis next to a verification code, and only a correct
-code creates the user (or links the password to an existing user with that email).
+the password hash (and the names, D-67) wait in Redis next to a verification code,
+and only a correct code creates the user. An email that already belongs to a
+verified account is refused with EmailTakenError (D-116): the user signs in instead,
+and an account without a password adds one with the email-code "set" flow (D-95).
+`change` needs the current password; a signed-in session alone can't set the first
+one, so a stolen session can't turn itself into a permanent password.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.accounts import clean_name, create_user, fill_names
 from app.auth.otp_store import OTPStore, generate_otp_code, normalize_email
 from app.auth.passwords import (
     check_password_policy,
@@ -28,10 +33,11 @@ from app.auth.rate_limiter import OTPSendRateLimiter
 from app.auth.session_manager import IssuedTokenPair, SessionManager
 from app.core.config import settings
 from app.models.auth import AuthProviderType, UserAuthProvider
-from app.models.users import User, UserRole, UserStatus
+from app.models.users import User, UserStatus
 from app.notifications.sender import NotificationSender
 
 VERIFY_PURPOSE = "pwverify"
+SET_PURPOSE = "pwset"
 _PENDING_PREFIX = "pwreg"
 _RESET_PREFIX = "pwreset"
 _FAILS_PREFIX = "login_fail"
@@ -59,6 +65,18 @@ class AccountUnavailableError(PasswordAuthError):
     """The account is suspended, banned or otherwise not active."""
 
 
+class EmailTakenError(PasswordAuthError):
+    """A verified account already uses this email (D-116)."""
+
+
+class PasswordNotSetError(PasswordAuthError):
+    """The account has no password yet: use the email-code "set" flow (D-95)."""
+
+
+class PasswordAlreadySetError(PasswordAuthError):
+    """The account already has a password: change it instead."""
+
+
 class RegistrationExpiredError(PasswordAuthError):
     """No pending registration for this email (expired or never started)."""
 
@@ -83,19 +101,37 @@ class PasswordAuthService:
         self.db = db
         self.redis = redis
         self.verification_codes = OTPStore(redis, purpose=VERIFY_PURPOSE)
+        self.set_codes = OTPStore(redis, purpose=SET_PURPOSE)
         self.verification_limiter = OTPSendRateLimiter(redis, prefix="pwverify_rate")
+        self.set_limiter = OTPSendRateLimiter(redis, prefix="pwset_rate")
         self.reset_limiter = OTPSendRateLimiter(redis, prefix="pwreset_rate")
 
     # ── Registration ─────────────────────────────────────────────────────────────
 
-    async def register(self, email: str, password: str) -> str:
-        """Check the password, park its hash, and email a verification code."""
+    async def register(
+        self,
+        email: str,
+        password: str,
+        *,
+        first_name: str | None = None,
+        last_name: str | None = None,
+    ) -> str:
+        """Check the password, park its hash and the names, and email a verification code."""
         normalized = normalize_email(email)
+        existing = await self.db.scalar(select(User).where(User.email == normalized))
+        if existing is not None and existing.email_verified:
+            raise EmailTakenError("An account with this email exists. Sign in instead.")
         await check_password_policy(password, email=normalized)
         await self.verification_limiter.consume(normalized)
         await self.redis.set(
             f"{_PENDING_PREFIX}:{normalized}",
-            json.dumps({"password_hash": hash_password(password)}),
+            json.dumps(
+                {
+                    "password_hash": hash_password(password),
+                    "first_name": clean_name(first_name),
+                    "last_name": clean_name(last_name),
+                }
+            ),
             ex=settings.EMAIL_OTP_EXPIRE_SECONDS,
         )
         code = generate_otp_code()
@@ -114,23 +150,23 @@ class PasswordAuthService:
         raw = await self.redis.getdel(f"{_PENDING_PREFIX}:{normalized}")
         if raw is None:
             raise RegistrationExpiredError("Registration expired. Register again.")
-        password_hash = json.loads(raw)["password_hash"]
+        pending = json.loads(raw)
+        password_hash = pending["password_hash"]
+        first_name, last_name = pending.get("first_name"), pending.get("last_name")
 
         user = await self.db.scalar(select(User).where(User.email == normalized))
         is_new_user = user is None
         if user is None:
-            user = User(
-                email=normalized,
-                role=UserRole.BUYER,
-                status=UserStatus.ACTIVE,
-                email_verified=True,
+            user = await create_user(
+                self.db, email=normalized, first_name=first_name, last_name=last_name
             )
-            self.db.add(user)
-            await self.db.flush()
             NotificationSender(self.db).welcome(user.id, user.display_name)
         else:
+            if user.email_verified:  # verified since registering: same answer as register
+                raise EmailTakenError("An account with this email exists. Sign in instead.")
             self._ensure_active(user)
             user.email_verified = True
+            fill_names(user, first_name=first_name, last_name=last_name)
         replaced = await self._set_password_hash(user, password_hash)
         if replaced:
             NotificationSender(self.db).password_changed(user.id)
@@ -211,17 +247,51 @@ class PasswordAuthService:
         new_password: str,
         current_session_id: str | None,
     ) -> None:
-        """Change (or first set) the password while signed in; other sessions are signed out."""
+        """Change the password while signed in; other sessions are signed out.
+
+        An account without a password uses `start_set` / `set_with_code` instead.
+        """
         provider = await self._password_provider(user)
-        if provider is not None and provider.password_hash:
-            if not current_password or not verify_password(
-                provider.password_hash, current_password
-            ):
-                raise InvalidCredentialsError("The current password is incorrect.")
+        if provider is None or not provider.password_hash:
+            raise PasswordNotSetError("This account has no password yet. Set one instead.")
+        if not current_password or not verify_password(provider.password_hash, current_password):
+            raise InvalidCredentialsError("The current password is incorrect.")
         await check_password_policy(new_password, email=user.email)
         await self._set_password_hash(user, hash_password(new_password))
         await SessionManager(self.db).revoke_all_user_sessions(
             user.id, reason="password_changed", except_session_id=current_session_id
+        )
+        NotificationSender(self.db).password_changed(user.id)
+
+    # ── Set (accounts without a password, D-95) ───────────────────────────────────
+
+    async def has_password(self, user: User) -> bool:
+        """Whether the account can sign in with a password."""
+        provider = await self._password_provider(user)
+        return provider is not None and bool(provider.password_hash)
+
+    async def start_set(self, user: User) -> None:
+        """Email a code that proves the signed-in user owns the address."""
+        if await self.has_password(user):
+            raise PasswordAlreadySetError("This account has a password. Change it instead.")
+        await self.set_limiter.consume(user.email)
+        code = generate_otp_code()
+        await self.set_codes.store_code(user.email, code)
+        NotificationSender.security_code(
+            user.email, code, "set a password", settings.EMAIL_OTP_EXPIRE_SECONDS // 60
+        )
+
+    async def set_with_code(
+        self, user: User, *, code: str, new_password: str, current_session_id: str | None
+    ) -> None:
+        """Correct code: the first password is set; other sessions are signed out."""
+        if await self.has_password(user):
+            raise PasswordAlreadySetError("This account has a password. Change it instead.")
+        await check_password_policy(new_password, email=user.email)
+        await self.set_codes.verify_code(user.email, code)  # raises OTPError
+        await self._set_password_hash(user, hash_password(new_password))
+        await SessionManager(self.db).revoke_all_user_sessions(
+            user.id, reason="password_set", except_session_id=current_session_id
         )
         NotificationSender(self.db).password_changed(user.id)
 
