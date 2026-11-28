@@ -1,0 +1,5 @@
+Subject: Your Agentic Bay email was changed
+
+The email for your Agentic Bay account was changed from {{ old_email }} to {{ new_email }}.
+
+If you made this change, there's nothing to do. If you didn't, contact us right away: {{ support_url }}

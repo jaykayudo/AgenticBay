@@ -58,6 +58,10 @@ _EVENTS = [
     # Transactional emails: carry a secret, go only to the given address.
     EventSpec("email_sign_in_code", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("email_verification", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    # A one-time code for an account action: setting a password, changing the email
+    EventSpec("security_code", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    # Sent to the OLD address after an email change (security notice, FE-17)
+    EventSpec("email_changed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("password_reset", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Account
     EventSpec(

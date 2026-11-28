@@ -69,6 +69,24 @@ class NotificationSender:
         )
 
     @staticmethod
+    def security_code(email: str, code: str, action: str, expires_minutes: int) -> None:
+        """A one-time code confirming an account action ("set a password", "change your email")."""
+        delivery.enqueue_email(
+            "security_code",
+            email,
+            {"code": code, "action": action, "expires_minutes": expires_minutes},
+        )
+
+    @staticmethod
+    def email_changed(old_email: str, new_email: str, support_url: str) -> None:
+        """Tell the old address that the account's email was changed (FE-17)."""
+        delivery.enqueue_email(
+            "email_changed",
+            old_email,
+            {"old_email": old_email, "new_email": new_email, "support_url": support_url},
+        )
+
+    @staticmethod
     def password_reset(email: str, reset_url: str, expires_minutes: int) -> None:
         """Email a one-time password reset link."""
         delivery.enqueue_email(
