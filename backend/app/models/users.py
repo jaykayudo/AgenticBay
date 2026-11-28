@@ -36,6 +36,9 @@ class User(BaseModel):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     username: Mapped[str | None] = mapped_column(String(50), unique=True, index=True, nullable=True)
 
+    # Names from the register form or Google (D-67); null until known
+    first_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 

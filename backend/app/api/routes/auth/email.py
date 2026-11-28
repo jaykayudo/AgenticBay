@@ -98,6 +98,8 @@ async def verify_otp(
             id=result.user.id,
             email=result.user.email,
             display_name=result.user.display_name,
+            first_name=result.user.first_name,
+            last_name=result.user.last_name,
             role=result.user.role,
             is_new_user=result.is_new_user,
         ),

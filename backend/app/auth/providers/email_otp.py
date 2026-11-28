@@ -5,11 +5,12 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.accounts import create_user
 from app.auth.otp_store import OTPStore, generate_otp_code, normalize_email
 from app.auth.rate_limiter import OTPSendRateLimiter
 from app.auth.session_manager import IssuedTokenPair, SessionManager
 from app.core.config import settings
-from app.models.users import User, UserStatus
+from app.models.users import User
 from app.notifications.sender import NotificationSender
 
 
@@ -57,15 +58,8 @@ class EmailOTPProvider:
         is_new_user = user is None
 
         if user is None:
-            user = User(
-                email=normalized_email,
-                display_name=None,
-                role="BUYER",
-                status=UserStatus.ACTIVE,
-                email_verified=True,
-            )
-            self.db.add(user)
-            await self.db.flush()
+            # Names are asked once in the app (D-94); the username is generated now
+            user = await create_user(self.db, email=normalized_email)
         else:
             user.email_verified = True
 
