@@ -22,6 +22,12 @@ from tests.conftest import make_user
 SAMPLE_DATA: dict[str, dict[str, Any]] = {
     "email_sign_in_code": {"code": "123456", "expires_minutes": 10},
     "email_verification": {"code": "654321", "expires_minutes": 10},
+    "security_code": {"code": "654321", "action": "set a password", "expires_minutes": 10},
+    "email_changed": {
+        "old_email": "old@example.com",
+        "new_email": "new@example.com",
+        "support_url": "https://app/support",
+    },
     "password_reset": {"reset_url": "https://app/reset?token=t", "expires_minutes": 30},
     "welcome": {"display_name": "Ada"},
     "password_changed": {"changed_at": "2026-11-24 10:00 UTC"},

@@ -48,6 +48,14 @@ class FakeScalarResult:
         return iter(self._items)
 
 
+class _NoopAsyncContext:
+    async def __aenter__(self) -> None:
+        return None
+
+    async def __aexit__(self, *exc: object) -> bool:
+        return False
+
+
 class FakeAsyncSessionStore:
     def __init__(
         self,
@@ -84,6 +92,10 @@ class FakeAsyncSessionStore:
 
     async def flush(self) -> None:
         return None
+
+    def begin_nested(self) -> Any:
+        """A savepoint (create_user uses one); nothing to roll back in this double."""
+        return _NoopAsyncContext()
 
     async def get(self, model: type[Any], key: Any) -> Any | None:
         if model is User:

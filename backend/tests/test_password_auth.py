@@ -130,10 +130,25 @@ async def test_a_sign_in_code_cannot_verify_a_registration(
     assert not any(key.startswith("otp:") for key in redis.values)
 
 
-async def test_registering_an_existing_otp_account_links_the_password(
+async def test_registering_an_existing_account_is_refused(
     client: httpx.AsyncClient, emails: RecordingEmailQueue, db_session: AsyncSession
 ) -> None:
-    existing = await make_user(db_session, email="old@example.com", email_verified=True)
+    """D-116: say plainly that the account exists; it adds a password with "set" (D-95)."""
+    await make_user(db_session, email="old@example.com", email_verified=True)
+
+    response = await client.post(
+        f"{API}/register", json={"email": "old@example.com", "password": PASSWORD}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "EMAIL_TAKEN"
+    assert emails.events == []
+
+
+async def test_registering_an_unverified_account_links_the_password(
+    client: httpx.AsyncClient, emails: RecordingEmailQueue, db_session: AsyncSession
+) -> None:
+    existing = await make_user(db_session, email="old@example.com", email_verified=False)
 
     verified = await register_and_verify(client, emails, "old@example.com")
 
@@ -299,9 +314,10 @@ async def test_change_password_keeps_this_session_and_signs_out_others(
     assert first["access_token"] != second["access_token"]
 
 
-async def test_a_user_without_a_password_can_set_one(
+async def test_change_needs_an_existing_password(
     client: httpx.AsyncClient, db_session: AsyncSession
 ) -> None:
+    """A session alone can't set the first password: that's the email-code flow (D-95)."""
     user = await make_user(db_session, email="otp@example.com", email_verified=True)
     tokens = await SessionManager(db_session).issue_tokens(
         user=user, device_info=None, ip_address=None
@@ -311,11 +327,8 @@ async def test_a_user_without_a_password_can_set_one(
         json={"new_password": "a brand new secret"},
         headers={"Authorization": f"Bearer {tokens.access_token}"},
     )
-    assert response.status_code == 204
-    login = await client.post(
-        f"{API}/login", json={"email": "otp@example.com", "password": "a brand new secret"}
-    )
-    assert login.status_code == 200
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "PASSWORD_NOT_SET"
 
 
 # ── Hashing and the breach check ──────────────────────────────────────────────
