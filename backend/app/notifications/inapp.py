@@ -65,7 +65,8 @@ async def store(
         notification_type=spec.notification_type,
         title=title,
         body=body,
-        data=data,
+        # The event name lets the web app pick the notification's action (D-121)
+        data={**data, "event": spec.name},
     )
     db.add(notification)
     await db.flush()
