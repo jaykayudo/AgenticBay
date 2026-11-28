@@ -1,31 +1,21 @@
-import type { AxiosRequestConfig, InternalAxiosRequestConfig } from "axios";
+import type { components } from "./schema";
 
-export type ApiErrorCode =
-  | "AUTH_REQUIRED"
-  | "CANCELLED"
-  | "NETWORK_ERROR"
-  | "REQUEST_ERROR"
-  | "SERVER_ERROR"
-  | "UNKNOWN_ERROR";
+/** Response and request shapes, named (from the generated schema). */
+type S = components["schemas"];
 
-export type ApiErrorShape = {
-  message: string;
-  code: ApiErrorCode;
-  status?: number;
-  details?: unknown;
-  isApiError: true;
-};
-
-export type RetriableRequestConfig = InternalAxiosRequestConfig & {
-  _retry?: boolean;
-};
-
-export type ApiRequestConfig = AxiosRequestConfig & {
-  signal?: AbortSignal;
-};
-
-export type TokenResponse = {
-  access_token: string;
-  refresh_token: string;
-  expires_in: number;
-};
+export type Me = S["MeRead"];
+export type ProfileUpdate = S["ProfileUpdate"];
+export type AuthProviders = S["AuthProvidersRead"];
+export type Limits = S["LimitsRead"];
+export type LimitsUpdate = S["LimitsUpdate"];
+export type Device = S["AuthSessionRead"];
+export type ApiKey = S["ApiKeyRead"];
+export type ApiKeyCreated = S["ApiKeyCreatedResponse"];
+export type ApiKeyCreate = S["ApiKeyCreateRequest"];
+export type ApiKeyLimits = S["ApiKeyLimitsRead"];
+export type Notification = S["NotificationRead"];
+export type NotificationList = S["NotificationListResponse"];
+export type Preferences = S["PreferencesRead"];
+export type ChainInfo = S["ChainRead"];
+export type Meta = S["MetaRead"];
+export type NotificationType = S["NotificationType"];

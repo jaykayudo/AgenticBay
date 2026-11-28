@@ -1,0 +1,15 @@
+/** Where the backend lives. The browser calls it directly for data (with the
+ * access token); the BFF route handlers call it server-side for sign-in. */
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
+  /\/$/,
+  ""
+);
+
+/** Server-side base URL (inside Docker it differs from the browser's). */
+export const SERVER_API_URL = (process.env.API_URL ?? API_URL).replace(/\/$/, "");
+
+/** The httpOnly cookie holding the refresh token (set only by /bff/auth/*). */
+export const REFRESH_COOKIE = "ab_rt";
+
+/** The socket base for live updates (notifications, the session chat). */
+export const WS_URL = API_URL.replace(/^http/, "ws");
