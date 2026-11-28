@@ -527,9 +527,13 @@ async def recheck_payout_address(
 @router.get("/{agent_id}/analytics")
 async def get_agent_analytics_summary(
     agent_id: UUID,
+    current_user: User = Depends(get_active_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    """The agent's headline numbers: its owner only (earnings aren't public, D-91)."""
     try:
-        return await AgentService(db).get_analytics_summary(agent_id)
+        service = AgentService(db)
+        service._ensure_owner(await service.get_agent(agent_id), current_user)
+        return await service.get_analytics_summary(agent_id)
     except Exception as exc:
         raise map_service_error(exc) from exc
