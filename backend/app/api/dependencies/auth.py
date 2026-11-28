@@ -57,3 +57,23 @@ async def get_current_user(
         )
 
     return user
+
+
+_optional_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+
+async def get_optional_user(
+    token: str | None = Depends(_optional_scheme),
+    db: AsyncSession = Depends(get_session),
+) -> User | None:
+    """The signed-in user if a valid bearer token came with the request, else None."""
+    if not token:
+        return None
+    try:
+        payload = decode_access_token(token)
+        user = await db.get(User, UUID(payload.sub))
+    except (AccessTokenExpiredError, InvalidAccessTokenError, ValueError):
+        return None
+    if user is None or user.status != UserStatus.ACTIVE:
+        return None
+    return user

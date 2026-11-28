@@ -86,7 +86,11 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
     # OAuth sign-in
-    GOOGLE_AUTH_URL: str | None = None
+    # Google sign-in (Phase 12): an OAuth client of type "Web application" whose
+    # authorized redirect URI is GOOGLE_REDIRECT_URI (default {FRONTEND_URL}/auth/callback)
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = ""
     FACEBOOK_AUTH_URL: str | None = None
 
     # Beat schedule (D-27): how often each periodic task runs, in seconds
