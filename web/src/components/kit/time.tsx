@@ -2,11 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
+/** The current time, ticking; null during server render and hydration so the
+ * first client render matches the HTML. */
+function useNow(intervalMs = 1000): number | null {
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, intervalMs);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [intervalMs]);
   return now;
 }
@@ -33,15 +40,16 @@ export function Countdown({
   className?: string;
 }) {
   const now = useNow();
-  const left = new Date(until).getTime() - now;
+  const left = now === null ? null : new Date(until).getTime() - now;
+  const done = left !== null && left <= 0;
   useEffect(() => {
-    if (left <= 0) onDone?.();
+    if (done) onDone?.();
     // fire once when crossing zero
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [left <= 0]);
+  }, [done]);
   return (
     <span className={`tabular ${className ?? ""}`} role="timer">
-      {left > 0 ? formatDuration(left) : "0s"}
+      {left === null ? "—" : left > 0 ? formatDuration(left) : "0s"}
     </span>
   );
 }
@@ -57,7 +65,7 @@ export function Elapsed({
   const now = useNow();
   return (
     <span className={`tabular ${className ?? ""}`}>
-      {formatDuration(now - new Date(since).getTime())}
+      {now === null ? "—" : formatDuration(now - new Date(since).getTime())}
     </span>
   );
 }
@@ -79,7 +87,7 @@ export function timeAgo(when: string | number | Date, now = Date.now()): string 
 /** A 60-second resend timer for code steps. */
 export function useResendTimer(seconds = 60) {
   const [until, setUntil] = useState(() => Date.now() + seconds * 1000);
-  const now = useNow();
+  const now = useNow() ?? until - seconds * 1000;
   const left = Math.max(0, Math.ceil((until - now) / 1000));
   return { left, ready: left === 0, restart: () => setUntil(Date.now() + seconds * 1000) };
 }
