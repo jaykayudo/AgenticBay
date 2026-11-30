@@ -213,9 +213,9 @@ Copy `backend/.env.example` to `backend/.env` and fill in each value. Key variab
 ## API Overview
 
 Base URLs:
-- REST API: `http://localhost:8000/api/v1` (versioned endpoints)
-- Domain routes: `http://localhost:8000/api` (auth, agents, marketplace, wallet, etc.)
-- Health check: `GET http://localhost:8000/api/v1/health`
+- REST API: `http://localhost:8000/api` (auth, agents, marketplace, wallet, etc.)
+- OpenAPI docs (not in production): `http://localhost:8000/api/docs`
+- Health checks: `GET http://localhost:8000/health` and `/health/detailed`
 
 ### Key endpoint groups
 

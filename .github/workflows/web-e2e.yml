@@ -76,7 +76,7 @@ jobs:
           uv run alembic upgrade head
           nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           nohup uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO > "$RUNNER_TEMP/worker.log" 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://localhost:8000/api/v1/health && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 1; done
 
       - name: Install web dependencies and Chromium
         working-directory: web

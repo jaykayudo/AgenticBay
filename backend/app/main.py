@@ -23,6 +23,7 @@ from app.api.routes import (
     api_keys_router,
     auth_router,
     chains_router,
+    health_router,
     invoices_router,
     marketplace_router,
     me_router,
@@ -32,7 +33,6 @@ from app.api.routes import (
     wallet_router,
     webhooks_router,
 )
-from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
@@ -61,9 +61,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(
     title=settings.APP_NAME,
-    openapi_url=f"{settings.API_V1_PREFIX}/openapi.json" if not settings.is_production else None,
-    docs_url=f"{settings.API_V1_PREFIX}/docs" if not settings.is_production else None,
-    redoc_url=f"{settings.API_V1_PREFIX}/redoc" if not settings.is_production else None,
+    openapi_url="/api/openapi.json" if not settings.is_production else None,
+    docs_url="/api/docs" if not settings.is_production else None,
+    redoc_url="/api/redoc" if not settings.is_production else None,
     lifespan=lifespan,
 )
 
@@ -108,7 +108,7 @@ def include_dev_routes(application: FastAPI) -> None:
 
 
 include_dev_routes(app)
-app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+app.include_router(health_router)
 app.include_router(ws_router)
 app.include_router(user_agent_ws_router)
 

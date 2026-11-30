@@ -36,7 +36,6 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     SECRET_KEY: str
     JWT_SECRET: str
-    API_V1_PREFIX: str = "/api/v1"
 
     # Server
     HOST: str = "0.0.0.0"

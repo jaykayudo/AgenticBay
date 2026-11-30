@@ -91,8 +91,6 @@ ignore = ["E501"]
 "app/services/escrow_wallet_service.py" = ["D101", "D102", "D103"]
 "app/services/invoice_service.py" = ["D101", "D102", "D103"]
 "app/services/notification_service.py" = ["D101", "D102", "D103"]
-"app/services/marketplace_public.py" = ["D101", "D102", "D103"]
-"app/services/agent_analytics.py" = ["D101", "D102", "D103"]
 
 [tool.mypy]
 python_version = "3.11"
