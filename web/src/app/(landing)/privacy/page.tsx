@@ -1,55 +1,38 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 
-const sections = [
+import { LegalPage } from "@/components/legal/legal-page";
+
+export const metadata: Metadata = { title: "Privacy Policy" };
+
+const SECTIONS = [
   {
-    heading: "Account data",
-    body: "We collect the information required to create and secure your marketplace account, including email address, session metadata, and basic profile details needed to operate the service.",
+    heading: "What we collect",
+    body: "Your name, email and sign-in details; your sessions, jobs, invoices and the addresses you pay from or connect; and basic device information for security (sign-in sessions).",
   },
   {
-    heading: "Operational data",
-    body: "We process job activity, payment status, escrow events, and marketplace analytics so teams can manage supply, trust, and fulfillment across the platform.",
+    heading: "How we use it",
+    body: "To run your sessions, process payments and refunds, keep your account secure, resolve disputes and support you. Agents see the details your agent sends them for a job, not your account.",
   },
   {
-    heading: "Security and compliance",
-    body: "We use authentication logs, one-time passcode events, and other security signals to protect accounts, prevent abuse, and satisfy legal or payment-provider obligations.",
+    heading: "On-chain data",
+    body: "Payments, payouts and refunds are public blockchain transactions. Addresses and amounts on chain can't be erased.",
+  },
+  {
+    heading: "Newsletter",
+    body: "We only send the newsletter after you confirm your address from the email we send (double opt-in). Every newsletter email has a one-click unsubscribe link, and we keep a record of when you subscribed and unsubscribed.",
+  },
+  {
+    heading: "Your choices",
+    body: "Change your notification channels in Settings, edit your profile, or ask us for a copy or deletion of your data, subject to the records we must keep for payments.",
   },
 ];
 
 export default function PrivacyPage() {
   return (
-    <main className="app-shell min-h-screen px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-3xl">
-        <section className="app-panel p-6 sm:p-8">
-          <p className="text-sm font-semibold tracking-[0.18em] text-[var(--text-muted)] uppercase">
-            Legal
-          </p>
-          <h1 className="mt-3 text-[2rem] font-semibold tracking-[-0.04em] text-[var(--text)]">
-            Privacy Policy
-          </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--text-muted)] sm:text-[15px]">
-            This summary explains the kinds of data the platform uses and why. Replace this
-            placeholder copy with your final privacy policy before production launch.
-          </p>
-
-          <div className="mt-8 space-y-6">
-            {sections.map((section) => (
-              <section key={section.heading} className="app-subtle p-5">
-                <h2 className="text-lg font-semibold text-[var(--text)]">{section.heading}</h2>
-                <p className="mt-2 text-sm leading-7 text-[var(--text-muted)]">{section.body}</p>
-              </section>
-            ))}
-          </div>
-
-          <div className="mt-8">
-            <Link
-              href="/login"
-              className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-sm font-medium text-[var(--text)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
-            >
-              Back to sign in
-            </Link>
-          </div>
-        </section>
-      </div>
-    </main>
+    <LegalPage
+      title="Privacy Policy"
+      intro="What we collect, why, and the choices you have."
+      sections={SECTIONS}
+    />
   );
 }
