@@ -153,7 +153,7 @@ async def funding_summary(
 
 def dashboard_url(agent_id: uuid.UUID) -> str:
     """The owner's page of an agent."""
-    return f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/agents/{agent_id}"
+    return f"{settings.FRONTEND_URL.rstrip('/')}/agent-dashboard/agents/{agent_id}"
 
 
 async def change_tier(

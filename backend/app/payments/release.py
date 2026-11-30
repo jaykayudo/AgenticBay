@@ -121,7 +121,7 @@ class ResolutionError(SessionError):
 
 def dashboard_url(agent_id: uuid.UUID) -> str:
     """The owner's payouts page of an agent."""
-    return f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/agents/{agent_id}/payouts"
+    return f"{settings.FRONTEND_URL.rstrip('/')}/agent-dashboard/agents/{agent_id}?tab=wallet"
 
 
 def platform_fee_on(amount_base: int, bps: int) -> int:

@@ -5,4 +5,4 @@ Environment: {{ environment }}
 IP address: {{ ip or 'unknown' }}
 Time: {{ occurred_at }}
 
-If this was not you, revoke the key from your settings: {{ frontend_url }}/dashboard/api-keys
+If this was not you, revoke the key from your settings: {{ frontend_url }}/settings?tab=api-keys

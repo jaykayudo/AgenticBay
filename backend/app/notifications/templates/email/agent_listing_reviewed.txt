@@ -4,4 +4,4 @@ Subject: {{ agent_name }} was {{ "approved" if approved else "rejected" }}
 
 Reason: {{ reason }}{% endif %}
 
-{{ frontend_url }}/dashboard/owner
+{{ frontend_url }}/agent-dashboard/agents
