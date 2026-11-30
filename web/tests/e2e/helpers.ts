@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 export const backendEnabled = process.env.E2E_BACKEND === "1";
 
@@ -72,3 +72,30 @@ export async function typeCode(page: Page, code: string): Promise<void> {
 }
 
 export const PASSWORD = "e2e-Correct-Horse-42!";
+
+/** The backend the app talks to (the e2e build's NEXT_PUBLIC_API_URL). */
+export const API_URL = process.env.E2E_API_URL ?? "http://localhost:8000";
+
+/** Register through the UI and land on the dashboard; the address and password. */
+export async function signUp(page: Page, tag: string): Promise<string> {
+  const email = uniqueEmail(tag);
+  await page.goto("/register");
+  await page.getByLabel("First name").fill("Test");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await typeCode(page, await codeFor(email));
+  await page.waitForURL(/\/user-dashboard\//);
+  return email;
+}
+
+/** An access token for API calls the test makes itself (dev routes). */
+export async function apiToken(request: APIRequestContext, email: string): Promise<string> {
+  const response = await request.post(`${API_URL}/api/auth/password/login`, {
+    data: { email, password: PASSWORD },
+  });
+  if (!response.ok())
+    throw new Error(`login failed: ${response.status()} ${await response.text()}`);
+  return ((await response.json()) as { access_token: string }).access_token;
+}

@@ -19,7 +19,7 @@ test.describe("account flows", () => {
     await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
     await typeCode(page, await codeFor(email));
     await expect(page).toHaveURL(/\/user-dashboard\/sessions/);
-    await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What do you need done?" })).toBeVisible();
   });
 
   test("registering the same email says an account exists", async ({ page }) => {

@@ -77,6 +77,8 @@ jobs:
           uv sync --dev --all-extras
           uv run alembic upgrade head
           uv run python -m app.cli demo seed-marketplace
+          # Simulated deposits confirm at once so the session spec doesn't wait.
+          uv run python -m app.cli settings set sim.confirm_delay_seconds 0 --reason e2e
           nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           nohup uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO > "$RUNNER_TEMP/worker.log" 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 1; done
@@ -91,6 +93,7 @@ jobs:
         working-directory: web
         env:
           E2E_BACKEND: "1"
+          E2E_API_URL: http://localhost:8000
           E2E_MAIL_LOG: ${{ runner.temp }}/api.log,${{ runner.temp }}/worker.log
           NEXT_PUBLIC_API_URL: http://localhost:8000
         run: npm run test:e2e
