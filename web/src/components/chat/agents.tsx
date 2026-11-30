@@ -43,7 +43,7 @@ export function SearchResults({ query, results, highlightId }: FeedEventData["se
                 ) : null}
                 <span className="tabular">{priceLabel(agent.priceRange)}</span>
                 <span className="inline-flex gap-1">
-                  {agent.chains.map((c) => (
+                  {(agent.chains ?? []).map((c) => (
                     <ChainLogo key={c} chain={c} size={14} />
                   ))}
                 </span>
@@ -69,7 +69,7 @@ export function AgentConnected({
       icon={<Link2 className="size-4" />}
       aside={
         <span className="inline-flex gap-1">
-          {agent.chains.map((c) => (
+          {(agent.chains ?? []).map((c) => (
             <ChainLogo key={c} chain={c} size={16} />
           ))}
         </span>

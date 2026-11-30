@@ -9,7 +9,6 @@ import {
 } from "./agents";
 import {
   AgentMessage,
-  AgentThinking,
   ErrorLine,
   JobUpdate,
   SessionClosed,
@@ -27,19 +26,23 @@ import {
 import { type InvoiceActions, InvoiceCard } from "./invoice-card";
 import { type JobDoneActions, JobDone } from "./job-done";
 import { JobHeader } from "./parts";
-import type { FeedEvent } from "./types";
+import type { FeedEvent, InvoiceView } from "./types";
 
 /** Every callback a live feed can wire (Phase 14); fixtures pass none. */
 export type FeedHandlers = {
   invoice?: (invoiceId: string) => InvoiceActions;
+  /** The browser's own state on top of the backend's (wallet, paying, verifying). */
+  invoiceView?: (invoice: InvoiceView) => InvoiceView;
   job?: (jobId: string) => JobDoneActions;
   onPickChain?: (chain: string) => void;
   onSubmitInputs?: (requestId: string, values: Record<string, unknown>) => void;
+  inputState?: (requestId: string) => { busy?: boolean; errors?: Record<string, string> };
   onApprovePayment?: () => void;
   onDeclinePayment?: () => void;
   onAnswer?: (answer: string) => void;
   onReview?: (jobId: string, review: { rating: number; comment: string }) => void;
   onDraftReview?: (jobId: string) => void;
+  onSkipReview?: (seq: number) => void;
   demo?: boolean;
 };
 
@@ -56,8 +59,6 @@ export function FeedEventView({
       return <UserMessage {...event.data} />;
     case "agent_message":
       return <AgentMessage {...event.data} />;
-    case "agent_thinking":
-      return <AgentThinking />;
     case "step_sent":
       return <StepSent {...event.data} />;
     case "search_results":
@@ -72,6 +73,7 @@ export function FeedEventView({
       return (
         <InputRequired
           {...event.data}
+          {...handlers.inputState?.(event.data.requestId)}
           onSubmit={(values) => handlers.onSubmitInputs?.(event.data.requestId, values)}
         />
       );
@@ -80,7 +82,7 @@ export function FeedEventView({
     case "invoice":
       return (
         <InvoiceCard
-          invoice={event.data}
+          invoice={handlers.invoiceView?.(event.data) ?? event.data}
           actions={handlers.invoice?.(event.data.id)}
           demo={handlers.demo}
         />
@@ -107,6 +109,7 @@ export function FeedEventView({
           {...event.data}
           onSubmit={(r) => event.jobId && handlers.onReview?.(event.jobId, r)}
           onDraft={() => event.jobId && handlers.onDraftReview?.(event.jobId)}
+          onSkip={() => handlers.onSkipReview?.(event.seq)}
         />
       );
     case "user_prompt":
@@ -125,15 +128,22 @@ export function FeedList({
   events,
   handlers,
   className,
+  jobAction,
+  hidden,
 }: {
   events: FeedEvent[];
   handlers?: FeedHandlers;
   className?: string;
+  /** Rendered beside a job's header (e.g. "Cancel job" while it's open). */
+  jobAction?: (jobId: string) => React.ReactNode;
+  /** Seqs not to show (a skipped review prompt). */
+  hidden?: Set<number>;
 }) {
   let lastJob: string | null | undefined;
   return (
     <ol className={className ?? "flex flex-col gap-4"} aria-label="Conversation">
       {events.map((event) => {
+        if (hidden?.has(event.seq)) return null;
         const header = event.jobId && event.jobId !== lastJob ? (event.jobLabel ?? "Job") : null;
         if (event.jobId) lastJob = event.jobId;
         return (
@@ -143,7 +153,9 @@ export function FeedList({
             data-kind={event.kind}
             className="flex flex-col gap-4"
           >
-            {header ? <JobHeader label={header} /> : null}
+            {header ? (
+              <JobHeader label={header} action={event.jobId ? jobAction?.(event.jobId) : null} />
+            ) : null}
             <FeedEventView event={event} handlers={handlers} />
           </li>
         );

@@ -14,7 +14,7 @@ import {
 } from "@/components/kit";
 
 import { CardButton, Spinner, SystemCard } from "./parts";
-import type { InvoiceData } from "./types";
+import type { InvoiceView } from "./types";
 
 export type InvoiceActions = {
   onConnectWallet?: () => void;
@@ -35,7 +35,7 @@ export function InvoiceCard({
   actions = {},
   demo = false,
 }: {
-  invoice: InvoiceData;
+  invoice: InvoiceView;
   actions?: InvoiceActions;
   demo?: boolean;
 }) {
@@ -183,7 +183,7 @@ function Note({ children, icon }: { children: React.ReactNode; icon?: React.Reac
   );
 }
 
-function Buttons({ invoice, actions }: { invoice: InvoiceData; actions: InvoiceActions }) {
+function Buttons({ invoice, actions }: { invoice: InvoiceView; actions: InvoiceActions }) {
   const [refund, setRefund] = useState("");
   const { status, phase = "idle" } = invoice;
 

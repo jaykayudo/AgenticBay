@@ -87,15 +87,25 @@ export function JsonSchemaForm({
   submitLabel = "Continue",
   initial,
   disabled,
+  locked = [],
+  lockedNote = "Filled by your agent",
+  serverErrors,
 }: {
   schema: JsonSchema;
   onSubmit: (value: JsonValue) => void;
   submitLabel?: string;
   initial?: JsonValue;
   disabled?: boolean;
+  /** Fields shown read-only with an Edit link (values another party filled in). */
+  locked?: string[];
+  lockedNote?: string;
+  /** Per-field messages from the server (422). */
+  serverErrors?: Record<string, string>;
 }) {
   const [value, setValue] = useState<JsonValue>(() => ({ ...initialValue(schema), ...initial }));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [unlocked, setUnlocked] = useState<Set<string>>(() => new Set());
+  const shownErrors = { ...serverErrors, ...errors };
   const set = (key: string, v: unknown) => setValue((prev) => ({ ...prev, [key]: v }));
 
   return (
@@ -113,7 +123,9 @@ export function JsonSchemaForm({
         const id = `jsf-${key}`;
         const label = prop.title ?? key;
         const required = schema.required?.includes(key);
-        const error = errors[key];
+        const error = shownErrors[key];
+        const isLocked = locked.includes(key) && !unlocked.has(key);
+        const secret = prop.format === "password" || prop.format === "secret";
         const describedBy =
           [prop.description ? `${id}-desc` : "", error ? `${id}-err` : ""]
             .filter(Boolean)
@@ -122,7 +134,7 @@ export function JsonSchemaForm({
           id,
           "aria-invalid": error ? true : undefined,
           "aria-describedby": describedBy,
-          disabled,
+          disabled: disabled || isLocked,
         };
         let control: React.ReactNode;
         if (prop.type === "boolean") {
@@ -182,13 +194,15 @@ export function JsonSchemaForm({
           const type =
             prop.type === "number" || prop.type === "integer"
               ? "number"
-              : prop.format === "email"
-                ? "email"
-                : prop.format === "uri"
-                  ? "url"
-                  : prop.format === "date"
-                    ? "date"
-                    : "text";
+              : secret
+                ? "password"
+                : prop.format === "email"
+                  ? "email"
+                  : prop.format === "uri"
+                    ? "url"
+                    : prop.format === "date"
+                      ? "date"
+                      : "text";
           control = (
             <Input
               {...common}
@@ -212,6 +226,18 @@ export function JsonSchemaForm({
             {prop.description ? (
               <p id={`${id}-desc`} className="text-xs text-muted-foreground">
                 {prop.description}
+              </p>
+            ) : null}
+            {isLocked ? (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                {lockedNote}
+                <button
+                  type="button"
+                  className="text-primary underline underline-offset-2"
+                  onClick={() => setUnlocked((prev) => new Set(prev).add(key))}
+                >
+                  Edit
+                </button>
               </p>
             ) : null}
             {error ? (

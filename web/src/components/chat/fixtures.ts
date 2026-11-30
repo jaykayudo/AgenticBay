@@ -2,16 +2,22 @@
  * Fixture events for the kit page and the how-it-works animation (D-87): one
  * realistic session (summarise a report with Doc Summarizer) plus every invoice state.
  */
-import type { AgentSummary, FeedEvent, FeedEventData, InvoiceData, InvoiceStatus } from "./types";
+import type {
+  AgentSummary,
+  ConnectedAgent,
+  FeedEvent,
+  FeedEventData,
+  InvoiceStatus,
+  InvoiceView,
+} from "./types";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 10, minute)).toISOString();
 
-export const DOC_SUMMARIZER: AgentSummary & { description: string } = {
+export const DOC_SUMMARIZER: ConnectedAgent = {
   id: "agent-doc-summarizer",
   name: "Doc Summarizer",
   tier: "LEVEL_2",
   rating: "4.8",
-  reviewCount: 212,
   priceRange: { min: "2.50", max: "6", token: "USDC", quoted: false },
   chains: ["ARC", "SOLANA"],
   reason: "Summarises long PDFs and pulls tables and key figures.",
@@ -42,7 +48,7 @@ export const SEARCH_RESULTS: AgentSummary[] = [
 
 const JOB = { jobId: "job-1", jobLabel: "Job #1 · summarize" };
 
-export const INVOICE_BASE: InvoiceData = {
+export const INVOICE_BASE: InvoiceView = {
   id: "inv_7f3c2d1e4b5a",
   status: "PENDING",
   chain: "ARC",
@@ -90,7 +96,10 @@ export const SESSION_EVENTS: FeedEvent[] = [
     at: at(1),
     side: "agent",
     kind: "agent_message",
-    data: { text: "Doc Summarizer fits best: 4.8★, 2.50 USDC, pays on Arc. Connecting." },
+    data: {
+      text: "Doc Summarizer fits best: 4.8★, 2.50 USDC, pays on Arc. Connecting.",
+      level: "info",
+    },
   },
   {
     seq: 5,
@@ -122,8 +131,8 @@ export const SESSION_EVENTS: FeedEvent[] = [
       step: "service",
       label: "Running summarize",
       arguments: [
-        { label: "document", value: "q3-report.pdf" },
-        { label: "focus", value: "key numbers" },
+        { label: "document", value: "q3-report.pdf", secret: false, byAgent: false },
+        { label: "focus", value: "key numbers", secret: false, byAgent: false },
       ],
     },
   },
@@ -159,13 +168,13 @@ export const SESSION_EVENTS: FeedEvent[] = [
     side: "agent",
     kind: "agent_message",
     ...JOB,
-    data: { text: "It's delivered. Accept to release the payment, or dispute it." },
+    data: { text: "It's delivered. Accept to release the payment, or dispute it.", level: "info" },
   },
 ];
 
 /** Late states the animation switches cards to. */
-export const PAID_INVOICE: InvoiceData = { ...INVOICE_BASE, status: "PAID", phase: "idle" };
-export const RELEASED_INVOICE: InvoiceData = {
+export const PAID_INVOICE: InvoiceView = { ...INVOICE_BASE, status: "PAID", phase: "idle" };
+export const RELEASED_INVOICE: InvoiceView = {
   ...INVOICE_BASE,
   status: "DISBURSED",
   phase: "idle",
@@ -176,7 +185,7 @@ export const ACCEPTED: FeedEventData["job_done"] = {
 };
 
 /** One invoice per state (and client phase) for the kit page. */
-export const INVOICE_STATES: { label: string; invoice: InvoiceData }[] = [
+export const INVOICE_STATES: { label: string; invoice: InvoiceView }[] = [
   { label: "To pay · user", invoice: { ...INVOICE_BASE, payer: "user", phase: "idle" } },
   {
     label: "To pay · wallet connected",
@@ -244,7 +253,6 @@ export const INVOICE_STATES: { label: string; invoice: InvoiceData }[] = [
 
 /** One of every other card, for the kit page. */
 export const OTHER_EVENTS: FeedEvent[] = [
-  { seq: 101, at: at(10), side: "agent", kind: "agent_thinking", data: {} },
   {
     seq: 102,
     at: at(10),
@@ -266,6 +274,9 @@ export const OTHER_EVENTS: FeedEvent[] = [
     kind: "input_required",
     data: {
       requestId: "req-1",
+      status: "OPEN",
+      prefilled: { pages: "1-10" },
+      filledByAgent: ["pages"],
       message: "Which pages should I focus on?",
       schema: {
         type: "object",
@@ -284,9 +295,11 @@ export const OTHER_EVENTS: FeedEvent[] = [
     kind: "inputs_provided",
     data: {
       values: [
-        { label: "Pages", value: "1-10", byAgent: true },
-        { label: "Data API key", value: "secret", secret: true },
+        { label: "Pages", value: "1-10", byAgent: true, secret: false },
+        { label: "Data API key", value: "••••", secret: true, byAgent: false },
       ],
+      requestId: "req-1",
+      answeredBy: "USER",
     },
   },
   {
@@ -294,7 +307,13 @@ export const OTHER_EVENTS: FeedEvent[] = [
     at: at(12),
     side: "agent",
     kind: "payment_confirmation",
-    data: { amount: "64.00", token: "USDC", limit: "50" },
+    data: {
+      invoiceId: "inv_7f3c2d1e4b5a",
+      amount: "64.00",
+      token: "USDC",
+      reason: "it's above your “always ask above” limit of 50 USDC",
+      state: "open",
+    },
   },
   {
     seq: 107,
@@ -315,7 +334,7 @@ export const OTHER_EVENTS: FeedEvent[] = [
     at: at(13),
     side: "system",
     kind: "job_update",
-    data: { text: "Cancelled · refund on its way", tone: "warning" },
+    data: { text: "Cancelled · refund on its way", tone: "warning", status: "CANCELLED" },
   },
   {
     seq: 109,
@@ -337,14 +356,18 @@ export const OTHER_EVENTS: FeedEvent[] = [
     at: at(14),
     side: "agent",
     kind: "review_prompt",
-    data: { rating: 5, comment: "Fast and accurate.", drafted: true },
+    data: { rating: 5, comment: "Fast and accurate.", drafted: true, posted: false },
   },
   {
     seq: 111,
     at: at(14),
     side: "agent",
     kind: "user_prompt",
-    data: { question: "Use the same agent next time?", choices: ["Yes", "No"] },
+    data: {
+      question: "Use the same agent next time?",
+      choices: ["Yes", "No"],
+      inputType: "choice",
+    },
   },
   {
     seq: 112,

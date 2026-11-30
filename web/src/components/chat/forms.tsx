@@ -3,7 +3,7 @@
 import { Lock, MessageCircleQuestion, ShieldCheck, Star } from "lucide-react";
 import { useState } from "react";
 
-import { JsonSchemaForm, type JsonValue } from "@/components/kit";
+import { type JsonSchema, JsonSchemaForm, type JsonValue } from "@/components/kit";
 import { cn } from "@/lib/utils";
 
 import { CardButton, SystemCard } from "./parts";
@@ -14,15 +14,42 @@ export function InputRequired({
   message,
   schema,
   prefilled,
+  filledByAgent,
+  status = "OPEN",
   onSubmit,
-}: FeedEventData["input_required"] & { onSubmit?: (values: JsonValue) => void }) {
+  busy,
+  errors,
+}: FeedEventData["input_required"] & {
+  onSubmit?: (values: JsonValue) => void;
+  busy?: boolean;
+  errors?: Record<string, string>;
+}) {
+  if (status !== "OPEN") {
+    return (
+      <SystemCard data-card="input-required" data-status={status}>
+        <p className="text-muted-foreground">
+          {status === "ANSWERED"
+            ? "Details sent to the agent."
+            : "This form is no longer needed: the job ended."}
+        </p>
+      </SystemCard>
+    );
+  }
   return (
-    <SystemCard title="The agent needs a few details" data-card="input-required">
+    <SystemCard
+      title="The agent needs a few details"
+      data-card="input-required"
+      data-status={status}
+    >
       <p className="mb-3 text-muted-foreground">{message}</p>
       <JsonSchemaForm
-        schema={schema}
+        key={JSON.stringify(prefilled ?? {})}
+        schema={schema as JsonSchema}
         initial={prefilled as JsonValue | undefined}
-        submitLabel="Send"
+        locked={filledByAgent ?? []}
+        submitLabel={busy ? "Sending…" : "Send"}
+        disabled={busy}
+        serverErrors={errors}
         onSubmit={(v) => onSubmit?.(v)}
       />
     </SystemCard>
@@ -57,7 +84,7 @@ export function InputsProvided({ values }: FeedEventData["inputs_provided"]) {
 export function PaymentConfirmation({
   amount,
   token,
-  limit,
+  reason,
   state = "open",
   onApprove,
   onDecline,
@@ -70,7 +97,7 @@ export function PaymentConfirmation({
       data-card="payment-confirmation"
     >
       <p>
-        {amount} {token} is above your “always ask above” limit of {limit} {token}.
+        {amount} {token} needs your approval{reason ? `: ${reason}` : "."}
       </p>
       {state === "open" ? (
         <div className="mt-3 flex gap-2">
@@ -141,12 +168,14 @@ export function ReviewPrompt({
   posted,
   onSubmit,
   onDraft,
+  onSkip,
 }: FeedEventData["review_prompt"] & {
   onSubmit?: (review: { rating: number; comment: string }) => void;
   onDraft?: () => void;
+  onSkip?: () => void;
 }) {
-  const [rating, setRating] = useState(initialRating);
-  const [comment, setComment] = useState(initialComment);
+  const [rating, setRating] = useState<number>(initialRating ?? 0);
+  const [comment, setComment] = useState<string>(initialComment ?? "");
   return (
     <SystemCard
       title={posted ? "Your review" : "How did it go?"}
@@ -198,6 +227,11 @@ export function ReviewPrompt({
             <CardButton variant="ghost" onClick={onDraft}>
               Let my agent write it
             </CardButton>
+            {onSkip ? (
+              <CardButton variant="ghost" onClick={onSkip}>
+                Skip
+              </CardButton>
+            ) : null}
           </div>
         </>
       )}

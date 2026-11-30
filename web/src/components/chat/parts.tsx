@@ -35,11 +35,12 @@ export function SystemCard({
 }
 
 /** Small full-width label above a group of cards for one job. */
-export function JobHeader({ label }: { label: string }) {
+export function JobHeader({ label, action }: { label: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
       <span className="h-px flex-1 bg-border" />
       {label}
+      {action}
       <span className="h-px flex-1 bg-border" />
     </div>
   );
@@ -89,7 +90,7 @@ export function Spinner({ className }: { className?: string }) {
 /** "40" / "40 – 80" / "Quoted" from a price range. */
 export function priceLabel(
   range:
-    | { min: string | null; max: string | null; token: string; quoted: boolean }
+    | { min?: string | null; max?: string | null; token: string; quoted: boolean }
     | null
     | undefined
 ): string {
