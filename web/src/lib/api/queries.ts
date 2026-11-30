@@ -13,6 +13,7 @@ import { useSession } from "@/lib/auth/session";
 
 import { api, unwrap } from "./client";
 import { keys } from "./keys";
+import type { components, paths } from "./schema";
 import type {
   ApiKeyCreate,
   LimitsUpdate,
@@ -483,6 +484,181 @@ export function walletConnect() {
       unwrap(api.POST("/api/wallets/connect/challenge", { body: { chain, address } })),
     verify: (chain: "ARC" | "SOLANA" | "STELLAR", address: string, signature: string) =>
       unwrap(api.POST("/api/wallets/connect/verify", { body: { chain, address, signature } })),
+  };
+}
+
+// ── Jobs, payments, analytics and wallets (Phase 15) ────────────────────────
+
+type Q<P extends keyof paths, M extends "get" | "post"> = paths[P][M] extends {
+  parameters: { query?: infer T };
+}
+  ? NonNullable<T>
+  : never;
+
+export type JobsQuery = Q<"/api/jobs", "get">;
+export type InvoicesQuery = Q<"/api/invoices", "get">;
+export type AnalyticsQuery = Q<"/api/me/analytics", "get">;
+export type WalletHistoryQuery = Q<"/api/wallets/platform/{wallet_id}/transactions", "get">;
+
+/** Drop empty values so the query key and URL only carry what's set. */
+function compact<T extends object>(params: T): T {
+  return Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
+  ) as T;
+}
+
+export function useJobsList(params: JobsQuery) {
+  const query = compact(params);
+  return useQuery({
+    queryKey: keys.jobList(query),
+    queryFn: () => unwrap(api.GET("/api/jobs", { params: { query } })),
+    enabled: useSignedIn(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type JobDetail = components["schemas"]["JobDetailRead"];
+
+/** One job; `poll` says how often to re-fetch given the latest data (false: don't). */
+export function useJobDetail(id: string, poll?: (job: JobDetail | undefined) => number | false) {
+  return useQuery({
+    queryKey: keys.job(id),
+    queryFn: () => unwrap(api.GET("/api/jobs/{job_id}", job(id))),
+    enabled: useSignedIn(),
+    refetchInterval: poll ? (query) => poll(query.state.data) : false,
+  });
+}
+
+export function useJobFeed(
+  sessionId: string | undefined,
+  jobId: string,
+  refetchInterval?: number | false
+) {
+  return useQuery({
+    queryKey: keys.jobFeed(sessionId ?? "", jobId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/sessions/{session_id}/feed", {
+          params: { path: { session_id: sessionId! }, query: { jobId, limit: 500 } },
+        })
+      ),
+    enabled: useSignedIn() && !!sessionId,
+    refetchInterval,
+  });
+}
+
+export function useWithdrawDispute() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (disputeId: string) =>
+      unwrap(
+        api.POST("/api/disputes/{dispute_id}/withdraw", {
+          params: { path: { dispute_id: disputeId } },
+        })
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.jobs }),
+  });
+}
+
+export function useInvoicesList(params: InvoicesQuery) {
+  const query = compact(params);
+  return useQuery({
+    queryKey: keys.invoiceList(query),
+    queryFn: () => unwrap(api.GET("/api/invoices", { params: { query } })),
+    enabled: useSignedIn(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One invoice; with `pollMs`, re-fetched while it can still be paid. */
+export function useInvoiceDetail(id: string | null, pollMs?: number) {
+  return useQuery({
+    queryKey: keys.invoice(id ?? ""),
+    queryFn: () => unwrap(api.GET("/api/invoices/{invoice_id}", invoice(id!))),
+    enabled: useSignedIn() && !!id,
+    refetchInterval: (query) =>
+      pollMs && ["PENDING", "PARTIALLY_PAID"].includes(query.state.data?.status ?? "")
+        ? pollMs
+        : false,
+  });
+}
+
+export function useAnalytics(params: AnalyticsQuery) {
+  const query = compact(params);
+  return useQuery({
+    queryKey: keys.analytics(query),
+    queryFn: () => unwrap(api.GET("/api/me/analytics", { params: { query } })),
+    enabled: useSignedIn(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useWallets(refetchInterval?: number | false) {
+  return useQuery({
+    queryKey: keys.wallets,
+    queryFn: () => unwrap(api.GET("/api/wallets")),
+    enabled: useSignedIn(),
+    refetchInterval,
+  });
+}
+
+const wallet = (id: string) => ({ params: { path: { wallet_id: id } } });
+
+export function useWalletHistory(id: string | undefined, params: WalletHistoryQuery) {
+  const query = compact(params);
+  return useQuery({
+    queryKey: keys.walletHistory(id ?? "", query),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/wallets/platform/{wallet_id}/transactions", {
+          params: { path: { wallet_id: id! }, query },
+        })
+      ),
+    enabled: useSignedIn() && !!id,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useWalletActions() {
+  const client = useQueryClient();
+  const refreshAll = () => client.invalidateQueries({ queryKey: keys.wallets });
+  return {
+    create: async (chain: "ARC" | "SOLANA" | "STELLAR") => {
+      const created = await unwrap(api.POST("/api/wallets/platform", { body: { chain } }));
+      await refreshAll();
+      return created;
+    },
+    refresh: async (id: string) => {
+      const fresh = await unwrap(api.POST("/api/wallets/platform/{wallet_id}/refresh", wallet(id)));
+      await refreshAll();
+      return fresh;
+    },
+    check: (id: string, toAddress?: string) =>
+      unwrap(
+        api.POST("/api/wallets/platform/{wallet_id}/withdraw/check", {
+          ...wallet(id),
+          body: { toAddress: toAddress || null },
+        })
+      ),
+    withdraw: async (id: string, body: { toAddress: string; amount: string; toRef?: string }) => {
+      const transfer = await unwrap(
+        api.POST("/api/wallets/platform/{wallet_id}/withdraw", {
+          ...wallet(id),
+          body: { ...body, toRef: body.toRef || null },
+        })
+      );
+      await refreshAll();
+      return transfer;
+    },
+    disconnect: async (connectedId: string) => {
+      await unwrap(
+        api.DELETE("/api/wallets/connect/{connected_id}", {
+          params: { path: { connected_id: connectedId } },
+        })
+      );
+      await refreshAll();
+    },
+    refreshAll,
   };
 }
 
