@@ -82,6 +82,7 @@ ignore = ["E501"]
 "app/models/**" = ["D101", "D102", "D103"]
 "app/repositories/**" = ["D101", "D102", "D103"]
 "app/schemas/**" = ["D101", "D102", "D103"]
+"app/sessions/feed_models.py" = ["D101"]
 "app/tasks/**" = ["D101", "D102", "D103"]
 "app/websocket/**" = ["D101", "D102", "D103"]
 # Replaced in later phases: Circle and payments (6–9), notifications (3), seeded data (12).
