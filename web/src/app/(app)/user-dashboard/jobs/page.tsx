@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { ComingSoon, PageHeader } from "@/components/kit";
+import { JobsPage } from "@/components/dashboard/jobs-page";
+import { Skeleton } from "@/components/kit";
 
 export const metadata: Metadata = { title: "Jobs" };
 
 export default function Page() {
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title="Jobs"
-        description="Every job your agent hired, with its status and deliverables."
-      />
-      <ComingSoon title="Jobs" />
-    </div>
+    <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+      <JobsPage />
+    </Suspense>
   );
 }
