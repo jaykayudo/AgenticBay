@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque, IBM_Plex_Mono, Manrope } from "next/font/google";
 
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_URL } from "@/lib/config";
 
 import { Providers } from "./providers";
 
@@ -23,8 +24,11 @@ const appMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "Agentic Bay", template: "%s · Agentic Bay" },
   description: "Say what you need. Your agent hires the rest.",
+  openGraph: { siteName: "Agentic Bay", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

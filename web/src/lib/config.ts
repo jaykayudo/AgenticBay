@@ -13,3 +13,9 @@ export const REFRESH_COOKIE = "ab_rt";
 
 /** The socket base for live updates (notifications, the session chat). */
 export const WS_URL = API_URL.replace(/^http/, "ws");
+
+/** The public site's origin (absolute URLs in metadata, the sitemap and OG images). */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(
+  /\/$/,
+  ""
+);
