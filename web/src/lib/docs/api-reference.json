@@ -2041,8 +2041,93 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "DisputeRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "openedByUserId",
+       "type": "string",
+       "required": true,
+       "description": "Openedbyuserid"
+      },
+      {
+       "name": "reason",
+       "type": "string",
+       "required": true,
+       "description": "Reason"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "evidence",
+       "type": "object",
+       "required": false,
+       "description": "Evidence"
+      },
+      {
+       "name": "agentResponse",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentresponse"
+      },
+      {
+       "name": "agentRespondedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentrespondedat"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "outcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Outcome"
+      },
+      {
+       "name": "resolutionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolutionnote"
+      },
+      {
+       "name": "openedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Openedat"
+      },
+      {
+       "name": "reviewStartedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Reviewstartedat"
+      },
+      {
+       "name": "resolvedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolvedat"
+      }
+     ]
     }
    },
    {
@@ -2064,8 +2149,93 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "DisputeRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "openedByUserId",
+       "type": "string",
+       "required": true,
+       "description": "Openedbyuserid"
+      },
+      {
+       "name": "reason",
+       "type": "string",
+       "required": true,
+       "description": "Reason"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "evidence",
+       "type": "object",
+       "required": false,
+       "description": "Evidence"
+      },
+      {
+       "name": "agentResponse",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentresponse"
+      },
+      {
+       "name": "agentRespondedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentrespondedat"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "outcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Outcome"
+      },
+      {
+       "name": "resolutionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolutionnote"
+      },
+      {
+       "name": "openedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Openedat"
+      },
+      {
+       "name": "reviewStartedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Reviewstartedat"
+      },
+      {
+       "name": "resolvedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolvedat"
+      }
+     ]
     }
    },
    {
@@ -2087,8 +2257,141 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -2110,8 +2413,141 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -2119,7 +2555,7 @@
     "method": "POST",
     "path": "/api/jobs/{job_id}/cancel",
     "summary": "Cancel Job",
-    "description": "Cancel a job not yet delivered (D-52). In progress, the agent is asked first.",
+    "description": "Cancel a job not yet delivered (D-52). In progress, the agent is asked first; the\n`reason` goes with the CANCEL and shows on the job (FE-09).",
     "auth": true,
     "params": [
      {
@@ -2130,11 +2566,147 @@
       "description": ""
      }
     ],
-    "body": null,
+    "body": {
+     "type": "CancelJobRequest | null",
+     "fields": []
+    },
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -2178,8 +2750,93 @@
     },
     "status": 201,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "DisputeRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "openedByUserId",
+       "type": "string",
+       "required": true,
+       "description": "Openedbyuserid"
+      },
+      {
+       "name": "reason",
+       "type": "string",
+       "required": true,
+       "description": "Reason"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "evidence",
+       "type": "object",
+       "required": false,
+       "description": "Evidence"
+      },
+      {
+       "name": "agentResponse",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentresponse"
+      },
+      {
+       "name": "agentRespondedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentrespondedat"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "outcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Outcome"
+      },
+      {
+       "name": "resolutionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolutionnote"
+      },
+      {
+       "name": "openedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Openedat"
+      },
+      {
+       "name": "reviewStartedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Reviewstartedat"
+      },
+      {
+       "name": "resolvedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolvedat"
+      }
+     ]
     }
    },
    {
@@ -2245,18 +2902,89 @@
     }
    },
    {
+    "id": "review_draft_api_jobs__job_id__review_draft_post",
+    "method": "POST",
+    "path": "/api/jobs/{job_id}/review/draft",
+    "summary": "Review Draft",
+    "description": "A suggested rating and comment for your accepted job (FE-10). Never posts it;\nat most once a minute per job.",
+    "auth": true,
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "ReviewDraftRead",
+     "fields": [
+      {
+       "name": "rating",
+       "type": "integer",
+       "required": true,
+       "description": "Rating"
+      },
+      {
+       "name": "comment",
+       "type": "string",
+       "required": true,
+       "description": "Comment"
+      }
+     ]
+    }
+   },
+   {
     "id": "list_sessions_api_sessions_get",
     "method": "GET",
     "path": "/api/sessions",
     "summary": "List Sessions",
-    "description": "The caller's sessions, newest first.",
+    "description": "The caller's sessions, newest first, with a title, the agent and what was paid (FE-04).",
     "auth": true,
-    "params": [],
+    "params": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "phase",
+      "in": "query",
+      "required": false,
+      "type": "SessionPhase | null",
+      "description": ""
+     }
+    ],
     "body": null,
     "status": 200,
     "response": {
-     "type": "object[]",
-     "fields": []
+     "type": "SessionList",
+     "fields": [
+      {
+       "name": "items",
+       "type": "SessionListItem[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "meta",
+       "type": "ListMeta",
+       "required": true,
+       "description": ""
+      }
+     ]
     }
    },
    {
@@ -2327,8 +3055,81 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "SessionRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "userId",
+       "type": "string",
+       "required": true,
+       "description": "Userid"
+      },
+      {
+       "name": "agentId",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentid"
+      },
+      {
+       "name": "phase",
+       "type": "string",
+       "required": true,
+       "description": "Phase"
+      },
+      {
+       "name": "createdVia",
+       "type": "string",
+       "required": true,
+       "description": "Createdvia"
+      },
+      {
+       "name": "initialPrompt",
+       "type": "string | null",
+       "required": false,
+       "description": "Initialprompt"
+      },
+      {
+       "name": "lastUserActivityAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Lastuseractivityat"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "closedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Closedat"
+      },
+      {
+       "name": "closeReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Closereason"
+      },
+      {
+       "name": "paymentChain",
+       "type": "string | null",
+       "required": false,
+       "description": "Paymentchain"
+      },
+      {
+       "name": "jobs",
+       "type": "JobRead[] | null",
+       "required": false,
+       "description": "Jobs"
+      }
+     ]
     }
    },
    {
@@ -2352,6 +3153,122 @@
     "response": {
      "type": "object",
      "fields": []
+    }
+   },
+   {
+    "id": "get_session_feed_api_sessions__session_id__feed_get",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/feed",
+    "summary": "Get Session Feed",
+    "description": "The session as display events (FE-05): the chat's cards, in order.\n\nEach invoice and each agent form appears once with its current state. With\n`jobId`, only that job's events (the job page).",
+    "auth": true,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     },
+     {
+      "name": "afterSeq",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "jobId",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "FeedPage",
+     "fields": [
+      {
+       "name": "items",
+       "type": "object[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "lastSeq",
+       "type": "integer",
+       "required": true,
+       "description": "Lastseq"
+      }
+     ]
+    }
+   },
+   {
+    "id": "answer_input_api_sessions__session_id__inputs__request_id__post",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/inputs/{request_id}",
+    "summary": "Answer Input",
+    "description": "Answer an agent's form (FE-06). The values go to the agent; only a redacted copy is\nkept. 409 unless the request is open; 422 with `fields` when an answer doesn't fit.",
+    "auth": true,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     },
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "InputAnswerRequest",
+     "fields": [
+      {
+       "name": "values",
+       "type": "object",
+       "required": false,
+       "description": "Values"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "InputAnswerRead",
+     "fields": [
+      {
+       "name": "requestId",
+       "type": "string",
+       "required": true,
+       "description": "Requestid"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "answeredBy",
+       "type": "string | null",
+       "required": false,
+       "description": "Answeredby"
+      }
+     ]
     }
    },
    {
@@ -2528,8 +3445,195 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "InvoiceDetailRead",
+     "fields": [
+      {
+       "name": "invoiceId",
+       "type": "string",
+       "required": true,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "description",
+       "type": "string | null",
+       "required": false,
+       "description": "Description"
+      },
+      {
+       "name": "breakdown",
+       "type": "object | null",
+       "required": false,
+       "description": "Breakdown"
+      },
+      {
+       "name": "total",
+       "type": "string",
+       "required": true,
+       "description": "Total"
+      },
+      {
+       "name": "totalBase",
+       "type": "string",
+       "required": true,
+       "description": "Totalbase"
+      },
+      {
+       "name": "received",
+       "type": "string",
+       "required": true,
+       "description": "Received"
+      },
+      {
+       "name": "receivedBase",
+       "type": "string",
+       "required": true,
+       "description": "Receivedbase"
+      },
+      {
+       "name": "networkFee",
+       "type": "string",
+       "required": true,
+       "description": "Networkfee"
+      },
+      {
+       "name": "platformFee",
+       "type": "string",
+       "required": true,
+       "description": "Platformfee"
+      },
+      {
+       "name": "principal",
+       "type": "string",
+       "required": true,
+       "description": "Principal"
+      },
+      {
+       "name": "items",
+       "type": "InvoiceItemRead[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "depositTarget",
+       "type": "DepositTargetRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "expiresAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiresat"
+      },
+      {
+       "name": "detectedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Detectedat"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "expiredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiredat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "refundAddress",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddress"
+      },
+      {
+       "name": "refundHoldUntil",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundholduntil"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "refundAddressSource",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssource"
+      },
+      {
+       "name": "payerKind",
+       "type": "string | null",
+       "required": false,
+       "description": "Payerkind"
+      },
+      {
+       "name": "refundAddressSuggestion",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssuggestion"
+      },
+      {
+       "name": "deposits",
+       "type": "object[]",
+       "required": false,
+       "description": "Deposits"
+      }
+     ]
     }
    },
    {
@@ -2551,8 +3655,39 @@
     "body": null,
     "status": 202,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PayInvoiceRead",
+     "fields": [
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "amount",
+       "type": "string | null",
+       "required": false,
+       "description": "Amount"
+      },
+      {
+       "name": "token",
+       "type": "string | null",
+       "required": false,
+       "description": "Token"
+      },
+      {
+       "name": "transferId",
+       "type": "string | null",
+       "required": false,
+       "description": "Transferid"
+      },
+      {
+       "name": "reason",
+       "type": "string | null",
+       "required": false,
+       "description": "Reason"
+      }
+     ]
     }
    },
    {
@@ -2577,8 +3712,195 @@
     },
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "InvoiceDetailRead",
+     "fields": [
+      {
+       "name": "invoiceId",
+       "type": "string",
+       "required": true,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "description",
+       "type": "string | null",
+       "required": false,
+       "description": "Description"
+      },
+      {
+       "name": "breakdown",
+       "type": "object | null",
+       "required": false,
+       "description": "Breakdown"
+      },
+      {
+       "name": "total",
+       "type": "string",
+       "required": true,
+       "description": "Total"
+      },
+      {
+       "name": "totalBase",
+       "type": "string",
+       "required": true,
+       "description": "Totalbase"
+      },
+      {
+       "name": "received",
+       "type": "string",
+       "required": true,
+       "description": "Received"
+      },
+      {
+       "name": "receivedBase",
+       "type": "string",
+       "required": true,
+       "description": "Receivedbase"
+      },
+      {
+       "name": "networkFee",
+       "type": "string",
+       "required": true,
+       "description": "Networkfee"
+      },
+      {
+       "name": "platformFee",
+       "type": "string",
+       "required": true,
+       "description": "Platformfee"
+      },
+      {
+       "name": "principal",
+       "type": "string",
+       "required": true,
+       "description": "Principal"
+      },
+      {
+       "name": "items",
+       "type": "InvoiceItemRead[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "depositTarget",
+       "type": "DepositTargetRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "expiresAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiresat"
+      },
+      {
+       "name": "detectedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Detectedat"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "expiredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiredat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "refundAddress",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddress"
+      },
+      {
+       "name": "refundHoldUntil",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundholduntil"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "refundAddressSource",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssource"
+      },
+      {
+       "name": "payerKind",
+       "type": "string | null",
+       "required": false,
+       "description": "Payerkind"
+      },
+      {
+       "name": "refundAddressSuggestion",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssuggestion"
+      },
+      {
+       "name": "deposits",
+       "type": "object[]",
+       "required": false,
+       "description": "Deposits"
+      }
+     ]
     }
    },
    {
@@ -2607,8 +3929,81 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PaymentRequestRead",
+     "fields": [
+      {
+       "name": "invoiceId",
+       "type": "string",
+       "required": true,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "amount",
+       "type": "string",
+       "required": true,
+       "description": "Amount"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "toRef",
+       "type": "string | null",
+       "required": false,
+       "description": "Toref"
+      },
+      {
+       "name": "uri",
+       "type": "string",
+       "required": true,
+       "description": "Uri"
+      },
+      {
+       "name": "qr",
+       "type": "string",
+       "required": true,
+       "description": "Qr"
+      },
+      {
+       "name": "extra",
+       "type": "object",
+       "required": false,
+       "description": "Extra"
+      },
+      {
+       "name": "payer",
+       "type": "string | null",
+       "required": false,
+       "description": "Payer"
+      },
+      {
+       "name": "payerConnected",
+       "type": "boolean",
+       "required": false,
+       "description": "Payerconnected"
+      },
+      {
+       "name": "expiresAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiresat"
+      }
+     ]
     }
    },
    {
@@ -2640,8 +4035,195 @@
     },
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "InvoiceDetailRead",
+     "fields": [
+      {
+       "name": "invoiceId",
+       "type": "string",
+       "required": true,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "description",
+       "type": "string | null",
+       "required": false,
+       "description": "Description"
+      },
+      {
+       "name": "breakdown",
+       "type": "object | null",
+       "required": false,
+       "description": "Breakdown"
+      },
+      {
+       "name": "total",
+       "type": "string",
+       "required": true,
+       "description": "Total"
+      },
+      {
+       "name": "totalBase",
+       "type": "string",
+       "required": true,
+       "description": "Totalbase"
+      },
+      {
+       "name": "received",
+       "type": "string",
+       "required": true,
+       "description": "Received"
+      },
+      {
+       "name": "receivedBase",
+       "type": "string",
+       "required": true,
+       "description": "Receivedbase"
+      },
+      {
+       "name": "networkFee",
+       "type": "string",
+       "required": true,
+       "description": "Networkfee"
+      },
+      {
+       "name": "platformFee",
+       "type": "string",
+       "required": true,
+       "description": "Platformfee"
+      },
+      {
+       "name": "principal",
+       "type": "string",
+       "required": true,
+       "description": "Principal"
+      },
+      {
+       "name": "items",
+       "type": "InvoiceItemRead[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "depositTarget",
+       "type": "DepositTargetRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "expiresAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiresat"
+      },
+      {
+       "name": "detectedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Detectedat"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "expiredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiredat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "refundAddress",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddress"
+      },
+      {
+       "name": "refundHoldUntil",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundholduntil"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "refundAddressSource",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssource"
+      },
+      {
+       "name": "payerKind",
+       "type": "string | null",
+       "required": false,
+       "description": "Payerkind"
+      },
+      {
+       "name": "refundAddressSuggestion",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssuggestion"
+      },
+      {
+       "name": "deposits",
+       "type": "object[]",
+       "required": false,
+       "description": "Deposits"
+      }
+     ]
     }
    },
    {
@@ -2663,8 +4245,171 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object[]",
-     "fields": []
+     "type": "InvoiceRead[]",
+     "fields": [
+      {
+       "name": "invoiceId",
+       "type": "string",
+       "required": true,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "description",
+       "type": "string | null",
+       "required": false,
+       "description": "Description"
+      },
+      {
+       "name": "breakdown",
+       "type": "object | null",
+       "required": false,
+       "description": "Breakdown"
+      },
+      {
+       "name": "total",
+       "type": "string",
+       "required": true,
+       "description": "Total"
+      },
+      {
+       "name": "totalBase",
+       "type": "string",
+       "required": true,
+       "description": "Totalbase"
+      },
+      {
+       "name": "received",
+       "type": "string",
+       "required": true,
+       "description": "Received"
+      },
+      {
+       "name": "receivedBase",
+       "type": "string",
+       "required": true,
+       "description": "Receivedbase"
+      },
+      {
+       "name": "networkFee",
+       "type": "string",
+       "required": true,
+       "description": "Networkfee"
+      },
+      {
+       "name": "platformFee",
+       "type": "string",
+       "required": true,
+       "description": "Platformfee"
+      },
+      {
+       "name": "principal",
+       "type": "string",
+       "required": true,
+       "description": "Principal"
+      },
+      {
+       "name": "items",
+       "type": "InvoiceItemRead[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "depositTarget",
+       "type": "DepositTargetRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "expiresAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiresat"
+      },
+      {
+       "name": "detectedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Detectedat"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "expiredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiredat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "refundAddress",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddress"
+      },
+      {
+       "name": "refundHoldUntil",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundholduntil"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    }
   ]

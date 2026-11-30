@@ -17,7 +17,7 @@
  {
   "slug": "sessions",
   "title": "Sessions and jobs",
-  "keywords": "Get Dispute api disputes {dispute_id} Withdraw Dispute withdraw Get Job jobs {job_id} Accept Job accept Cancel Job cancel Open Dispute Get Job Review review Review Job List Sessions sessions Start Session Get Session Detail {session_id} Close Session close Get Session Messages messages Put Payment Chain payment-chain Get Payment Options payment-options Route Prompt route Session Token token"
+  "keywords": "Get Dispute api disputes {dispute_id} Withdraw Dispute withdraw Get Job jobs {job_id} Accept Job accept Cancel Job cancel Open Dispute Get Job Review review Review Job Review Draft draft List Sessions sessions Start Session Get Session Detail {session_id} Close Session close Get Session Feed feed Answer Input inputs {request_id} Get Session Messages messages Put Payment Chain payment-chain Get Payment Options payment-options Route Prompt route Session Token token"
  },
  {
   "slug": "invoices",

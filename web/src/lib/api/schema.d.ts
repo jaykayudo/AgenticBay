@@ -1706,7 +1706,7 @@ export interface paths {
         };
         /**
          * List Sessions
-         * @description The caller's sessions, newest first.
+         * @description The caller's sessions, newest first, with a title, the agent and what was paid (FE-04).
          */
         get: operations["list_sessions_api_sessions_get"];
         put?: never;
@@ -1737,6 +1737,50 @@ export interface paths {
         get: operations["get_session_detail_api_sessions__session_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Feed
+         * @description The session as display events (FE-05): the chat's cards, in order.
+         *
+         *     Each invoice and each agent form appears once with its current state. With
+         *     `jobId`, only that job's events (the job page).
+         */
+        get: operations["get_session_feed_api_sessions__session_id__feed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/inputs/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Input
+         * @description Answer an agent's form (FE-06). The values go to the agent; only a redacted copy is
+         *     kept. 409 unless the request is open; 422 with `fields` when an answer doesn't fit.
+         */
+        post: operations["answer_input_api_sessions__session_id__inputs__request_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1917,9 +1961,31 @@ export interface paths {
         put?: never;
         /**
          * Cancel Job
-         * @description Cancel a job not yet delivered (D-52). In progress, the agent is asked first.
+         * @description Cancel a job not yet delivered (D-52). In progress, the agent is asked first; the
+         *     `reason` goes with the CANCEL and shows on the job (FE-09).
          */
         post: operations["cancel_job_api_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/review/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Draft
+         * @description A suggested rating and comment for your accepted job (FE-10). Never posts it;
+         *     at most once a minute per job.
+         */
+        post: operations["review_draft_api_jobs__job_id__review_draft_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3248,6 +3314,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dev/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Dev Session
+         * @description A connected session with a job started (the agent's PAYMENT comes next).
+         */
+        post: operations["start_dev_session_api_dev_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dev/sessions/{session_id}/agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play Service Agent
+         * @description Handle `message` as if the session's service agent had sent it.
+         */
+        post: operations["play_service_agent_api_dev_sessions__session_id__agent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -3292,6 +3398,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionSummary */
+        ActionSummary: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Price */
+            price?: string | null;
+            /**
+             * Token
+             * @default USDC
+             */
+            token: string;
+            funding?: components["schemas"]["Funding"] | null;
+        };
         /** AdminCreateRequest */
         AdminCreateRequest: {
             /** Email */
@@ -3445,6 +3569,36 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** AgentConnectedData */
+        AgentConnectedData: {
+            agent: components["schemas"]["ConnectedAgent"];
+            /** Actions */
+            actions: components["schemas"]["ActionSummary"][];
+            /** Selectedaction */
+            selectedAction?: string | null;
+        };
+        /** AgentConnectedEvent */
+        AgentConnectedEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent_connected";
+            data: components["schemas"]["AgentConnectedData"];
+        };
         /** AgentHealthRead */
         AgentHealthRead: {
             /** Status */
@@ -3455,6 +3609,75 @@ export interface components {
             agentVersion: string | null;
             /** Responsetimems */
             responseTimeMs: number;
+        };
+        /** AgentMessageData */
+        AgentMessageData: {
+            /** Text */
+            text: string;
+            /**
+             * Level
+             * @default info
+             * @enum {string}
+             */
+            level: "info" | "warning" | "error";
+        };
+        /** AgentMessageEvent */
+        AgentMessageEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent_message";
+            data: components["schemas"]["AgentMessageData"];
+        };
+        /** AgentMessageRequest */
+        AgentMessageRequest: {
+            /** Message */
+            message: {
+                [key: string]: unknown;
+            };
+        };
+        /** AgentOutputData */
+        AgentOutputData: {
+            /** Message */
+            message: string;
+            /** Progress */
+            progress?: number | null;
+        };
+        /** AgentOutputEvent */
+        AgentOutputEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent_output";
+            data: components["schemas"]["AgentOutputData"];
         };
         /** AgentPrecheckResponse */
         AgentPrecheckResponse: {
@@ -3591,6 +3814,24 @@ export interface components {
             actions?: components["schemas"]["AgentActionInput"][];
             /** Payoutaddresses */
             payoutAddresses?: components["schemas"]["PayoutAddressInput"][];
+        };
+        /** AgentSummary */
+        AgentSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Tier */
+            tier?: string | null;
+            /** Rating */
+            rating?: string | null;
+            priceRange?: components["schemas"]["FeedPriceRange"] | null;
+            /** Chains */
+            chains?: string[];
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * AgentTier
@@ -3922,6 +4163,11 @@ export interface components {
             /** Auto Pay Max Per Day */
             auto_pay_max_per_day: number | null;
         };
+        /** CancelJobRequest */
+        CancelJobRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
         /**
          * Category
          * @description Preference groups users switch channels on and off for.
@@ -3934,6 +4180,35 @@ export interface components {
          * @enum {string}
          */
         Chain: "ARC" | "SOLANA" | "STELLAR";
+        /** ChainChoiceData */
+        ChainChoiceData: {
+            /** Chains */
+            chains: string[];
+            /** Selected */
+            selected?: string | null;
+        };
+        /** ChainChoiceEvent */
+        ChainChoiceEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chain_choice";
+            data: components["schemas"]["ChainChoiceData"];
+        };
         /** ChainRead */
         ChainRead: {
             /** Chain */
@@ -3999,6 +4274,29 @@ export interface components {
              */
             status: "confirmed" | "already";
         };
+        /** ConnectedAgent */
+        ConnectedAgent: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Tier */
+            tier?: string | null;
+            /** Rating */
+            rating?: string | null;
+            priceRange?: components["schemas"]["FeedPriceRange"] | null;
+            /** Chains */
+            chains?: string[];
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
         /** CreateWalletRequest */
         CreateWalletRequest: {
             chain: components["schemas"]["Chain"];
@@ -4033,6 +4331,13 @@ export interface components {
             /** Scenario */
             scenario?: string | null;
         };
+        /** DepositTargetRead */
+        DepositTargetRead: {
+            /** Address */
+            address: string;
+            /** Toref */
+            toRef?: string | null;
+        };
         /** DetailedHealthRead */
         DetailedHealthRead: {
             /**
@@ -4045,11 +4350,67 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** DevSessionRead */
+        DevSessionRead: {
+            /** Sessionid */
+            sessionId: string;
+            /** Phase */
+            phase: string;
+        };
+        /** DevSessionRequest */
+        DevSessionRequest: {
+            /**
+             * Agentid
+             * Format: uuid
+             */
+            agentId: string;
+            /** Command */
+            command: string;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /** Initialprompt */
+            initialPrompt?: string | null;
+        };
         /**
          * DisputeOutcome
          * @enum {string}
          */
         DisputeOutcome: "FULL_TO_AGENT" | "FULL_TO_USER" | "SPLIT";
+        /** DisputeRead */
+        DisputeRead: {
+            /** Id */
+            id: string;
+            /** Jobid */
+            jobId: string;
+            /** Openedbyuserid */
+            openedByUserId: string;
+            /** Reason */
+            reason: string;
+            /** Description */
+            description: string;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
+            /** Agentresponse */
+            agentResponse?: string | null;
+            /** Agentrespondedat */
+            agentRespondedAt?: string | null;
+            /** Status */
+            status: string;
+            /** Outcome */
+            outcome?: string | null;
+            /** Resolutionnote */
+            resolutionNote?: string | null;
+            /** Openedat */
+            openedAt?: string | null;
+            /** Reviewstartedat */
+            reviewStartedAt?: string | null;
+            /** Resolvedat */
+            resolvedAt?: string | null;
+        };
         /**
          * DisputeReason
          * @enum {string}
@@ -4086,10 +4447,78 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** ErrorData */
+        ErrorData: {
+            /** Message */
+            message: string;
+        };
+        /** ErrorEvent */
+        ErrorEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "error";
+            data: components["schemas"]["ErrorData"];
+        };
+        /** FeedPage */
+        FeedPage: {
+            /** Items */
+            items: (components["schemas"]["UserMessageEvent"] | components["schemas"]["AgentMessageEvent"] | components["schemas"]["StepSentEvent"] | components["schemas"]["SearchResultsEvent"] | components["schemas"]["AgentConnectedEvent"] | components["schemas"]["ChainChoiceEvent"] | components["schemas"]["AgentOutputEvent"] | components["schemas"]["InputRequiredEvent"] | components["schemas"]["InputsProvidedEvent"] | components["schemas"]["InvoiceEvent"] | components["schemas"]["PaymentConfirmationEvent"] | components["schemas"]["PrincipalReleasedEvent"] | components["schemas"]["JobUpdateEvent"] | components["schemas"]["JobDoneEvent"] | components["schemas"]["ReviewPromptEvent"] | components["schemas"]["UserPromptEvent"] | components["schemas"]["SessionRedirectEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["SessionClosedEvent"])[];
+            /** Lastseq */
+            lastSeq: number;
+        };
+        /** FeedPriceRange */
+        FeedPriceRange: {
+            /** Min */
+            min?: string | null;
+            /** Max */
+            max?: string | null;
+            /**
+             * Token
+             * @default USDC
+             */
+            token: string;
+            /**
+             * Quoted
+             * @default false
+             */
+            quoted: boolean;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /** Email */
             email: string;
+        };
+        /** FormValue */
+        FormValue: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /**
+             * Secret
+             * @default false
+             */
+            secret: boolean;
+            /**
+             * Byagent
+             * @default false
+             */
+            byAgent: boolean;
         };
         /**
          * FundRequest
@@ -4102,6 +4531,13 @@ export interface components {
             token: components["schemas"]["TokenSymbol"];
             /** Amount */
             amount: string;
+        };
+        /** Funding */
+        Funding: {
+            /** Maxprincipal */
+            maxPrincipal: string;
+            /** Purpose */
+            purpose: string;
         };
         /** GasFundingRequest */
         GasFundingRequest: {
@@ -4155,6 +4591,315 @@ export interface components {
              */
             status: "ok";
         };
+        /** InputAnswerRead */
+        InputAnswerRead: {
+            /** Requestid */
+            requestId: string;
+            /** Status */
+            status: string;
+            /** Answeredby */
+            answeredBy?: string | null;
+        };
+        /** InputAnswerRequest */
+        InputAnswerRequest: {
+            /** Values */
+            values?: {
+                [key: string]: unknown;
+            };
+        };
+        /** InputRequiredData */
+        InputRequiredData: {
+            /** Requestid */
+            requestId: string;
+            /** Message */
+            message: string;
+            /** Schema */
+            schema: {
+                [key: string]: unknown;
+            };
+            /** Prefilled */
+            prefilled?: {
+                [key: string]: unknown;
+            };
+            /** Filledbyagent */
+            filledByAgent?: string[];
+            /**
+             * Status
+             * @default OPEN
+             * @enum {string}
+             */
+            status: "OPEN" | "ANSWERED" | "CANCELLED";
+        };
+        /** InputRequiredEvent */
+        InputRequiredEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "input_required";
+            data: components["schemas"]["InputRequiredData"];
+        };
+        /** InputsProvidedData */
+        InputsProvidedData: {
+            /** Requestid */
+            requestId: string;
+            /** Values */
+            values: components["schemas"]["FormValue"][];
+            /**
+             * Answeredby
+             * @enum {string}
+             */
+            answeredBy: "AGENT" | "USER";
+        };
+        /** InputsProvidedEvent */
+        InputsProvidedEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "inputs_provided";
+            data: components["schemas"]["InputsProvidedData"];
+        };
+        /** InvoiceData */
+        InvoiceData: {
+            /** Id */
+            id: string;
+            /** Jobid */
+            jobId?: string | null;
+            /** Status */
+            status: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Servicefee */
+            serviceFee: string;
+            /** Principal */
+            principal?: string | null;
+            /** Networkfee */
+            networkFee: string;
+            /** Total */
+            total: string;
+            /** Received */
+            received?: string | null;
+            /** Payto */
+            payTo?: string | null;
+            /** Memo */
+            memo?: string | null;
+            /** Paymenturi */
+            paymentUri?: string | null;
+            /** Expiresat */
+            expiresAt?: string | null;
+            /** Refundaddress */
+            refundAddress?: string | null;
+            /** Refundtxhash */
+            refundTxHash?: string | null;
+            /** Explorertx */
+            explorerTx?: string | null;
+            /**
+             * Payer
+             * @default user
+             * @enum {string}
+             */
+            payer: "user" | "agent";
+            /**
+             * Phase
+             * @default idle
+             * @enum {string}
+             */
+            phase: "idle" | "paying_with_agent" | "awaiting_approval" | "wallet_confirm" | "submitted" | "verifying" | "seen";
+            /** Replacedby */
+            replacedBy?: string | null;
+        };
+        /** InvoiceDetailRead */
+        InvoiceDetailRead: {
+            /** Invoiceid */
+            invoiceId: string;
+            /** Jobid */
+            jobId: string;
+            /** Sessionid */
+            sessionId: string;
+            /** Agentid */
+            agentId: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Action */
+            action?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Breakdown */
+            breakdown?: {
+                [key: string]: unknown;
+            } | null;
+            /** Total */
+            total: string;
+            /** Totalbase */
+            totalBase: string;
+            /** Received */
+            received: string;
+            /** Receivedbase */
+            receivedBase: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Platformfee */
+            platformFee: string;
+            /** Principal */
+            principal: string;
+            /** Items */
+            items: components["schemas"]["InvoiceItemRead"][];
+            depositTarget?: components["schemas"]["DepositTargetRead"] | null;
+            /** Expiresat */
+            expiresAt?: string | null;
+            /** Detectedat */
+            detectedAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Expiredat */
+            expiredAt?: string | null;
+            /** Cancelledat */
+            cancelledAt?: string | null;
+            /** Refundaddress */
+            refundAddress?: string | null;
+            /** Refundholduntil */
+            refundHoldUntil?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Refundaddresssource */
+            refundAddressSource?: string | null;
+            /** Payerkind */
+            payerKind?: string | null;
+            /** Refundaddresssuggestion */
+            refundAddressSuggestion?: string | null;
+            /** Deposits */
+            deposits?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** InvoiceEvent */
+        InvoiceEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "invoice";
+            data: components["schemas"]["InvoiceData"];
+        };
+        /** InvoiceItemRead */
+        InvoiceItemRead: {
+            /** Kind */
+            kind: string;
+            /** Amount */
+            amount: string;
+            /** Feeratebps */
+            feeRateBps?: number | null;
+            /** Platformfee */
+            platformFee?: string | null;
+            /** Networkfee */
+            networkFee?: string | null;
+            /** Releasepolicy */
+            releasePolicy?: string | null;
+        };
+        /** InvoiceRead */
+        InvoiceRead: {
+            /** Invoiceid */
+            invoiceId: string;
+            /** Jobid */
+            jobId: string;
+            /** Sessionid */
+            sessionId: string;
+            /** Agentid */
+            agentId: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Action */
+            action?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Breakdown */
+            breakdown?: {
+                [key: string]: unknown;
+            } | null;
+            /** Total */
+            total: string;
+            /** Totalbase */
+            totalBase: string;
+            /** Received */
+            received: string;
+            /** Receivedbase */
+            receivedBase: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Platformfee */
+            platformFee: string;
+            /** Principal */
+            principal: string;
+            /** Items */
+            items: components["schemas"]["InvoiceItemRead"][];
+            depositTarget?: components["schemas"]["DepositTargetRead"] | null;
+            /** Expiresat */
+            expiresAt?: string | null;
+            /** Detectedat */
+            detectedAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Expiredat */
+            expiredAt?: string | null;
+            /** Cancelledat */
+            cancelledAt?: string | null;
+            /** Refundaddress */
+            refundAddress?: string | null;
+            /** Refundholduntil */
+            refundHoldUntil?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
         /**
          * InvoiceStatus
          * @description PENDING → PARTIALLY_PAID → PAID → RELEASING → DISBURSED
@@ -4205,6 +4950,100 @@ export interface components {
             /** Completedat */
             completedAt: string | null;
         };
+        /** JobDoneData */
+        JobDoneData: {
+            /** Message */
+            message: string;
+            /** Details */
+            details?: unknown;
+            /** Spendreport */
+            spendReport?: components["schemas"]["SpendLine"][];
+            /** Acceptby */
+            acceptBy?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "delivered" | "accepted" | "disputed";
+        };
+        /** JobDoneEvent */
+        JobDoneEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "job_done";
+            data: components["schemas"]["JobDoneData"];
+        };
+        /** JobRead */
+        JobRead: {
+            /** Jobid */
+            jobId: string;
+            /** Sessionid */
+            sessionId: string;
+            /** Seq */
+            seq: number;
+            /** Status */
+            status: string;
+            /** Action */
+            action?: string | null;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            } | null;
+            /** Deliverable */
+            deliverable?: {
+                [key: string]: unknown;
+            } | null;
+            /** Spendreport */
+            spendReport?: {
+                [key: string]: unknown;
+            } | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Deliverdeadline */
+            deliverDeadline?: string | null;
+            /** Deliveredat */
+            deliveredAt?: string | null;
+            /** Acceptdeadline */
+            acceptDeadline?: string | null;
+            /** Acceptedat */
+            acceptedAt?: string | null;
+            /**
+             * Acceptedautomatically
+             * @default false
+             */
+            acceptedAutomatically: boolean;
+            /** Cancelrequestedat */
+            cancelRequestedAt?: string | null;
+            /** Cancelledat */
+            cancelledAt?: string | null;
+            /** Cancelreason */
+            cancelReason?: string | null;
+            /** Canceloutcome */
+            cancelOutcome?: string | null;
+            /** Cancelnote */
+            cancelNote?: string | null;
+            /** Failedat */
+            failedAt?: string | null;
+            /** Failurereason */
+            failureReason?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
         /**
          * JobStatus
          * @description CREATED → AWAITING_PAYMENT → IN_PROGRESS → DELIVERED → ACCEPTED → SETTLED
@@ -4214,6 +5053,41 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "CREATED" | "AWAITING_PAYMENT" | "IN_PROGRESS" | "DELIVERED" | "ACCEPTED" | "SETTLED" | "EXPIRED" | "CANCELLED" | "FAILED" | "DISPUTED" | "RESOLVED";
+        /** JobUpdateData */
+        JobUpdateData: {
+            /** Text */
+            text: string;
+            /**
+             * Tone
+             * @default info
+             * @enum {string}
+             */
+            tone: "info" | "success" | "warning" | "danger" | "muted";
+            /** Status */
+            status: string;
+        };
+        /** JobUpdateEvent */
+        JobUpdateEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "job_update";
+            data: components["schemas"]["JobUpdateData"];
+        };
         /** LimitsRead */
         LimitsRead: {
             /** Perjoblimit */
@@ -4258,6 +5132,17 @@ export interface components {
              * Format: date-time
              */
             linkedAt: string;
+        };
+        /** ListMeta */
+        ListMeta: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Pagesize */
+            pageSize: number;
+            /** Hasnext */
+            hasNext: boolean;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -4628,15 +5513,108 @@ export interface components {
             /** Hasnext */
             hasNext: boolean;
         };
+        /** PaidTotal */
+        PaidTotal: {
+            /** Token */
+            token: string;
+            /** Chain */
+            chain: string;
+            /** Amount */
+            amount: string;
+        };
+        /** PayInvoiceRead */
+        PayInvoiceRead: {
+            /** Status */
+            status: string;
+            /** Amount */
+            amount?: string | null;
+            /** Token */
+            token?: string | null;
+            /** Transferid */
+            transferId?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
         /** PaymentChainRequest */
         PaymentChainRequest: {
             /** Chain */
             chain: string;
         };
+        /** PaymentConfirmationData */
+        PaymentConfirmationData: {
+            /** Invoiceid */
+            invoiceId: string;
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * State
+             * @default open
+             * @enum {string}
+             */
+            state: "open" | "approved" | "declined";
+        };
+        /** PaymentConfirmationEvent */
+        PaymentConfirmationEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "payment_confirmation";
+            data: components["schemas"]["PaymentConfirmationData"];
+        };
         /** PaymentHintRequest */
         PaymentHintRequest: {
             /** Txhash */
             txHash?: string | null;
+        };
+        /** PaymentRequestRead */
+        PaymentRequestRead: {
+            /** Invoiceid */
+            invoiceId: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Amount */
+            amount: string;
+            /** Address */
+            address: string;
+            /** Toref */
+            toRef?: string | null;
+            /** Uri */
+            uri: string;
+            /** Qr */
+            qr: string;
+            /** Extra */
+            extra?: {
+                [key: string]: unknown;
+            };
+            /** Payer */
+            payer?: string | null;
+            /**
+             * Payerconnected
+             * @default false
+             */
+            payerConnected: boolean;
+            /** Expiresat */
+            expiresAt?: string | null;
         };
         /** PayoutAddressCreate */
         PayoutAddressCreate: {
@@ -4720,6 +5698,43 @@ export interface components {
             token: string;
             /** Quoted */
             quoted: boolean;
+        };
+        /** PrincipalReleasedData */
+        PrincipalReleasedData: {
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Agentname */
+            agentName: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorertx */
+            explorerTx?: string | null;
+        };
+        /** PrincipalReleasedEvent */
+        PrincipalReleasedEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "principal_released";
+            data: components["schemas"]["PrincipalReleasedData"];
         };
         /** ProfileUpdate */
         ProfileUpdate: {
@@ -4844,6 +5859,52 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** ReviewDraftRead */
+        ReviewDraftRead: {
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment: string;
+        };
+        /** ReviewPromptData */
+        ReviewPromptData: {
+            /** Rating */
+            rating?: number | null;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Drafted
+             * @default false
+             */
+            drafted: boolean;
+            /**
+             * Posted
+             * @default false
+             */
+            posted: boolean;
+        };
+        /** ReviewPromptEvent */
+        ReviewPromptEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "review_prompt";
+            data: components["schemas"]["ReviewPromptData"];
+        };
         /** ReviewRequest */
         ReviewRequest: {
             /** Rating */
@@ -4855,6 +5916,37 @@ export interface components {
         RouteRequest: {
             /** Prompt */
             prompt: string;
+        };
+        /** SearchResultsData */
+        SearchResultsData: {
+            /** Query */
+            query: string;
+            /** Results */
+            results: components["schemas"]["AgentSummary"][];
+            /** Highlightid */
+            highlightId?: string | null;
+        };
+        /** SearchResultsEvent */
+        SearchResultsEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "search_results";
+            data: components["schemas"]["SearchResultsData"];
         };
         /** SendNotificationRequest */
         SendNotificationRequest: {
@@ -4886,12 +5978,135 @@ export interface components {
             /** Email */
             email: string;
         };
+        /** SessionAgent */
+        SessionAgent: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Tier */
+            tier?: string | null;
+        };
+        /** SessionClosedData */
+        SessionClosedData: {
+            /** Reason */
+            reason: string;
+        };
+        /** SessionClosedEvent */
+        SessionClosedEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "session_closed";
+            data: components["schemas"]["SessionClosedData"];
+        };
+        /** SessionList */
+        SessionList: {
+            /** Items */
+            items: components["schemas"]["SessionListItem"][];
+            meta: components["schemas"]["ListMeta"];
+        };
+        /** SessionListItem */
+        SessionListItem: {
+            /** Id */
+            id: string;
+            /** Phase */
+            phase: string;
+            /** Title */
+            title: string;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            /** Jobcount */
+            jobCount: number;
+            /** Totalpaid */
+            totalPaid?: components["schemas"]["PaidTotal"][];
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Lastactivityat */
+            lastActivityAt?: string | null;
+            /** Closedat */
+            closedAt?: string | null;
+        };
         /**
          * SessionPhase
          * @description Where a session is (D-25); each phase allows a fixed set of commands.
          * @enum {string}
          */
         SessionPhase: "STARTED" | "CONNECTED" | "IN_JOB" | "CLOSED";
+        /** SessionRead */
+        SessionRead: {
+            /** Id */
+            id: string;
+            /** Userid */
+            userId: string;
+            /** Agentid */
+            agentId?: string | null;
+            /** Phase */
+            phase: string;
+            /** Createdvia */
+            createdVia: string;
+            /** Initialprompt */
+            initialPrompt?: string | null;
+            /** Lastuseractivityat */
+            lastUserActivityAt?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Closedat */
+            closedAt?: string | null;
+            /** Closereason */
+            closeReason?: string | null;
+            /** Paymentchain */
+            paymentChain?: string | null;
+            /** Jobs */
+            jobs?: components["schemas"]["JobRead"][] | null;
+        };
+        /** SessionRedirectData */
+        SessionRedirectData: {
+            /** Href */
+            href: string;
+            /** Reason */
+            reason: string;
+        };
+        /** SessionRedirectEvent */
+        SessionRedirectEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "session_redirect";
+            data: components["schemas"]["SessionRedirectData"];
+        };
         /** SessionTokenResponse */
         SessionTokenResponse: {
             /** Token */
@@ -4955,10 +6170,21 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** SpendLine */
+        SpendLine: {
+            /** Description */
+            description: string;
+            /** Amount */
+            amount: string;
+            /** Link */
+            link?: string | null;
+        };
         /** StartSessionRequest */
         StartSessionRequest: {
             /** Initialprompt */
             initialPrompt?: string | null;
+            /** Agentid */
+            agentId?: string | null;
         };
         /** StartSessionResponse */
         StartSessionResponse: {
@@ -4972,6 +6198,40 @@ export interface components {
             token: string;
             /** Ws Url */
             ws_url: string;
+        };
+        /** StepSentData */
+        StepSentData: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "search" | "connect" | "service" | "accept" | "cancel" | "dispute" | "close";
+            /** Label */
+            label: string;
+            /** Arguments */
+            arguments?: components["schemas"]["FormValue"][];
+        };
+        /** StepSentEvent */
+        StepSentEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "step_sent";
+            data: components["schemas"]["StepSentData"];
         };
         /** StepUpRequest */
         StepUpRequest: {
@@ -5101,6 +6361,33 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** UserMessageData */
+        UserMessageData: {
+            /** Text */
+            text: string;
+        };
+        /** UserMessageEvent */
+        UserMessageEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "user_message";
+            data: components["schemas"]["UserMessageData"];
+        };
         /** UserProfileRead */
         UserProfileRead: {
             /**
@@ -5132,6 +6419,42 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** UserPromptData */
+        UserPromptData: {
+            /** Question */
+            question: string;
+            /** Choices */
+            choices?: string[];
+            /**
+             * Inputtype
+             * @default text
+             */
+            inputType: string;
+            /** Answer */
+            answer?: string | null;
+        };
+        /** UserPromptEvent */
+        UserPromptEvent: {
+            /** Seq */
+            seq: number;
+            /** At */
+            at: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "user" | "agent" | "system";
+            /** Jobid */
+            jobId?: string | null;
+            /** Joblabel */
+            jobLabel?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "user_prompt";
+            data: components["schemas"]["UserPromptData"];
         };
         /** UserRead */
         UserRead: {
@@ -8271,7 +9594,11 @@ export interface operations {
     };
     list_sessions_api_sessions_get: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+                pageSize?: number;
+                phase?: components["schemas"]["SessionPhase"] | null;
+            };
             header?: {
                 "x-api-key"?: string | null;
             };
@@ -8286,9 +9613,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["SessionList"];
                 };
             };
             /** @description Validation Error */
@@ -8356,9 +9681,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_feed_api_sessions__session_id__feed_get: {
+        parameters: {
+            query?: {
+                afterSeq?: number;
+                jobId?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_input_api_sessions__session_id__inputs__request_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                session_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InputAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputAnswerRead"];
                 };
             };
             /** @description Validation Error */
@@ -8607,9 +10005,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["JobRead"];
                 };
             };
             /** @description Validation Error */
@@ -8642,9 +10038,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["JobRead"];
                 };
             };
             /** @description Validation Error */
@@ -8669,6 +10063,43 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelJobRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_draft_api_jobs__job_id__review_draft_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
         requestBody?: never;
         responses: {
             /** @description Successful Response */
@@ -8677,9 +10108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ReviewDraftRead"];
                 };
             };
             /** @description Validation Error */
@@ -8716,9 +10145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DisputeRead"];
                 };
             };
             /** @description Validation Error */
@@ -8751,9 +10178,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DisputeRead"];
                 };
             };
             /** @description Validation Error */
@@ -8786,9 +10211,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DisputeRead"];
                 };
             };
             /** @description Validation Error */
@@ -9441,9 +10864,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["InvoiceDetailRead"];
                 };
             };
             /** @description Validation Error */
@@ -9476,9 +10897,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["InvoiceRead"][];
                 };
             };
             /** @description Validation Error */
@@ -9515,9 +10934,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["InvoiceDetailRead"];
                 };
             };
             /** @description Validation Error */
@@ -9550,9 +10967,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PayInvoiceRead"];
                 };
             };
             /** @description Validation Error */
@@ -9588,9 +11003,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PaymentRequestRead"];
                 };
             };
             /** @description Validation Error */
@@ -9627,9 +11040,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["InvoiceDetailRead"];
                 };
             };
             /** @description Validation Error */
@@ -10992,6 +12403,76 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_dev_session_api_dev_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    play_service_agent_api_dev_sessions__session_id__agent_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
