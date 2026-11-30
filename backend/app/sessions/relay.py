@@ -19,7 +19,7 @@ import contextlib
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,6 +36,7 @@ from app.sessions.peers import DIRECTION_TO, Peer
 logger = logging.getLogger(__name__)
 
 Sender = Callable[[dict[str, Any]], Awaitable[None]]
+FeedCallback = Callable[[], Coroutine[Any, Any, None]]
 
 CHANNEL_PREFIX = "session"
 _PRESENCE_PREFIX = "session_peer"
@@ -62,6 +63,9 @@ class SessionRelay:
         self._heartbeat: asyncio.Task[None] | None = None
         self._ready = asyncio.Event()
         self._drains: set[asyncio.Task[int]] = set()
+        # Browser chat sockets following a session's feed (FE-05), by session id
+        self._feed: dict[str, set[FeedCallback]] = {}
+        self._feed_tasks: set[asyncio.Task[None]] = set()
 
     # ── Peers ────────────────────────────────────────────────────────────────────
 
@@ -155,6 +159,35 @@ class SessionRelay:
         self._drains.add(task)
         task.add_done_callback(self._drains.discard)
 
+    # ── Feed followers ───────────────────────────────────────────────────────────
+
+    async def follow_feed(self, session_id: uuid.UUID, callback: FeedCallback) -> None:
+        """Call `callback` whenever the session's transcript changes (on any instance)."""
+        self._feed.setdefault(str(session_id), set()).add(callback)
+        await self.ensure_listening()
+
+    def unfollow_feed(self, session_id: uuid.UUID, callback: FeedCallback) -> None:
+        """Stop following."""
+        callbacks = self._feed.get(str(session_id))
+        if callbacks is not None:
+            callbacks.discard(callback)
+            if not callbacks:
+                self._feed.pop(str(session_id), None)
+
+    async def notify_feed(self, session_id: uuid.UUID | str) -> None:
+        """The session got new messages: tell its followers here and elsewhere. Never raises."""
+        self._run_feed(str(session_id))
+        try:
+            await (await get_redis()).publish(f"{CHANNEL_PREFIX}:{session_id}:feed", INSTANCE_ID)
+        except Exception:  # noqa: BLE001 - a missed notify only delays the browser
+            logger.warning("Feed notify failed for %s", session_id)
+
+    def _run_feed(self, session_id: str) -> None:
+        for callback in list(self._feed.get(session_id, ())):
+            task: asyncio.Task[None] = asyncio.create_task(callback())
+            self._feed_tasks.add(task)
+            task.add_done_callback(self._feed_tasks.discard)
+
     # ── Listener and heartbeat ───────────────────────────────────────────────────
 
     async def ensure_listening(self) -> None:
@@ -175,6 +208,10 @@ class SessionRelay:
                 if message.get("type") != "pmessage":
                     continue
                 parts = str(message.get("channel", "")).split(":")
+                if len(parts) == 3 and parts[2] == "feed":
+                    if str(message.get("data")) != INSTANCE_ID:
+                        self._run_feed(parts[1])
+                    continue
                 if len(parts) != 3 or parts[2] not in ("user", "service"):
                     continue
                 key = (parts[1], parts[2])
@@ -200,13 +237,14 @@ class SessionRelay:
 
     async def close(self) -> None:
         """Stop the listener and heartbeat (app shutdown, tests)."""
-        for task in (self._listener, self._heartbeat, *self._drains):
+        for task in (self._listener, self._heartbeat, *self._drains, *self._feed_tasks):
             if task is not None and not task.done():
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
         self._listener = self._heartbeat = None
         self._local.clear()
+        self._feed.clear()
 
 
 session_relay = SessionRelay()

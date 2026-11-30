@@ -50,7 +50,18 @@ async def append(
     )
     db.add(message)
     await db.flush()
+    # Whoever commits this tells the session's feed followers (see `feed_sessions`).
+    db.info.setdefault(FEED_SESSIONS, set()).add(session_id)
     return message
+
+
+FEED_SESSIONS = "feed_sessions"
+
+
+def feed_sessions(db: AsyncSession) -> set[uuid.UUID]:
+    """Sessions that got messages in this database session (and forget them)."""
+    found: set[uuid.UUID] = db.info.pop(FEED_SESSIONS, set())
+    return found
 
 
 async def undelivered(

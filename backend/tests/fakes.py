@@ -29,6 +29,11 @@ class RecordingEmailQueue:
 class FakeRedis:
     """Enough of redis.asyncio for auth flows: strings, counters, TTLs (time doesn't pass)."""
 
+    async def publish(self, channel: str, message: Any) -> int:
+        """Pub/sub isn't simulated: nobody listens."""
+        del channel, message
+        return 0
+
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
         self.ttls: dict[str, int | None] = {}

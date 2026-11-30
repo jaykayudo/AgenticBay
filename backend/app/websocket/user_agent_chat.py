@@ -22,6 +22,7 @@ from app.agents.user_agent.ws_clients.user_client import UserWSClient, log_chat
 from app.auth.session_token import ChatSessionTokenError, decode_chat_session_token
 from app.core.database import AsyncSessionLocal
 from app.models.sessions import MessageDirection, Session, SessionOrigin, SessionPhase
+from app.sessions.feed_live import FeedFollower
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -39,8 +40,10 @@ async def user_agent_chat(websocket: WebSocket, session_id: str) -> None:
 
     Protocol:
       Inbound:  USER_MESSAGE | MODAL_RESPONSE | CANCEL_SESSION
-      Outbound: AGENT_MESSAGE | PAYMENT_CONFIRMATION_MODAL | USER_PROMPT_MODAL |
-                REVIEW_PROMPT_MODAL | SESSION_REDIRECT | SESSION_COMPLETE
+      Outbound: FEED_EVENT {event} (the session feed, FE-05) | AGENT_THINKING {state}
+
+    `?afterSeq=` is the last feed seq the page already has; events after it are sent
+    on connect, then live.
     """
     user_id = _authenticate(websocket.query_params.get("token"), session_id)
     if user_id is None:
@@ -53,6 +56,10 @@ async def user_agent_chat(websocket: WebSocket, session_id: str) -> None:
 
     await websocket.accept()
     user_ws = UserWSClient(websocket, session_id)
+    follower = FeedFollower(
+        session.id, user_ws.send_transient, after_seq=_after_seq(websocket, session)
+    )
+    await follower.start()
     agent = MarketplaceUserAgent(session_id=session_id, user_id=user_id)
     _active_agents[session_id] = agent
 
@@ -83,10 +90,20 @@ async def user_agent_chat(websocket: WebSocket, session_id: str) -> None:
         if websocket.client_state != WebSocketState.DISCONNECTED:
             await websocket.close(code=1011)
     finally:
+        follower.stop()
         if _active_agents.get(session_id) is agent:
             _active_agents.pop(session_id, None)
         if agent.state != AgentState.CLOSED:
             await agent.detach()  # keep the conversation for the next connection
+
+
+def _after_seq(websocket: WebSocket, session: Session) -> int:
+    """The page's last seq, or the session's (only new events then)."""
+    raw = websocket.query_params.get("afterSeq")
+    try:
+        return max(0, int(raw)) if raw is not None else session.last_message_seq
+    except ValueError:
+        return session.last_message_seq
 
 
 def _authenticate(token: str | None, session_id: str) -> str | None:

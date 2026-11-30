@@ -90,6 +90,10 @@ class Outbound:
         woken, self._woken = self._woken, set()
         for session_id, peer in woken:
             await session_relay.wake(session_id, peer)
+        # The browser's feed shows these messages (and the user agent's own, FE-05)
+        changed = messages.feed_sessions(self.db) | {session_id for session_id, _ in woken}
+        for session_id in changed:
+            await session_relay.notify_feed(session_id)
 
 
 _PENDING_FLUSHES: set[asyncio.Task[None]] = set()

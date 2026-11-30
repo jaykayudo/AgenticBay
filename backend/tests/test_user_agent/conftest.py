@@ -33,9 +33,13 @@ class FakeUserWS:
 
     def __init__(self) -> None:
         self.messages: list[dict[str, Any]] = []
+        self.transient: list[dict[str, Any]] = []
 
     async def send(self, payload: dict[str, Any]) -> None:
         self.messages.append(payload)
+
+    async def send_transient(self, payload: dict[str, Any]) -> None:
+        self.transient.append(payload)
 
     async def close(self) -> None:
         pass

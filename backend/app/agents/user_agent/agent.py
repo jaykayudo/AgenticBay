@@ -152,7 +152,16 @@ class MarketplaceUserAgent:
             await self.memory.add_system_context(prompt_context)
         # One turn at a time: user messages and orchestrator messages both start turns.
         async with self._turn_lock:
-            await self._run_turn()
+            await self._thinking("start")
+            try:
+                await self._run_turn()
+            finally:
+                await self._thinking("stop")
+
+    async def _thinking(self, state: str) -> None:
+        """The typing indicator in the chat (not stored, FE-05)."""
+        if self.user_ws is not None:
+            await self.user_ws.send_transient({"type": "AGENT_THINKING", "data": {"state": state}})
 
     async def _run_turn(self) -> None:
         for _ in range(MAX_TOOL_ROUNDS):
