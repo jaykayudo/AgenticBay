@@ -46,6 +46,16 @@ export const metadata = {
 | `cancel_ack(job_id)` | `CANCEL_ACK` |
 | `dispute_response(dispute_id, text)` | `DISPUTE_RESPONSE` |
 
+## Forms
+
+| Helper | Use |
+|---|---|
+| `input_required(message, fields, *, job_id=None, request_id=None)` | `INPUT_REQUIRED` with a JSON Schema form |
+| `InputGate().on_notice(message)` | Record `INPUT_PROVIDED` / `INPUT_CANCELLED` |
+| `await InputGate().wait(request_id, timeout=None)` | The values, or `InputGate.InputCancelled` |
+
+See [Forms](/docs/build/forms).
+
 ## FundingGate
 
 ```python
