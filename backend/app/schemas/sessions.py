@@ -155,11 +155,52 @@ class InvoiceRead(CamelModel):
     created_at: str | None = None
 
 
+class DepositRead(CamelModel):
+    id: str
+    chain: str
+    token: str
+    tx_hash: str
+    event_index: int = 0
+    explorer_url: str | None = None
+    from_address: str
+    to_address: str
+    to_ref: str | None = None
+    amount: str | None = None
+    amount_base: str
+    confirmation: str
+    match_status: str
+    block_time: datetime | None = None
+    observed_at: datetime | None = None
+    invoice_id: str | None = None
+    at: str | None = None
+
+
+class RefundRead(CamelModel):
+    id: str
+    kind: str
+    amount: str
+    status: str
+    to_address: str
+    tx_hash: str | None = None
+    explorer_url: str | None = None
+    at: str | None = None
+
+
+class InvoiceJobRef(CamelModel):
+    id: str
+    seq: int
+    action: str | None = None
+    status: str
+
+
 class InvoiceDetailRead(InvoiceRead):
     refund_address_source: str | None = None
     payer_kind: str | None = None
     refund_address_suggestion: str | None = None
-    deposits: list[dict[str, Any]] = Field(default_factory=list)
+    deposits: list[DepositRead] = Field(default_factory=list)
+    refunds: list[RefundRead] = Field(default_factory=list)
+    agent: SessionAgent | None = None
+    job: InvoiceJobRef | None = None
 
 
 class PaymentRequestRead(CamelModel):
