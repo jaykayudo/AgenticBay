@@ -7,7 +7,7 @@
  {
   "slug": "account",
   "title": "Account",
-  "keywords": "Get Me api me Update Me List Auth Providers auth-providers Unlink Auth Provider {provider} Start Email Change email change Send Email Change Code code Verify Email Change verify Get Limits limits Update Limits"
+  "keywords": "Get Me api me Update Me Get Analytics analytics List Auth Providers auth-providers Unlink Auth Provider {provider} Start Email Change email change Send Email Change Code code Verify Email Change verify Get Limits limits Update Limits"
  },
  {
   "slug": "marketplace",
@@ -17,17 +17,17 @@
  {
   "slug": "sessions",
   "title": "Sessions and jobs",
-  "keywords": "Get Dispute api disputes {dispute_id} Withdraw Dispute withdraw Get Job jobs {job_id} Accept Job accept Cancel Job cancel Open Dispute Get Job Review review Review Job Review Draft draft List Sessions sessions Start Session Get Session Detail {session_id} Close Session close Get Session Feed feed Answer Input inputs {request_id} Get Session Messages messages Put Payment Chain payment-chain Get Payment Options payment-options Route Prompt route Session Token token"
+  "keywords": "Get Dispute api disputes {dispute_id} Withdraw Dispute withdraw Get Jobs jobs Get Job {job_id} Accept Job accept Cancel Job cancel Open Dispute Get Job Review review Review Job Review Draft draft List Sessions sessions Start Session Get Session Detail {session_id} Close Session close Get Session Feed feed Answer Input inputs {request_id} Get Session Messages messages Put Payment Chain payment-chain Get Payment Options payment-options Route Prompt route Session Token token"
  },
  {
   "slug": "invoices",
   "title": "Invoices",
-  "keywords": "Get Invoice api invoices {invoice_id} Pay Invoice pay Payment Hint payment-hint Payment Request payment-request Confirm Refund Address refund-address List Session Invoices sessions {session_id}"
+  "keywords": "Get Invoices api invoices Get Invoice {invoice_id} Pay Invoice pay Payment Hint payment-hint Payment Request payment-request Confirm Refund Address refund-address List Session Invoices sessions {session_id}"
  },
  {
   "slug": "wallets",
   "title": "Wallets",
-  "keywords": "List Wallets api wallets Disconnect connect {connected_id} Connect Challenge challenge Connect Verify verify Create Platform Wallet platform Refresh Platform Wallet {wallet_id} refresh List Wallet Transfers transfers Withdraw From Wallet withdraw"
+  "keywords": "List Wallets api wallets Disconnect connect {connected_id} Connect Challenge challenge Connect Verify verify Create Platform Wallet platform Refresh Platform Wallet {wallet_id} refresh List Wallet Transactions transactions List Wallet Transfers transfers Withdraw From Wallet withdraw Check Withdrawal check"
  },
  {
   "slug": "notifications",

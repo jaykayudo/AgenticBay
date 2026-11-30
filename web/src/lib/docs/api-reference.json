@@ -1055,6 +1055,87 @@
     }
    },
    {
+    "id": "get_analytics_api_me_analytics_get",
+    "method": "GET",
+    "path": "/api/me/analytics",
+    "summary": "Get Analytics",
+    "description": "KPIs (with the previous period), spend and jobs over time, top agents, spend by\ncategory and recent jobs, for `from`–`to` (inclusive; default the last 30 days).",
+    "auth": true,
+    "params": [
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "granularity",
+      "in": "query",
+      "required": false,
+      "type": "\"day\" | \"week\" | \"month\"",
+      "description": ""
+     },
+     {
+      "name": "chain",
+      "in": "query",
+      "required": false,
+      "type": "Chain | null",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "AnalyticsRead",
+     "fields": [
+      {
+       "name": "range",
+       "type": "AnalyticsRange",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "kpis",
+       "type": "Kpis",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "series",
+       "type": "AnalyticsSeries",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "topAgents",
+       "type": "TopAgent[]",
+       "required": true,
+       "description": "Topagents"
+      },
+      {
+       "name": "byCategory",
+       "type": "CategorySpend[]",
+       "required": true,
+       "description": "Bycategory"
+      },
+      {
+       "name": "recent",
+       "type": "JobListItem[]",
+       "required": true,
+       "description": "Recent"
+      }
+     ]
+    }
+   },
+   {
     "id": "list_auth_providers_api_me_auth_providers_get",
     "method": "GET",
     "path": "/api/me/auth-providers",
@@ -2239,11 +2320,103 @@
     }
    },
    {
+    "id": "get_jobs_api_jobs_get",
+    "method": "GET",
+    "path": "/api/jobs",
+    "summary": "Get Jobs",
+    "description": "The caller's jobs, newest first, with the agents they used as filter facets\n(FE-07). `status` is a group: active, completed, cancelled, disputed or all;\namounts are in USDC on the job's paid total; dates are inclusive (UTC).",
+    "auth": true,
+    "params": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "agentId",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "minAmount",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": ""
+     },
+     {
+      "name": "maxAmount",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": ""
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "type": "\"all\" | \"active\" | \"completed\" | \"cancelled\" | \"disputed\"",
+      "description": ""
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "JobList",
+     "fields": [
+      {
+       "name": "items",
+       "type": "JobListItem[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "meta",
+       "type": "JobListMeta",
+       "required": true,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
     "id": "get_job_api_jobs__job_id__get",
     "method": "GET",
     "path": "/api/jobs/{job_id}",
     "summary": "Get Job",
-    "description": "One of the caller's jobs.",
+    "description": "One of the caller's jobs with its agent, invoices, timeline, dispute, review and\nwhat the user may do next (FE-08).",
     "auth": true,
     "params": [
      {
@@ -2257,7 +2430,7 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "JobRead",
+     "type": "JobDetailRead",
      "fields": [
       {
        "name": "jobId",
@@ -2390,6 +2563,90 @@
        "type": "string | null",
        "required": false,
        "description": "Createdat"
+      },
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "actionLabel",
+       "type": "string | null",
+       "required": false,
+       "description": "Actionlabel"
+      },
+      {
+       "name": "amount",
+       "type": "JobAmount | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "durationSec",
+       "type": "integer | null",
+       "required": false,
+       "description": "Durationsec"
+      },
+      {
+       "name": "statusGroup",
+       "type": "string",
+       "required": true,
+       "description": "Statusgroup"
+      },
+      {
+       "name": "agent",
+       "type": "JobAgent | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "invoices",
+       "type": "InvoiceDetailRead[]",
+       "required": true,
+       "description": "Invoices"
+      },
+      {
+       "name": "timeline",
+       "type": "TimelineStep[]",
+       "required": true,
+       "description": "Timeline"
+      },
+      {
+       "name": "dispute",
+       "type": "DisputeRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "review",
+       "type": "ReviewRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "canCancel",
+       "type": "boolean",
+       "required": true,
+       "description": "Cancancel"
+      },
+      {
+       "name": "canAccept",
+       "type": "boolean",
+       "required": true,
+       "description": "Canaccept"
+      },
+      {
+       "name": "canDispute",
+       "type": "boolean",
+       "required": true,
+       "description": "Candispute"
+      },
+      {
+       "name": "canReview",
+       "type": "boolean",
+       "required": true,
+       "description": "Canreview"
       }
      ]
     }
@@ -3427,6 +3684,112 @@
   "intro": "Invoices, payment requests, payment hints and refund addresses.",
   "operations": [
    {
+    "id": "get_invoices_api_invoices_get",
+    "method": "GET",
+    "path": "/api/invoices",
+    "summary": "Get Invoices",
+    "description": "The caller's invoices, newest first, each with its agent and job (FE-14).\n`status` is a group: to_pay, paid, refunds, ended or all; amounts in USDC.",
+    "auth": true,
+    "params": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "type": "\"all\" | \"to_pay\" | \"paid\" | \"refunds\" | \"ended\"",
+      "description": ""
+     },
+     {
+      "name": "chain",
+      "in": "query",
+      "required": false,
+      "type": "Chain | null",
+      "description": ""
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "minAmount",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": ""
+     },
+     {
+      "name": "maxAmount",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": ""
+     },
+     {
+      "name": "agentId",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "jobId",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "sessionId",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "InvoiceList",
+     "fields": [
+      {
+       "name": "items",
+       "type": "InvoiceListItem[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "meta",
+       "type": "ListMeta",
+       "required": true,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
     "id": "get_invoice_api_invoices__invoice_id__get",
     "method": "GET",
     "path": "/api/invoices/{invoice_id}",
@@ -3629,9 +3992,27 @@
       },
       {
        "name": "deposits",
-       "type": "object[]",
+       "type": "DepositRead[]",
        "required": false,
        "description": "Deposits"
+      },
+      {
+       "name": "refunds",
+       "type": "RefundRead[]",
+       "required": false,
+       "description": "Refunds"
+      },
+      {
+       "name": "agent",
+       "type": "SessionAgent | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "job",
+       "type": "InvoiceJobRef | null",
+       "required": false,
+       "description": ""
       }
      ]
     }
@@ -3896,9 +4277,27 @@
       },
       {
        "name": "deposits",
-       "type": "object[]",
+       "type": "DepositRead[]",
        "required": false,
        "description": "Deposits"
+      },
+      {
+       "name": "refunds",
+       "type": "RefundRead[]",
+       "required": false,
+       "description": "Refunds"
+      },
+      {
+       "name": "agent",
+       "type": "SessionAgent | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "job",
+       "type": "InvoiceJobRef | null",
+       "required": false,
+       "description": ""
       }
      ]
     }
@@ -4219,9 +4618,27 @@
       },
       {
        "name": "deposits",
-       "type": "object[]",
+       "type": "DepositRead[]",
        "required": false,
        "description": "Deposits"
+      },
+      {
+       "name": "refunds",
+       "type": "RefundRead[]",
+       "required": false,
+       "description": "Refunds"
+      },
+      {
+       "name": "agent",
+       "type": "SessionAgent | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "job",
+       "type": "InvoiceJobRef | null",
+       "required": false,
+       "description": ""
       }
      ]
     }
@@ -4430,8 +4847,21 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "WalletsRead",
+     "fields": [
+      {
+       "name": "platform",
+       "type": "PlatformWalletRead[]",
+       "required": true,
+       "description": "Platform"
+      },
+      {
+       "name": "connected",
+       "type": "ConnectedAddressRead[]",
+       "required": true,
+       "description": "Connected"
+      }
+     ]
     }
    },
    {
@@ -4481,8 +4911,27 @@
     },
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "ChallengeRead",
+     "fields": [
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "message",
+       "type": "string",
+       "required": true,
+       "description": "Message"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      }
+     ]
     }
    },
    {
@@ -4518,8 +4967,39 @@
     },
     "status": 201,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "ConnectedAddressRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "verifiedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Verifiedat"
+      },
+      {
+       "name": "lastUsedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Lastusedat"
+      }
+     ]
     }
    },
    {
@@ -4543,8 +5023,63 @@
     },
     "status": 201,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PlatformWalletRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "activationStatus",
+       "type": "string",
+       "required": true,
+       "description": "Activationstatus"
+      },
+      {
+       "name": "activatedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Activatedat"
+      },
+      {
+       "name": "balances",
+       "type": "object",
+       "required": true,
+       "description": "Balances"
+      },
+      {
+       "name": "spendable",
+       "type": "string",
+       "required": true,
+       "description": "Spendable"
+      },
+      {
+       "name": "gas",
+       "type": "GasRead",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -4552,7 +5087,7 @@
     "method": "POST",
     "path": "/api/wallets/platform/{wallet_id}/refresh",
     "summary": "Refresh Platform Wallet",
-    "description": "Poll the wallet's balances now and advance its activation (once per 30 s).",
+    "description": "Look for deposits to the wallet, poll its balances and advance its activation\n(once per 10 s). Deposits are swept and matched here so a top-up shows at once,\nas the invoice payment hint does.",
     "auth": true,
     "params": [
      {
@@ -4566,8 +5101,127 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PlatformWalletRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "activationStatus",
+       "type": "string",
+       "required": true,
+       "description": "Activationstatus"
+      },
+      {
+       "name": "activatedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Activatedat"
+      },
+      {
+       "name": "balances",
+       "type": "object",
+       "required": true,
+       "description": "Balances"
+      },
+      {
+       "name": "spendable",
+       "type": "string",
+       "required": true,
+       "description": "Spendable"
+      },
+      {
+       "name": "gas",
+       "type": "GasRead",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "list_wallet_transactions_api_wallets_platform__wallet_id__transactions_get",
+    "method": "GET",
+    "path": "/api/wallets/platform/{wallet_id}/transactions",
+    "summary": "List Wallet Transactions",
+    "description": "The wallet's history, newest first: top-ups, withdrawals, invoice payments,\nrefunds into the wallet and its activation (FE-13).",
+    "auth": true,
+    "params": [
+     {
+      "name": "wallet_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "type": "\"deposit\" | \"withdrawal\" | \"payment\" | \"refund\" | \"activation\" | null",
+      "description": ""
+     },
+     {
+      "name": "token",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "WalletTransactions",
+     "fields": [
+      {
+       "name": "items",
+       "type": "WalletTransaction[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "meta",
+       "type": "ListMeta",
+       "required": true,
+       "description": ""
+      }
+     ]
     }
    },
    {
@@ -4589,8 +5243,135 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object[]",
-     "fields": []
+     "type": "TransferRead[]",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "required": true,
+       "description": "Kind"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "amount",
+       "type": "string",
+       "required": true,
+       "description": "Amount"
+      },
+      {
+       "name": "amountBase",
+       "type": "string",
+       "required": true,
+       "description": "Amountbase"
+      },
+      {
+       "name": "toAddress",
+       "type": "string",
+       "required": true,
+       "description": "Toaddress"
+      },
+      {
+       "name": "toRef",
+       "type": "string | null",
+       "required": false,
+       "description": "Toref"
+      },
+      {
+       "name": "txHash",
+       "type": "string | null",
+       "required": false,
+       "description": "Txhash"
+      },
+      {
+       "name": "explorerUrl",
+       "type": "string | null",
+       "required": false,
+       "description": "Explorerurl"
+      },
+      {
+       "name": "gasBase",
+       "type": "string | null",
+       "required": false,
+       "description": "Gasbase"
+      },
+      {
+       "name": "attempts",
+       "type": "integer",
+       "required": false,
+       "description": "Attempts"
+      },
+      {
+       "name": "holdReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Holdreason"
+      },
+      {
+       "name": "networkFeeBase",
+       "type": "string | null",
+       "required": false,
+       "description": "Networkfeebase"
+      },
+      {
+       "name": "lastError",
+       "type": "string | null",
+       "required": false,
+       "description": "Lasterror"
+      },
+      {
+       "name": "invoiceId",
+       "type": "string | null",
+       "required": false,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "userId",
+       "type": "string | null",
+       "required": false,
+       "description": "Userid"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "submittedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Submittedat"
+      },
+      {
+       "name": "confirmedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Confirmedat"
+      }
+     ]
     }
    },
    {
@@ -4623,13 +5404,228 @@
        "type": "string",
        "required": true,
        "description": "Amount"
+      },
+      {
+       "name": "toRef",
+       "type": "string | null",
+       "required": false,
+       "description": "Toref"
       }
      ]
     },
     "status": 202,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "TransferRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "required": true,
+       "description": "Kind"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "amount",
+       "type": "string",
+       "required": true,
+       "description": "Amount"
+      },
+      {
+       "name": "amountBase",
+       "type": "string",
+       "required": true,
+       "description": "Amountbase"
+      },
+      {
+       "name": "toAddress",
+       "type": "string",
+       "required": true,
+       "description": "Toaddress"
+      },
+      {
+       "name": "toRef",
+       "type": "string | null",
+       "required": false,
+       "description": "Toref"
+      },
+      {
+       "name": "txHash",
+       "type": "string | null",
+       "required": false,
+       "description": "Txhash"
+      },
+      {
+       "name": "explorerUrl",
+       "type": "string | null",
+       "required": false,
+       "description": "Explorerurl"
+      },
+      {
+       "name": "gasBase",
+       "type": "string | null",
+       "required": false,
+       "description": "Gasbase"
+      },
+      {
+       "name": "attempts",
+       "type": "integer",
+       "required": false,
+       "description": "Attempts"
+      },
+      {
+       "name": "holdReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Holdreason"
+      },
+      {
+       "name": "networkFeeBase",
+       "type": "string | null",
+       "required": false,
+       "description": "Networkfeebase"
+      },
+      {
+       "name": "lastError",
+       "type": "string | null",
+       "required": false,
+       "description": "Lasterror"
+      },
+      {
+       "name": "invoiceId",
+       "type": "string | null",
+       "required": false,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "userId",
+       "type": "string | null",
+       "required": false,
+       "description": "Userid"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "submittedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Submittedat"
+      },
+      {
+       "name": "confirmedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Confirmedat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "check_withdrawal_api_wallets_platform__wallet_id__withdraw_check_post",
+    "method": "POST",
+    "path": "/api/wallets/platform/{wallet_id}/withdraw/check",
+    "summary": "Check Withdrawal",
+    "description": "What a withdrawal would be checked against, before sending it: spendable, the\ndaily limit left, gas, and whether `toAddress` can receive USDC. Reserves nothing.",
+    "auth": true,
+    "params": [
+     {
+      "name": "wallet_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "WithdrawCheckRequest",
+     "fields": [
+      {
+       "name": "toAddress",
+       "type": "string | null",
+       "required": false,
+       "description": "Toaddress"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "WithdrawCheckRead",
+     "fields": [
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "spendable",
+       "type": "string",
+       "required": true,
+       "description": "Spendable"
+      },
+      {
+       "name": "dailyLimit",
+       "type": "string | null",
+       "required": false,
+       "description": "Dailylimit"
+      },
+      {
+       "name": "dailyLeft",
+       "type": "string | null",
+       "required": false,
+       "description": "Dailyleft"
+      },
+      {
+       "name": "gas",
+       "type": "GasRead",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "active",
+       "type": "boolean",
+       "required": true,
+       "description": "Active"
+      },
+      {
+       "name": "memo",
+       "type": "boolean",
+       "required": true,
+       "description": "Memo"
+      },
+      {
+       "name": "address",
+       "type": "AddressCheck | null",
+       "required": false,
+       "description": ""
+      }
+     ]
     }
    }
   ]

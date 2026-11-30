@@ -1588,7 +1588,9 @@ export interface paths {
         put?: never;
         /**
          * Refresh Platform Wallet
-         * @description Poll the wallet's balances now and advance its activation (once per 30 s).
+         * @description Look for deposits to the wallet, poll its balances and advance its activation
+         *     (once per 10 s). Deposits are swept and matched here so a top-up shows at once,
+         *     as the invoice payment hint does.
          */
         post: operations["refresh_platform_wallet_api_wallets_platform__wallet_id__refresh_post"];
         delete?: never;
@@ -1611,6 +1613,48 @@ export interface paths {
          * @description Send USDC from the wallet to an address (daily limit; checked under a lock).
          */
         post: operations["withdraw_from_wallet_api_wallets_platform__wallet_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wallets/platform/{wallet_id}/withdraw/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Withdrawal
+         * @description What a withdrawal would be checked against, before sending it: spendable, the
+         *     daily limit left, gas, and whether `toAddress` can receive USDC. Reserves nothing.
+         */
+        post: operations["check_withdrawal_api_wallets_platform__wallet_id__withdraw_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wallets/platform/{wallet_id}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Wallet Transactions
+         * @description The wallet's history, newest first: top-ups, withdrawals, invoice payments,
+         *     refunds into the wallet and its activation (FE-13).
+         */
+        get: operations["list_wallet_transactions_api_wallets_platform__wallet_id__transactions_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1910,6 +1954,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Jobs
+         * @description The caller's jobs, newest first, with the agents they used as filter facets
+         *     (FE-07). `status` is a group: active, completed, cancelled, disputed or all;
+         *     amounts are in USDC on the job's paid total; dates are inclusive (UTC).
+         */
+        get: operations["get_jobs_api_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1919,7 +1985,8 @@ export interface paths {
         };
         /**
          * Get Job
-         * @description One of the caller's jobs.
+         * @description One of the caller's jobs with its agent, invoices, timeline, dispute, review and
+         *     what the user may do next (FE-08).
          */
         get: operations["get_job_api_jobs__job_id__get"];
         put?: never;
@@ -2409,6 +2476,27 @@ export interface paths {
          * @description The deployment's network mode and version.
          */
         get: operations["get_meta_api_meta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Invoices
+         * @description The caller's invoices, newest first, each with its agent and job (FE-14).
+         *     `status` is a group: to_pay, paid, refunds, ended or all; amounts in USDC.
+         */
+        get: operations["get_invoices_api_invoices_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3193,6 +3281,27 @@ export interface paths {
         patch: operations["update_limits_api_me_limits_patch"];
         trace?: never;
     };
+    "/api/me/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analytics
+         * @description KPIs (with the previous period), spend and jobs over time, top agents, spend by
+         *     category and recent jobs, for `from`–`to` (inclusive; default the last 30 days).
+         */
+        get: operations["get_analytics_api_me_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/newsletter/subscribe": {
         parameters: {
             query?: never;
@@ -3416,6 +3525,15 @@ export interface components {
             token: string;
             funding?: components["schemas"]["Funding"] | null;
         };
+        /** AddressCheck */
+        AddressCheck: {
+            /** Valid */
+            valid: boolean;
+            /** Ready */
+            ready: boolean;
+            /** Detail */
+            detail?: string | null;
+        };
         /** AdminCreateRequest */
         AdminCreateRequest: {
             /** Email */
@@ -3598,6 +3716,13 @@ export interface components {
              */
             kind: "agent_connected";
             data: components["schemas"]["AgentConnectedData"];
+        };
+        /** AgentFacet */
+        AgentFacet: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** AgentHealthRead */
         AgentHealthRead: {
@@ -3871,6 +3996,36 @@ export interface components {
              * Format: uri
              */
             baseUrl: string;
+        };
+        /** AnalyticsRange */
+        AnalyticsRange: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Granularity */
+            granularity: string;
+            /** Chain */
+            chain?: string | null;
+        };
+        /** AnalyticsRead */
+        AnalyticsRead: {
+            range: components["schemas"]["AnalyticsRange"];
+            kpis: components["schemas"]["Kpis"];
+            series: components["schemas"]["AnalyticsSeries"];
+            /** Topagents */
+            topAgents: components["schemas"]["TopAgent"][];
+            /** Bycategory */
+            byCategory: components["schemas"]["CategorySpend"][];
+            /** Recent */
+            recent: components["schemas"]["JobListItem"][];
+        };
+        /** AnalyticsSeries */
+        AnalyticsSeries: {
+            /** Spend */
+            spend: components["schemas"]["SpendPoint"][];
+            /** Jobsbystatus */
+            jobsByStatus: components["schemas"]["JobsPoint"][];
         };
         /** ApiKeyCreateRequest */
         ApiKeyCreateRequest: {
@@ -4174,6 +4329,13 @@ export interface components {
          * @enum {string}
          */
         Category: "PAYMENTS" | "JOBS" | "ACCOUNT" | "MARKETING";
+        /** CategorySpend */
+        CategorySpend: {
+            /** Category */
+            category: string;
+            /** Spent */
+            spent: string;
+        };
         /**
          * Chain
          * @description The chains users can pay on (D-01).
@@ -4235,6 +4397,15 @@ export interface components {
             /** Rpcurl */
             rpcUrl?: string | null;
         };
+        /** ChallengeRead */
+        ChallengeRead: {
+            /** Chain */
+            chain: string;
+            /** Message */
+            message: string;
+            /** Address */
+            address: string;
+        };
         /** ChallengeRequest */
         ChallengeRequest: {
             chain: components["schemas"]["Chain"];
@@ -4274,6 +4445,19 @@ export interface components {
              */
             status: "confirmed" | "already";
         };
+        /** ConnectedAddressRead */
+        ConnectedAddressRead: {
+            /** Id */
+            id: string;
+            /** Chain */
+            chain: string;
+            /** Address */
+            address: string;
+            /** Verifiedat */
+            verifiedAt?: string | null;
+            /** Lastusedat */
+            lastUsedAt?: string | null;
+        };
         /** ConnectedAgent */
         ConnectedAgent: {
             /** Id */
@@ -4306,6 +4490,46 @@ export interface components {
          * @enum {string}
          */
         DepositMatchStatus: "UNMATCHED" | "MATCHED" | "LATE" | "EXCESS" | "ORPHAN" | "TOPUP";
+        /** DepositRead */
+        DepositRead: {
+            /** Id */
+            id: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Txhash */
+            txHash: string;
+            /**
+             * Eventindex
+             * @default 0
+             */
+            eventIndex: number;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** Fromaddress */
+            fromAddress: string;
+            /** Toaddress */
+            toAddress: string;
+            /** Toref */
+            toRef?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Amountbase */
+            amountBase: string;
+            /** Confirmation */
+            confirmation: string;
+            /** Matchstatus */
+            matchStatus: string;
+            /** Blocktime */
+            blockTime?: string | null;
+            /** Observedat */
+            observedAt?: string | null;
+            /** Invoiceid */
+            invoiceId?: string | null;
+            /** At */
+            at?: string | null;
+        };
         /**
          * DepositRequest
          * @description An external payment to simulate.
@@ -4546,6 +4770,17 @@ export interface components {
             amount: string;
             /** Reason */
             reason: string;
+        };
+        /** GasRead */
+        GasRead: {
+            /** Token */
+            token: string;
+            /** Balance */
+            balance: string;
+            /** Minimum */
+            minimum: string;
+            /** Low */
+            low: boolean;
         };
         /** GoogleCallbackRequest */
         GoogleCallbackRequest: {
@@ -4801,9 +5036,11 @@ export interface components {
             /** Refundaddresssuggestion */
             refundAddressSuggestion?: string | null;
             /** Deposits */
-            deposits?: {
-                [key: string]: unknown;
-            }[];
+            deposits?: components["schemas"]["DepositRead"][];
+            /** Refunds */
+            refunds?: components["schemas"]["RefundRead"][];
+            agent?: components["schemas"]["SessionAgent"] | null;
+            job?: components["schemas"]["InvoiceJobRef"] | null;
         };
         /** InvoiceEvent */
         InvoiceEvent: {
@@ -4841,6 +5078,83 @@ export interface components {
             networkFee?: string | null;
             /** Releasepolicy */
             releasePolicy?: string | null;
+        };
+        /** InvoiceJobRef */
+        InvoiceJobRef: {
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Action */
+            action?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** InvoiceList */
+        InvoiceList: {
+            /** Items */
+            items: components["schemas"]["InvoiceListItem"][];
+            meta: components["schemas"]["ListMeta"];
+        };
+        /** InvoiceListItem */
+        InvoiceListItem: {
+            /** Invoiceid */
+            invoiceId: string;
+            /** Jobid */
+            jobId: string;
+            /** Sessionid */
+            sessionId: string;
+            /** Agentid */
+            agentId: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Action */
+            action?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Breakdown */
+            breakdown?: {
+                [key: string]: unknown;
+            } | null;
+            /** Total */
+            total: string;
+            /** Totalbase */
+            totalBase: string;
+            /** Received */
+            received: string;
+            /** Receivedbase */
+            receivedBase: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Platformfee */
+            platformFee: string;
+            /** Principal */
+            principal: string;
+            /** Items */
+            items: components["schemas"]["InvoiceItemRead"][];
+            depositTarget?: components["schemas"]["DepositTargetRead"] | null;
+            /** Expiresat */
+            expiresAt?: string | null;
+            /** Detectedat */
+            detectedAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Expiredat */
+            expiredAt?: string | null;
+            /** Cancelledat */
+            cancelledAt?: string | null;
+            /** Refundaddress */
+            refundAddress?: string | null;
+            /** Refundholduntil */
+            refundHoldUntil?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            job?: components["schemas"]["InvoiceJobRef"] | null;
         };
         /** InvoiceRead */
         InvoiceRead: {
@@ -4950,6 +5264,108 @@ export interface components {
             /** Completedat */
             completedAt: string | null;
         };
+        /** JobAgent */
+        JobAgent: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Tier */
+            tier?: string | null;
+            /** Avgrating */
+            avgRating?: string | null;
+        };
+        /** JobAmount */
+        JobAmount: {
+            /** Total */
+            total: string;
+            /** Token */
+            token: string;
+            /** Chain */
+            chain: string;
+        };
+        /** JobDetailRead */
+        JobDetailRead: {
+            /** Jobid */
+            jobId: string;
+            /** Sessionid */
+            sessionId: string;
+            /** Seq */
+            seq: number;
+            /** Status */
+            status: string;
+            /** Action */
+            action?: string | null;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            } | null;
+            /** Deliverable */
+            deliverable?: {
+                [key: string]: unknown;
+            } | null;
+            /** Spendreport */
+            spendReport?: {
+                [key: string]: unknown;
+            } | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Deliverdeadline */
+            deliverDeadline?: string | null;
+            /** Deliveredat */
+            deliveredAt?: string | null;
+            /** Acceptdeadline */
+            acceptDeadline?: string | null;
+            /** Acceptedat */
+            acceptedAt?: string | null;
+            /**
+             * Acceptedautomatically
+             * @default false
+             */
+            acceptedAutomatically: boolean;
+            /** Cancelrequestedat */
+            cancelRequestedAt?: string | null;
+            /** Cancelledat */
+            cancelledAt?: string | null;
+            /** Cancelreason */
+            cancelReason?: string | null;
+            /** Canceloutcome */
+            cancelOutcome?: string | null;
+            /** Cancelnote */
+            cancelNote?: string | null;
+            /** Failedat */
+            failedAt?: string | null;
+            /** Failurereason */
+            failureReason?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Id */
+            id: string;
+            /** Actionlabel */
+            actionLabel?: string | null;
+            amount?: components["schemas"]["JobAmount"] | null;
+            /** Durationsec */
+            durationSec?: number | null;
+            /** Statusgroup */
+            statusGroup: string;
+            agent?: components["schemas"]["JobAgent"] | null;
+            /** Invoices */
+            invoices: components["schemas"]["InvoiceDetailRead"][];
+            /** Timeline */
+            timeline: components["schemas"]["TimelineStep"][];
+            dispute?: components["schemas"]["DisputeRead"] | null;
+            review?: components["schemas"]["ReviewRead"] | null;
+            /** Cancancel */
+            canCancel: boolean;
+            /** Canaccept */
+            canAccept: boolean;
+            /** Candispute */
+            canDispute: boolean;
+            /** Canreview */
+            canReview: boolean;
+        };
         /** JobDoneData */
         JobDoneData: {
             /** Message */
@@ -4987,6 +5403,60 @@ export interface components {
              */
             kind: "job_done";
             data: components["schemas"]["JobDoneData"];
+        };
+        /** JobFacets */
+        JobFacets: {
+            /** Agents */
+            agents: components["schemas"]["AgentFacet"][];
+        };
+        /** JobList */
+        JobList: {
+            /** Items */
+            items: components["schemas"]["JobListItem"][];
+            meta: components["schemas"]["JobListMeta"];
+        };
+        /** JobListItem */
+        JobListItem: {
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Sessionid */
+            sessionId: string;
+            /** Action */
+            action?: string | null;
+            /** Actionlabel */
+            actionLabel?: string | null;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            /** Status */
+            status: string;
+            /** Statusgroup */
+            statusGroup: string;
+            amount?: components["schemas"]["JobAmount"] | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Deliveredat */
+            deliveredAt?: string | null;
+            /** Deliverdeadline */
+            deliverDeadline?: string | null;
+            /** Completedat */
+            completedAt?: string | null;
+            /** Durationsec */
+            durationSec?: number | null;
+        };
+        /** JobListMeta */
+        JobListMeta: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Pagesize */
+            pageSize: number;
+            /** Hasnext */
+            hasNext: boolean;
+            facets: components["schemas"]["JobFacets"];
         };
         /** JobRead */
         JobRead: {
@@ -5087,6 +5557,54 @@ export interface components {
              */
             kind: "job_update";
             data: components["schemas"]["JobUpdateData"];
+        };
+        /** JobsPoint */
+        JobsPoint: {
+            /** Period */
+            period: string;
+            /** Active */
+            active: number;
+            /** Completed */
+            completed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Disputed */
+            disputed: number;
+        };
+        /** KpiValues */
+        KpiValues: {
+            /** Jobs */
+            jobs: number;
+            /** Agentsused */
+            agentsUsed: number;
+            /** Spent */
+            spent: string;
+            /** Refunded */
+            refunded: string;
+            /** Principalfunded */
+            principalFunded: string;
+            /** Acceptancerate */
+            acceptanceRate?: number | null;
+            /** Avgdeliversec */
+            avgDeliverSec?: number | null;
+        };
+        /** Kpis */
+        Kpis: {
+            /** Jobs */
+            jobs: number;
+            /** Agentsused */
+            agentsUsed: number;
+            /** Spent */
+            spent: string;
+            /** Refunded */
+            refunded: string;
+            /** Principalfunded */
+            principalFunded: string;
+            /** Acceptancerate */
+            acceptanceRate?: number | null;
+            /** Avgdeliversec */
+            avgDeliverSec?: number | null;
+            previous: components["schemas"]["KpiValues"];
         };
         /** LimitsRead */
         LimitsRead: {
@@ -5663,6 +6181,28 @@ export interface components {
              */
             generatedInBrowser: boolean;
         };
+        /** PlatformWalletRead */
+        PlatformWalletRead: {
+            /** Id */
+            id: string;
+            /** Chain */
+            chain: string;
+            /** Address */
+            address: string;
+            /** Activationstatus */
+            activationStatus: string;
+            /** Activatedat */
+            activatedAt?: string | null;
+            /** Balances */
+            balances: {
+                [key: string]: string;
+            };
+            /** Spendable */
+            spendable: string;
+            gas: components["schemas"]["GasRead"];
+            /** Createdat */
+            createdAt?: string | null;
+        };
         /**
          * PreferencesRead
          * @description Every category with each channel's switch (defaults filled in).
@@ -5824,6 +6364,25 @@ export interface components {
             /** Address */
             address: string;
         };
+        /** RefundRead */
+        RefundRead: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Amount */
+            amount: string;
+            /** Status */
+            status: string;
+            /** Toaddress */
+            toAddress: string;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** At */
+            at?: string | null;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /** Email */
@@ -5904,6 +6463,27 @@ export interface components {
              */
             kind: "review_prompt";
             data: components["schemas"]["ReviewPromptData"];
+        };
+        /** ReviewRead */
+        ReviewRead: {
+            /** Id */
+            id: string;
+            /** Jobid */
+            jobId: string;
+            /** Agentid */
+            agentId: string;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /** Authorkind */
+            authorKind: string;
+            /** Editableuntil */
+            editableUntil?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
         };
         /** ReviewRequest */
         ReviewRequest: {
@@ -6179,6 +6759,15 @@ export interface components {
             /** Link */
             link?: string | null;
         };
+        /** SpendPoint */
+        SpendPoint: {
+            /** Period */
+            period: string;
+            /** Bychain */
+            byChain: {
+                [key: string]: string;
+            };
+        };
         /** StartSessionRequest */
         StartSessionRequest: {
             /** Initialprompt */
@@ -6264,6 +6853,15 @@ export interface components {
              */
             reason: string;
         };
+        /** TimelineStep */
+        TimelineStep: {
+            /** Step */
+            step: string;
+            /** At */
+            at?: string | null;
+            /** State */
+            state: string;
+        };
         /** TokenRead */
         TokenRead: {
             /** Symbol */
@@ -6290,6 +6888,14 @@ export interface components {
          * @enum {string}
          */
         TokenSymbol: "USDC" | "SOL" | "XLM";
+        /** TopAgent */
+        TopAgent: {
+            agent: components["schemas"]["SessionAgent"];
+            /** Spent */
+            spent: string;
+            /** Jobs */
+            jobs: number;
+        };
         /** TotpCodeRequest */
         TotpCodeRequest: {
             /** Mfatoken */
@@ -6309,6 +6915,54 @@ export interface components {
          * @enum {string}
          */
         TransferKind: "PAY_INVOICE" | "WITHDRAWAL" | "ESCROW_RELEASE" | "PLATFORM_FEE" | "REFUND" | "NETWORK_FEE_SWEEP" | "REFUND_UNCLAIMED" | "REFUND_RESOLVED" | "DISPUTE_RELEASE" | "DISPUTE_REFUND" | "FEE_WITHDRAWAL" | "GAS_FUNDING" | "PRINCIPAL_RELEASE" | "TRUSTLINE";
+        /** TransferRead */
+        TransferRead: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Amount */
+            amount: string;
+            /** Amountbase */
+            amountBase: string;
+            /** Toaddress */
+            toAddress: string;
+            /** Toref */
+            toRef?: string | null;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** Gasbase */
+            gasBase?: string | null;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Holdreason */
+            holdReason?: string | null;
+            /** Networkfeebase */
+            networkFeeBase?: string | null;
+            /** Lasterror */
+            lastError?: string | null;
+            /** Invoiceid */
+            invoiceId?: string | null;
+            /** Userid */
+            userId?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Submittedat */
+            submittedAt?: string | null;
+            /** Confirmedat */
+            confirmedAt?: string | null;
+        };
         /**
          * TransferStatus
          * @description PENDING → SUBMITTING → SUBMITTED → CONFIRMED
@@ -6550,12 +7204,78 @@ export interface components {
             /** Signature */
             signature: string;
         };
+        /** WalletTransaction */
+        WalletTransaction: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Direction */
+            direction: string;
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Counterparty */
+            counterparty?: string | null;
+            /** Toref */
+            toRef?: string | null;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** Invoiceid */
+            invoiceId?: string | null;
+            /** Jobid */
+            jobId?: string | null;
+            /** At */
+            at?: string | null;
+        };
+        /** WalletTransactions */
+        WalletTransactions: {
+            /** Items */
+            items: components["schemas"]["WalletTransaction"][];
+            meta: components["schemas"]["ListMeta"];
+        };
+        /** WalletsRead */
+        WalletsRead: {
+            /** Platform */
+            platform: components["schemas"]["PlatformWalletRead"][];
+            /** Connected */
+            connected: components["schemas"]["ConnectedAddressRead"][];
+        };
+        /** WithdrawCheckRead */
+        WithdrawCheckRead: {
+            /** Token */
+            token: string;
+            /** Spendable */
+            spendable: string;
+            /** Dailylimit */
+            dailyLimit?: string | null;
+            /** Dailyleft */
+            dailyLeft?: string | null;
+            gas: components["schemas"]["GasRead"];
+            /** Active */
+            active: boolean;
+            /** Memo */
+            memo: boolean;
+            address?: components["schemas"]["AddressCheck"] | null;
+        };
+        /** WithdrawCheckRequest */
+        WithdrawCheckRequest: {
+            /** Toaddress */
+            toAddress?: string | null;
+        };
         /** WithdrawRequest */
         WithdrawRequest: {
             /** Toaddress */
             toAddress: string;
             /** Amount */
             amount: string;
+            /** Toref */
+            toRef?: string | null;
         };
         /** ResolveRequest */
         app__api__routes__admin_payments__ResolveRequest: {
@@ -9325,9 +10045,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WalletsRead"];
                 };
             };
             /** @description Validation Error */
@@ -9362,9 +10080,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PlatformWalletRead"];
                 };
             };
             /** @description Validation Error */
@@ -9397,9 +10113,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PlatformWalletRead"];
                 };
             };
             /** @description Validation Error */
@@ -9436,9 +10150,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TransferRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_withdrawal_api_wallets_platform__wallet_id__withdraw_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                wallet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawCheckRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_wallet_transactions_api_wallets_platform__wallet_id__transactions_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                type?: ("deposit" | "withdrawal" | "payment" | "refund" | "activation") | null;
+                token?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                wallet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletTransactions"];
                 };
             };
             /** @description Validation Error */
@@ -9471,9 +10258,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["TransferRead"][];
                 };
             };
             /** @description Validation Error */
@@ -9508,9 +10293,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["ChallengeRead"];
                 };
             };
             /** @description Validation Error */
@@ -9545,9 +10328,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConnectedAddressRead"];
                 };
             };
             /** @description Validation Error */
@@ -9986,6 +10767,47 @@ export interface operations {
             };
         };
     };
+    get_jobs_api_jobs_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                from?: string | null;
+                to?: string | null;
+                agentId?: string | null;
+                minAmount?: number | string | null;
+                maxAmount?: number | string | null;
+                status?: "all" | "active" | "completed" | "cancelled" | "disputed";
+                sort?: "created_desc";
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_job_api_jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -10005,7 +10827,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobRead"];
+                    "application/json": components["schemas"]["JobDetailRead"];
                 };
             };
             /** @description Validation Error */
@@ -10841,6 +11663,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetaRead"];
+                };
+            };
+        };
+    };
+    get_invoices_api_invoices_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                status?: "all" | "to_pay" | "paid" | "refunds" | "ended";
+                chain?: components["schemas"]["Chain"] | null;
+                from?: string | null;
+                to?: string | null;
+                minAmount?: number | string | null;
+                maxAmount?: number | string | null;
+                agentId?: string | null;
+                jobId?: string | null;
+                sessionId?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -12196,6 +13061,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LimitsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analytics_api_me_analytics_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                granularity?: "day" | "week" | "month";
+                chain?: components["schemas"]["Chain"] | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsRead"];
                 };
             };
             /** @description Validation Error */

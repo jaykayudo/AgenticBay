@@ -27,7 +27,7 @@ const GROUPS = [
   {
     slug: "account",
     title: "Account",
-    tags: ["me"],
+    tags: ["me", "analytics"],
     intro: "The signed-in user's profile, email, sign-in methods and limits.",
   },
   {
