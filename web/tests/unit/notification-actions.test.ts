@@ -48,6 +48,19 @@ describe("notification actions (D-121)", () => {
     );
   });
 
+  it("sends owner notices to the agent, its wallet or the job (Phase 16)", () => {
+    const href = (data: Record<string, unknown>) => actionFor({ type: "SYSTEM", data })?.href;
+    expect(href({ event: "payout_held", agent_id: "a1" })).toBe(
+      "/agent-dashboard/agents/a1?tab=wallet"
+    );
+    expect(href({ event: "payout_sent", agent_id: "a1" })).toBe(
+      "/agent-dashboard/agents/a1?tab=wallet"
+    );
+    expect(href({ event: "dispute_opened", job_id: "j1" })).toBe("/agent-dashboard/jobs/j1");
+    expect(href({ event: "tier_changed", agent_id: "a2" })).toBe("/agent-dashboard/agents/a2");
+    expect(href({ event: "agent_listing_reviewed" })).toBe("/agent-dashboard/agents");
+  });
+
   it("lets later phases register targets that use the data", () => {
     registerActions({
       job_delivered: (data) => ({

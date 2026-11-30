@@ -43,6 +43,20 @@ const toToken =
       : { label, href: "/user-dashboard/wallet" };
   };
 
+const toAgent =
+  (label: string, tab?: string): Resolver =>
+  (data) => {
+    const agent = str(data.agent_id);
+    if (!agent) return { label, href: "/agent-dashboard/agents" };
+    return { label, href: `/agent-dashboard/agents/${agent}${tab ? `?tab=${tab}` : ""}` };
+  };
+const toOwnerJob =
+  (label: string): Resolver =>
+  (data) => {
+    const job = str(data.job_id);
+    return job ? { label, href: `/agent-dashboard/jobs/${job}` } : null;
+  };
+
 const BY_EVENT: Record<string, Resolver> = {
   // Phase 14: the session chat holds the invoice, delivery and review cards
   invoice_generated: toSession("Pay invoice"),
@@ -66,6 +80,13 @@ const BY_EVENT: Record<string, Resolver> = {
   wallet_created: toWallet("Activate wallet"),
   wallet_activated: toWallet("Open wallet"),
   low_native_balance: toWallet("Add gas"),
+  // Phase 16: the owner's agent, its Wallet tab and its jobs
+  payout_sent: toAgent("View payouts", "wallet"),
+  payout_held: toAgent("Fix payout address", "wallet"),
+  dispute_opened: toOwnerJob("Reply to the dispute"),
+  tier_changed: toAgent("Open agent"),
+  tier_review_rejected: toAgent("Open agent"),
+  agent_listing_reviewed: toAgent("Open agent"),
   session_closed: toSession("Open session"),
   welcome: () => ({ label: "Complete your profile", href: "/profile" }),
   password_changed: () => ({ label: "Review sessions", href: "/settings?tab=security" }),
