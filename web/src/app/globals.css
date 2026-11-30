@@ -104,6 +104,12 @@
   --chart-3: #8b7ff0;
   --chart-4: #9aa4c1;
   --chart-5: #ef7d6d;
+  /* Data series (categorical, fixed order; validated for CVD on this surface) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-other: #9aa4c1;
 
   --sidebar: var(--bg-elevated);
   --sidebar-foreground: var(--text);
@@ -167,6 +173,11 @@
   --chart-3: #6c5ce7;
   --chart-4: #64708f;
   --chart-5: #f07c6c;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-other: #64708f;
 
   --sidebar: var(--bg-elevated);
   --sidebar-foreground: var(--text);
