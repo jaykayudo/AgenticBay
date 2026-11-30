@@ -9,11 +9,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dependencies.auth import get_optional_user
 from app.api.deps import get_session
 from app.models.agents import Agent
 from app.models.reviews import Review
-from app.payments.tiers import allows_funding, funding_summary
-from app.services.search_service import MarketplaceSearchError, MarketplaceSort, SearchService
+from app.models.users import User
+from app.payments.tiers import funding_summary
+from app.services.search_service import (
+    MarketplaceFilters,
+    MarketplaceSearchError,
+    MarketplaceSort,
+    SearchService,
+    is_funded,
+    parse_categories,
+)
 
 router = APIRouter(prefix="/marketplace", tags=["marketplace"])
 
@@ -39,6 +48,20 @@ class MarketplaceActionRead(APIModel):
     is_active: bool = Field(alias="isActive")
     # {"required", "max_principal", "purpose"} for a funded action, else None
     funding: dict[str, Any] | None = None
+    # {"model": "FIXED"|"QUOTED", "amount"?, "token"}
+    pricing: dict[str, Any] | None = None
+    # [{"chain", "token"}] this action can be paid with
+    accepted_payment: list[dict[str, Any]] = Field(default_factory=list, alias="acceptedPayment")
+    max_duration_minutes: int | None = Field(default=None, alias="maxDurationMinutes")
+
+
+class PriceRange(APIModel):
+    """Over the agent's active FIXED prices; `quoted` when an action is priced per job."""
+
+    min: str | None
+    max: str | None
+    token: str
+    quoted: bool
 
 
 class MarketplaceAgentCard(APIModel):
@@ -58,6 +81,9 @@ class MarketplaceAgentCard(APIModel):
     # Funded services (D-47): the tier, and whether an action takes the user's money
     tier: str = "LEVEL_1"
     funded: bool = False
+    # Chains the agent can be paid on now, and its price range (FE-02)
+    payable_chains: list[str] = Field(default_factory=list, alias="payableChains")
+    price_range: PriceRange | None = Field(default=None, alias="priceRange")
 
 
 class MarketplaceAgentListResponse(APIModel):
@@ -72,6 +98,13 @@ class MarketplaceReviewRead(APIModel):
     verified_purchase: bool = Field(alias="verifiedPurchase")
     helpful_votes: int = Field(alias="helpfulVotes")
     created_at: datetime = Field(alias="createdAt")
+    # The author's display or first name; never the username (D-117)
+    reviewer_name: str | None = Field(default=None, alias="reviewerName")
+
+
+class MarketplaceReviewList(APIModel):
+    items: list[MarketplaceReviewRead]
+    meta: PaginationMeta
 
 
 class MarketplaceAgentDetail(MarketplaceAgentCard):
@@ -79,7 +112,11 @@ class MarketplaceAgentDetail(MarketplaceAgentCard):
     # The most principal one job may take, in USDC (None below LEVEL_2)
     principal_cap: str | None = Field(default=None, alias="principalCap")
     actions: list[MarketplaceActionRead]
+    # The first page of reviews (more at /agents/{id}/reviews)
     reviews: list[MarketplaceReviewRead]
+    review_count: int = Field(default=0, alias="reviewCount")
+    # True when the signed-in caller owns this agent ("Manage in owner dashboard")
+    viewer_is_owner: bool = Field(default=False, alias="viewerIsOwner")
 
 
 class MarketplaceSearchHit(APIModel):
@@ -87,7 +124,7 @@ class MarketplaceSearchHit(APIModel):
     relevance_score: float = Field(alias="relevanceScore")
     match_reason: str = Field(alias="matchReason")
     payable_chains: list[str] = Field(default_factory=list, alias="payableChains")
-    price_range: dict[str, Any] | None = Field(default=None, alias="priceRange")
+    price_range: PriceRange | None = Field(default=None, alias="priceRange")
     principal_cap: str | None = Field(default=None, alias="principalCap")
 
 
@@ -126,10 +163,18 @@ def serialize_action(action: Any) -> MarketplaceActionRead:
         priceUsdc=action.price,
         isActive=action.is_active,
         funding=action.funding,
+        pricing=action.pricing,
+        acceptedPayment=action.accepted_payment or [],
+        maxDurationMinutes=action.max_duration_minutes,
     )
 
 
-def serialize_agent_card(agent: Agent) -> MarketplaceAgentCard:
+def serialize_agent_card(
+    agent: Agent,
+    *,
+    payable_chains: list[str] | None = None,
+    price_range: dict[str, Any] | None = None,
+) -> MarketplaceAgentCard:
     return MarketplaceAgentCard(
         id=agent.id,
         name=agent.name,
@@ -145,11 +190,13 @@ def serialize_agent_card(agent: Agent) -> MarketplaceAgentCard:
         startingPriceUsdc=starting_price(agent),
         avgDurationSec=agent.avg_duration_sec,
         tier=agent.tier.value,
-        funded=allows_funding(agent.tier) and any(a.is_active and a.funding for a in agent.actions),
+        funded=is_funded(agent),
+        payableChains=payable_chains or [],
+        priceRange=PriceRange.model_validate(price_range) if price_range else None,
     )
 
 
-def serialize_review(review: Review) -> MarketplaceReviewRead:
+def serialize_review(review: Review, reviewer_name: str | None = None) -> MarketplaceReviewRead:
     return MarketplaceReviewRead(
         id=review.id,
         rating=review.rating,
@@ -157,15 +204,36 @@ def serialize_review(review: Review) -> MarketplaceReviewRead:
         verifiedPurchase=review.verified_purchase,
         helpfulVotes=review.helpful_votes,
         createdAt=review.created_at,
+        reviewerName=reviewer_name,
+    )
+
+
+def marketplace_filters(
+    categories: list[str] | None = Query(
+        default=None, description="Any of these (repeat the parameter or separate with commas)"
+    ),
+    min_price: Decimal | None = Query(default=None, ge=0, description="USDC, FIXED prices only"),
+    max_price: Decimal | None = Query(default=None, ge=0, description="USDC, FIXED prices only"),
+    min_rating: Decimal | None = Query(default=None, ge=0, le=5),
+    chain: str | None = Query(default=None, description="Only agents payable on this chain"),
+    funded: bool = Query(default=False, description="Only agents with funded actions"),
+) -> MarketplaceFilters:
+    """The shared filters of the agent list and search (FE-02)."""
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(422, "min_price can't be above max_price.")
+    return MarketplaceFilters(
+        categories=parse_categories(categories),
+        min_price=min_price,
+        max_price=max_price,
+        min_rating=min_rating,
+        chain=chain.strip().upper() if chain else None,
+        funded=funded,
     )
 
 
 @router.get("/agents", response_model=MarketplaceAgentListResponse)
 async def list_marketplace_agents(
-    category: str | None = None,
-    min_rating: float | None = Query(default=None, ge=0, le=5),
-    max_price: Decimal | None = Query(default=None, ge=0),
-    speed: str | None = Query(default=None),
+    filters: MarketplaceFilters = Depends(marketplace_filters),
     sort: MarketplaceSort = Query(default="relevance"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -173,17 +241,17 @@ async def list_marketplace_agents(
     db: AsyncSession = Depends(get_session),
 ) -> MarketplaceAgentListResponse:
     result = await SearchService(db).list_agents(
-        category=category,
-        min_rating=min_rating,
-        max_price=max_price,
-        speed=speed,
-        sort=sort,
-        page=page,
-        page_size=page_size,
-        q=q,
+        filters=filters, sort=sort, page=page, page_size=page_size, q=q
     )
     return MarketplaceAgentListResponse(
-        items=[serialize_agent_card(agent) for agent in result.agents],
+        items=[
+            serialize_agent_card(
+                agent,
+                payable_chains=result.payable_chains.get(agent.id),
+                price_range=result.price_ranges.get(agent.id),
+            )
+            for agent in result.agents
+        ],
         meta=PaginationMeta(
             total=result.meta.total,
             page=result.meta.page,
@@ -196,21 +264,48 @@ async def list_marketplace_agents(
 @router.get("/agents/{agent_id}", response_model=MarketplaceAgentDetail)
 async def get_marketplace_agent_detail(
     agent_id: UUID,
+    viewer: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_session),
 ) -> MarketplaceAgentDetail:
     service = SearchService(db)
     agent = await service.get_agent_detail(agent_id)
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
-    reviews = await service.get_reviews(agent.id)
-    card = serialize_agent_card(agent)
+    reviews, review_meta = await service.get_reviews(agent.id, page=1, page_size=5)
+    chains = await service.payable_chains([agent.id])
+    ranges = await service.price_ranges([agent.id])
+    card = serialize_agent_card(
+        agent, payable_chains=chains.get(agent.id), price_range=ranges.get(agent.id)
+    )
     funding = await funding_summary(db, agent.tier, agent.actions)
     return MarketplaceAgentDetail(
         **card.model_dump(by_alias=True),
         baseUrl=agent.base_url,
         principalCap=funding["principal_cap"],
         actions=[serialize_action(action) for action in agent.actions if action.is_active],
-        reviews=[serialize_review(review) for review in reviews],
+        reviews=[serialize_review(review, name) for review, name in reviews],
+        reviewCount=review_meta.total,
+        viewerIsOwner=viewer is not None and viewer.id == agent.owner_id,
+    )
+
+
+@router.get("/agents/{agent_id}/reviews", response_model=MarketplaceReviewList)
+async def list_marketplace_agent_reviews(
+    agent_id: UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=50),
+    db: AsyncSession = Depends(get_session),
+) -> MarketplaceReviewList:
+    """An active agent's published reviews, newest first."""
+    service = SearchService(db)
+    if await service.get_agent_detail(agent_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
+    reviews, meta = await service.get_reviews(agent_id, page=page, page_size=page_size)
+    return MarketplaceReviewList(
+        items=[serialize_review(review, name) for review, name in reviews],
+        meta=PaginationMeta(
+            total=meta.total, page=meta.page, pageSize=meta.page_size, hasNext=meta.has_next
+        ),
     )
 
 
@@ -218,11 +313,11 @@ async def get_marketplace_agent_detail(
 async def search_marketplace(
     q: str = Query(min_length=1),
     limit: int = Query(default=10, ge=1, le=50),
-    chain: str | None = Query(default=None, description="Only agents payable on this chain"),
+    filters: MarketplaceFilters = Depends(marketplace_filters),
     db: AsyncSession = Depends(get_session),
 ) -> MarketplaceSearchResponse:
     try:
-        result = await SearchService(db).search(query=q, limit=limit, chain=chain)
+        result = await SearchService(db).search(query=q, limit=limit, filters=filters)
     except MarketplaceSearchError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -232,11 +327,15 @@ async def search_marketplace(
         orchestratorSuggestion=result.orchestrator_suggestion,
         results=[
             MarketplaceSearchHit(
-                agent=serialize_agent_card(hit.agent),
+                agent=serialize_agent_card(
+                    hit.agent,
+                    payable_chains=list(hit.payable_chains),
+                    price_range=hit.price_range,
+                ),
                 relevanceScore=hit.relevance_score,
                 matchReason=hit.match_reason,
                 payableChains=list(hit.payable_chains),
-                priceRange=hit.price_range,
+                priceRange=PriceRange.model_validate(hit.price_range) if hit.price_range else None,
                 principalCap=hit.funding["principal_cap"] if hit.funding else None,
             )
             for hit in result.results

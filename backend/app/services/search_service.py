@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -14,14 +14,15 @@ from sqlalchemy.orm import selectinload
 from app.agents.orchestrator.vector_search import VectorSearch
 from app.core.config import settings
 from app.core.redis import RedisCache
-from app.models.agents import Agent, AgentAction, AgentStatus
+from app.models.agents import Agent, AgentAction, AgentStatus, AgentTier
 from app.models.jobs import Job
 from app.models.payments import AgentPayoutAddress
 from app.models.reviews import Review, ReviewStatus
+from app.models.users import User
 from app.payments.core.enums import ReadinessStatus
 from app.payments.invoices import paid_volume
 from app.payments.registry import enabled_chains
-from app.payments.tiers import FundingSummary, funding_summary
+from app.payments.tiers import FUNDED_FROM, FundingSummary, allows_funding, funding_summary
 from app.services.capabilities import price_range
 
 MarketplaceSort = Literal["relevance", "rating", "price_asc", "price_desc", "jobs"]
@@ -51,6 +52,8 @@ class MarketplaceListResult:
 
     agents: list[Agent]
     meta: PaginationMeta
+    payable_chains: dict[uuid.UUID, list[str]] = field(default_factory=dict)
+    price_ranges: dict[uuid.UUID, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -77,27 +80,73 @@ class MarketplaceSearchResult:
     results: list[MarketplaceSearchHit]
 
 
-def speed_limit_seconds(speed: str | None) -> int | None:
-    """Turn a marketplace speed filter (for example `same_day`) into a maximum job duration in
-    seconds; None means no limit.
+@dataclass(frozen=True)
+class MarketplaceFilters:
+    """Listing and search filters (FE-02, D-92). Empty means no filter.
+
+    - `categories`: any of them.
+    - `min_price` / `max_price`: an active FIXED-price action within the range; quoted
+      agents match only while no price filter is set.
+    - `chain`: payable on that chain (an active READY payout address).
+    - `funded`: LEVEL_2+ with an active action that takes principal.
     """
-    limits = {
-        "instant": 15 * 60,
-        "under_1_hour": 60 * 60,
-        "same_day": 24 * 60 * 60,
-        "one_to_three_days": 3 * 24 * 60 * 60,
-        "three_to_seven_days": 7 * 24 * 60 * 60,
-    }
-    return limits.get(speed or "")
+
+    categories: tuple[str, ...] = ()
+    min_price: Decimal | None = None
+    max_price: Decimal | None = None
+    min_rating: Decimal | None = None
+    chain: str | None = None
+    funded: bool = False
+
+    @property
+    def priced(self) -> bool:
+        """Whether a price bound is set (quoted-only agents then drop out)."""
+        return self.min_price is not None or self.max_price is not None
+
+    def matches(self, agent: Agent, payable_chains: list[str]) -> bool:
+        """The same filters in Python, for semantic search hits."""
+        if self.categories and not set(self.categories) & {str(c) for c in agent.categories}:
+            return False
+        if self.min_rating is not None and agent.avg_rating < self.min_rating:
+            return False
+        if self.priced and not any(
+            a.is_active
+            and a.price is not None
+            and (self.min_price is None or a.price >= self.min_price)
+            and (self.max_price is None or a.price <= self.max_price)
+            for a in agent.actions
+        ):
+            return False
+        if self.chain and self.chain.upper() not in payable_chains:
+            return False
+        return not self.funded or is_funded(agent)
 
 
-def payable_agent_clause() -> ColumnElement[bool]:
-    """Agents with an active READY payout address on an enabled chain (D-45)."""
+def is_funded(agent: Agent) -> bool:
+    """LEVEL_2+ with an active action that takes the user's money (D-47)."""
+    return allows_funding(agent.tier) and any(a.is_active and a.funding for a in agent.actions)
+
+
+def parse_categories(values: list[str] | None) -> tuple[str, ...]:
+    """`?categories=a&categories=b` or `?categories=a,b` → ("a", "b")."""
+    out: list[str] = []
+    for value in values or []:
+        out.extend(part.strip() for part in value.split(",") if part.strip())
+    return tuple(dict.fromkeys(out))
+
+
+def payable_agent_clause(chain: str | None = None) -> ColumnElement[bool]:
+    """Agents with an active READY payout address on an enabled chain (D-45), or on
+    `chain` only when given."""
+    chains = list(enabled_chains())
+    if chain is not None:
+        wanted = chain.strip().upper()
+        chains = [c for c in chains if c.value == wanted]
     return exists().where(
         AgentPayoutAddress.agent_id == Agent.id,
         AgentPayoutAddress.replaced_at.is_(None),
         AgentPayoutAddress.readiness_status == ReadinessStatus.READY,
-        AgentPayoutAddress.chain.in_(enabled_chains()),
+        AgentPayoutAddress.chain.in_(chains),
     )
 
 
@@ -134,10 +183,7 @@ class SearchService:
     async def list_agents(
         self,
         *,
-        category: str | None,
-        min_rating: float | None,
-        max_price: Decimal | None,
-        speed: str | None,
+        filters: MarketplaceFilters,
         sort: MarketplaceSort,
         page: int,
         page_size: int,
@@ -147,14 +193,7 @@ class SearchService:
         page = max(1, page)
         page_size = min(max(1, page_size), 100)
         stmt = self._base_active_agent_query()
-        stmt = self._apply_filters(
-            stmt,
-            category=category,
-            min_rating=min_rating,
-            max_price=max_price,
-            speed=speed,
-            q=q,
-        )
+        stmt = self._apply_filters(stmt, filters=filters, q=q)
 
         total = await self._count(stmt)
         stmt = self._apply_sort(stmt, sort=sort, q=q)
@@ -164,6 +203,7 @@ class SearchService:
             .options(selectinload(Agent.actions))
         )
         agents = list(result.scalars().unique().all())
+        ids = [agent.id for agent in agents]
 
         return MarketplaceListResult(
             agents=agents,
@@ -173,6 +213,8 @@ class SearchService:
                 page_size=page_size,
                 has_next=page * page_size < total,
             ),
+            payable_chains=await self.payable_chains(ids),
+            price_ranges=await self.price_ranges(ids),
         )
 
     async def get_agent_detail(self, agent_id: uuid.UUID) -> Agent | None:
@@ -184,22 +226,34 @@ class SearchService:
         )
         return result.scalar_one_or_none()
 
-    async def get_reviews(self, agent_id: uuid.UUID, *, limit: int = 10) -> list[Review]:
-        """The agent's most recent published reviews."""
-        result = await self.db.execute(
-            select(Review)
-            .where(Review.agent_id == agent_id, Review.status == ReviewStatus.PUBLISHED)
+    async def get_reviews(
+        self, agent_id: uuid.UUID, *, page: int = 1, page_size: int = 10
+    ) -> tuple[list[tuple[Review, str | None]], PaginationMeta]:
+        """The agent's published reviews, newest first, each with its author's public
+        name (display name or first name; never the username, D-117)."""
+        where = (Review.agent_id == agent_id, Review.status == ReviewStatus.PUBLISHED)
+        total = int(await self.db.scalar(select(func.count(Review.id)).where(*where)) or 0)
+        rows = await self.db.execute(
+            select(Review, func.coalesce(User.display_name, User.first_name))
+            .outerjoin(User, User.id == Review.reviewer_id)
+            .where(*where)
             .order_by(Review.created_at.desc())
-            .limit(limit)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
-        return list(result.scalars().all())
+        meta = PaginationMeta(
+            total=total, page=page, page_size=page_size, has_next=page * page_size < total
+        )
+        return [(review, name) for review, name in rows.tuples()], meta
 
     async def search(
-        self, *, query: str, limit: int = 10, chain: str | None = None
+        self, *, query: str, limit: int = 10, filters: MarketplaceFilters | None = None
     ) -> MarketplaceSearchResult:
         """Semantic search: enrich the query, search the vector index, then rank and explain the
-        hits. `chain` keeps only agents payable on that chain (D-03: no swaps).
+        hits. Only payable agents are returned, narrowed by `filters` (FE-02); `chain`
+        keeps agents payable on that chain (D-03: no swaps).
         """
+        filters = filters or MarketplaceFilters()
         normalized_query = query.strip()
         if not normalized_query:
             raise MarketplaceSearchError("Search query is required.")
@@ -219,10 +273,9 @@ class SearchService:
                 str(agent.id): max(0.3, 0.72 - (index * 0.04)) for index, agent in enumerate(agents)
             }
 
-        chains = await self._payable_chains([agent.id for agent in agents[:limit]])
-        ranges = await self._price_ranges([agent.id for agent in agents[:limit]])
+        chains = await self.payable_chains([agent.id for agent in agents[:limit]])
+        ranges = await self.price_ranges([agent.id for agent in agents[:limit]])
         funding = await self._funding(agents[:limit])
-        wanted = chain.strip().upper() if chain else None
         ranked_hits = [
             MarketplaceSearchHit(
                 agent=agent,
@@ -233,7 +286,7 @@ class SearchService:
                 funding=funding.get(agent.id),
             )
             for agent in agents[:limit]
-            if chains.get(agent.id) and (wanted is None or wanted in chains[agent.id])
+            if chains.get(agent.id) and filters.matches(agent, chains[agent.id])
         ]
 
         return MarketplaceSearchResult(
@@ -245,7 +298,7 @@ class SearchService:
             results=ranked_hits,
         )
 
-    async def _price_ranges(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, Any]:
+    async def price_ranges(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, Any]:
         """Each agent's price range over its active priced actions."""
         if not agent_ids:
             return {}
@@ -270,7 +323,7 @@ class SearchService:
             for agent in agents
         }
 
-    async def _payable_chains(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    async def payable_chains(self, agent_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
         """Each agent's payable chains (enabled chains with an active READY address)."""
         if not agent_ids:
             return {}
@@ -401,26 +454,35 @@ class SearchService:
         self,
         stmt: Select[tuple[Agent]],
         *,
-        category: str | None,
-        min_rating: float | None,
-        max_price: Decimal | None,
-        speed: str | None,
+        filters: MarketplaceFilters,
         q: str | None,
     ) -> Select[tuple[Agent]]:
-        if category:
-            stmt = stmt.where(Agent.categories.contains([category]))
-        if min_rating is not None:
-            stmt = stmt.where(Agent.avg_rating >= Decimal(str(min_rating)))
-        if max_price is not None:
+        if filters.categories:
+            stmt = stmt.where(or_(*(Agent.categories.contains([c]) for c in filters.categories)))
+        if filters.min_rating is not None:
+            stmt = stmt.where(Agent.avg_rating >= filters.min_rating)
+        if filters.priced:
+            in_range: list[ColumnElement[bool]] = [
+                AgentAction.is_active.is_(True),
+                AgentAction.price.is_not(None),
+            ]
+            if filters.min_price is not None:
+                in_range.append(AgentAction.price >= filters.min_price)
+            if filters.max_price is not None:
+                in_range.append(AgentAction.price <= filters.max_price)
+            stmt = stmt.where(Agent.actions.any(and_(*in_range)))
+        if filters.chain:
+            stmt = stmt.where(payable_agent_clause(filters.chain))
+        if filters.funded:
             stmt = stmt.where(
+                Agent.tier.in_([t for t in AgentTier if t.level >= FUNDED_FROM]),
+                # A JSON null is stored for "no funding", so test for an object
                 Agent.actions.any(
-                    and_(AgentAction.is_active.is_(True), AgentAction.price <= max_price)
-                )
-            )
-        speed_seconds = speed_limit_seconds(speed)
-        if speed_seconds is not None:
-            stmt = stmt.where(
-                or_(Agent.avg_duration_sec.is_(None), Agent.avg_duration_sec <= speed_seconds)
+                    and_(
+                        AgentAction.is_active.is_(True),
+                        func.jsonb_typeof(AgentAction.funding) == "object",
+                    )
+                ),
             )
         if q:
             pattern = f"%{q.strip()}%"
