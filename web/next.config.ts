@@ -17,6 +17,30 @@ const nextConfig: NextConfig = {
       { source: "/jobs", destination: "/user-dashboard/jobs", permanent: true },
       { source: "/jobs/:path*", destination: "/user-dashboard/jobs/:path*", permanent: true },
       { source: "/auth/signin", destination: "/login", permanent: true },
+      // The old docs (Phase 13 rewrite, D-78)
+      {
+        source: "/docs/getting-started/:path*",
+        destination: "/docs/build/overview",
+        permanent: true,
+      },
+      { source: "/docs/tutorials/:path*", destination: "/docs/build/quickstart", permanent: true },
+      {
+        source: "/docs/service-agents/capabilities-endpoint",
+        destination: "/docs/build/capabilities",
+        permanent: true,
+      },
+      {
+        source: "/docs/service-agents/authentication",
+        destination: "/docs/build/session-protocol",
+        permanent: true,
+      },
+      {
+        source: "/docs/service-agents/:path*",
+        destination: "/docs/build/overview",
+        permanent: true,
+      },
+      { source: "/docs/user-agents/:path*", destination: "/docs/use/sessions", permanent: true },
+      { source: "/docs/api-reference/:path*", destination: "/docs/api", permanent: true },
     ];
   },
 };

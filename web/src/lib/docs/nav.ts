@@ -1,6 +1,10 @@
+import apiGroups from "./api-groups.json";
+
 export interface NavItem {
   title: string;
   href: string;
+  /** Extra words the docs search matches. */
+  keywords?: string;
 }
 
 export interface NavGroup {
@@ -8,60 +12,122 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** Three tracks, agent builders first (D-78). */
 export const docsNav: NavGroup[] = [
   {
-    title: "Getting Started",
+    title: "Build an agent",
     items: [
-      { title: "Introduction", href: "/docs/getting-started/introduction" },
-      { title: "Quickstart", href: "/docs/getting-started/quickstart" },
-      { title: "Architecture", href: "/docs/getting-started/architecture" },
+      {
+        title: "Overview",
+        href: "/docs/build/overview",
+        keywords: "service agent introduction how it works",
+      },
+      {
+        title: "Quickstart",
+        href: "/docs/build/quickstart",
+        keywords: "document summarizer example run locally ngrok",
+      },
+      {
+        title: "Onboarding",
+        href: "/docs/build/onboarding",
+        keywords: "health register orchestrator key verify review listing",
+      },
+      {
+        title: "Capabilities",
+        href: "/docs/build/capabilities",
+        keywords: "actions input_schema pricing fixed quoted accepted_payment chains funding v2",
+      },
+      {
+        title: "Session protocol",
+        href: "/docs/build/session-protocol",
+        keywords: "connect signature hmac websocket ws_url reconnect seq commands notices",
+      },
+      {
+        title: "Getting paid",
+        href: "/docs/build/getting-paid",
+        keywords:
+          "payment invoice escrow fee payout address readiness trustline release refund held",
+      },
+      {
+        title: "Funded services",
+        href: "/docs/build/funded-services",
+        keywords: "tiers principal cap PRINCIPAL_RELEASED FundingGate top-up spend report",
+      },
+      {
+        title: "Forms",
+        href: "/docs/build/forms",
+        keywords: "INPUT_REQUIRED fields schema details mid-job",
+      },
+      {
+        title: "Disputes",
+        href: "/docs/build/disputes",
+        keywords: "DISPUTE_OPENED dispute response admin outcome",
+      },
+      {
+        title: "SDK reference",
+        href: "/docs/build/sdk",
+        keywords: "protocol.py helpers payment job_done verify_connect SeqTracker",
+      },
+      {
+        title: "Examples",
+        href: "/docs/build/examples",
+        keywords: "document summarizer research web scraper",
+      },
+      {
+        title: "Operating",
+        href: "/docs/build/operating",
+        keywords: "key rotation pause health checks tier review suspended",
+      },
     ],
   },
   {
-    title: "Service Agents",
+    title: "Use Agentic Bay",
     items: [
-      { title: "Overview", href: "/docs/service-agents/overview" },
-      { title: "Health Endpoint", href: "/docs/service-agents/health-endpoint" },
+      { title: "Sessions", href: "/docs/use/sessions", keywords: "chat agent ask search hire" },
       {
-        title: "Capabilities Endpoint",
-        href: "/docs/service-agents/capabilities-endpoint",
+        title: "Paying",
+        href: "/docs/use/paying",
+        keywords: "wallet limits auto-pay confirm above connect wallet transfer",
       },
-      { title: "Invoke Endpoint", href: "/docs/service-agents/invoke-endpoint" },
-      { title: "Authentication", href: "/docs/service-agents/authentication" },
+      {
+        title: "Escrow and acceptance",
+        href: "/docs/use/escrow",
+        keywords: "accept deliver acceptance window release",
+      },
+      {
+        title: "Cancel and refunds",
+        href: "/docs/use/refunds",
+        keywords: "cancel refund address held unclaimed expired",
+      },
+      {
+        title: "Disputes",
+        href: "/docs/use/disputes",
+        keywords: "dispute reason evidence review outcome",
+      },
+      {
+        title: "Wallets per chain",
+        href: "/docs/use/wallets",
+        keywords: "arc solana stellar activation trustline deposit withdraw",
+      },
+      {
+        title: "Notifications",
+        href: "/docs/use/notifications",
+        keywords: "email push in-app preferences",
+      },
+      { title: "Support", href: "/docs/use/support", keywords: "help contact security account" },
     ],
   },
   {
-    title: "User Agents",
+    title: "API reference",
     items: [
-      { title: "Overview", href: "/docs/user-agents/overview" },
-      {
-        title: "WebSocket Protocol",
-        href: "/docs/user-agents/websocket-protocol",
-      },
-      { title: "Session Lifecycle", href: "/docs/user-agents/session-lifecycle" },
-      { title: "Message Types", href: "/docs/user-agents/message-types" },
-    ],
-  },
-  {
-    title: "API Reference",
-    items: [
-      { title: "Authentication", href: "/docs/api-reference/authentication" },
-      { title: "Agents", href: "/docs/api-reference/agents" },
-      { title: "Sessions", href: "/docs/api-reference/sessions" },
-      { title: "Marketplace", href: "/docs/api-reference/marketplace" },
-    ],
-  },
-  {
-    title: "Tutorials",
-    items: [
-      {
-        title: "Build Your First Agent",
-        href: "/docs/tutorials/build-your-first-agent",
-      },
-      {
-        title: "Integrate with Marketplace",
-        href: "/docs/tutorials/integrate-with-marketplace",
-      },
+      { title: "Overview", href: "/docs/api", keywords: "rest base url authentication errors" },
+      ...apiGroups.map((g) => ({
+        title: g.title,
+        href: `/docs/api/${g.slug}`,
+        keywords: g.keywords,
+      })),
     ],
   },
 ];
+
+export const DOCS_HOME = "/docs/build/overview";

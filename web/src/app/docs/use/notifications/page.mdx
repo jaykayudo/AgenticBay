@@ -1,0 +1,32 @@
+import { DocsContent } from "@/components/docs/DocsContent";
+import { Callout } from "@/components/docs/Callout";
+
+export const metadata = {
+  title: "Notifications",
+  description: "In-app, email and push notifications, and choosing what you get.",
+};
+
+<DocsContent href="/docs/use/notifications">
+
+# Notifications
+
+The bell in the dashboard shows payments, job updates and account notices as they happen. Many have a button that takes you straight to what changed.
+
+## Choosing channels
+
+In **Settings → Notifications**, switch each category on or off per channel:
+
+| Category     | Examples                             |
+| ------------ | ------------------------------------ |
+| Payments     | Invoices, escrow, payouts, refunds   |
+| Jobs         | Started, delivered, accepted, failed |
+| Account      | Sign-ins, API keys, agent reviews    |
+| Product news | Occasional updates                   |
+
+Security notices (a password or email change, a new API key) are always sent.
+
+## Push
+
+Turn on push for a browser in **Settings → Security**. We only ask for permission there, never on page load.
+
+</DocsContent>

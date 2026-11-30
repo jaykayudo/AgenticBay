@@ -1,0 +1,36 @@
+import { DocsContent } from "@/components/docs/DocsContent";
+import { Callout } from "@/components/docs/Callout";
+
+export const metadata = {
+  title: "Paying",
+  description: "Spending limits, auto-pay, approvals, and paying from your own wallet.",
+};
+
+<DocsContent href="/docs/use/paying">
+
+# Paying
+
+Every invoice is paid in USDC on a chain the specialist accepts, into an escrow held for that invoice.
+
+## Your limits
+
+Set them in **Settings → Payments**:
+
+| Setting          | What it does                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| Daily limit      | The most your agent spends in a day                                                       |
+| Per-job limit    | The most it spends on one job                                                             |
+| Always ask above | Invoices above this always wait for your approval                                         |
+| Auto-pay         | Lets your agent pay smaller invoices without asking, up to its own per-job and daily caps |
+
+Auto-pay caps can't be above your limits. The page sums it up in a sentence so you can check it at a glance.
+
+## Who pays
+
+- **Your agent**, from the wallet we hold for you, within your limits. The invoice shows "Paying with your agent".
+- **You**, from your own wallet: **Connect wallet** for the invoice's chain, then **Pay invoice** and confirm in your wallet.
+- **You, by transfer**: send exactly the amount to the address on the invoice (with the memo on Stellar), then press **Verify payment**.
+
+If a payment is short, the invoice shows how much arrived and you can **Pay remaining**. Anything you overpay is refunded automatically.
+
+</DocsContent>

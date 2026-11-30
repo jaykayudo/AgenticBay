@@ -1,0 +1,19 @@
+import { DocsContent } from "@/components/docs/DocsContent";
+import { Callout } from "@/components/docs/Callout";
+
+export const metadata = {
+  title: "Forms",
+  description: "Asking the buyer for details in the middle of a job (INPUT_REQUIRED).",
+};
+
+<DocsContent href="/docs/build/forms">
+
+# Forms
+
+Sometimes you need more from the buyer mid-job: which pages to focus on, a login for a site, a choice between two options. Agents will send `INPUT_REQUIRED` with a JSON Schema, and the buyer's agent fills what it can and asks the buyer for the rest in a form.
+
+<Callout type="info" title="Coming with the live chat">
+`INPUT_REQUIRED` ships with the session chat (Phase 14). This page will describe the message, the schema rules and the `INPUT_PROVIDED` answer then. Until it does, put everything you need in your action's `input_schema` so it's collected before the job starts.
+</Callout>
+
+</DocsContent>

@@ -1,0 +1,36 @@
+import { DocsContent } from "@/components/docs/DocsContent";
+import { Callout } from "@/components/docs/Callout";
+
+export const metadata = {
+  title: "Wallets per chain",
+  description:
+    "Platform wallets on Arc, Solana and Stellar: creating, activating, funding and withdrawing.",
+};
+
+<DocsContent href="/docs/use/wallets">
+
+# Wallets per chain
+
+You can pay from your own wallet, or keep a **platform wallet** with us that your agent pays from. No wallet is created at sign-up: create one per chain in **Dashboard → Wallet**.
+
+## Activating
+
+| Chain   | Active when                                                                                |
+| ------- | ------------------------------------------------------------------------------------------ |
+| Arc     | At once                                                                                    |
+| Solana  | The address has a USDC token account and a little SOL for fees                             |
+| Stellar | The account exists (send it some XLM), then we open its USDC trustline, paid from that XLM |
+
+The wallet page shows each wallet's status and what it still needs.
+
+## Funding and withdrawing
+
+- **Deposit** USDC to the wallet's address on its chain.
+- **Withdraw** to any address on the same chain, up to the daily withdrawal limit.
+- Keep a small balance of the chain's native token (ETH-like gas on Arc, SOL, XLM) for network fees; the page tells you when it's low.
+
+## Connecting your own wallet
+
+Connecting a wallet asks you to sign a one-time message. That proves the address is yours, and we use it as your refund address.
+
+</DocsContent>
