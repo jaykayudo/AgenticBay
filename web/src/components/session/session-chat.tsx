@@ -5,13 +5,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AgentThinking, CardButton, FeedList, type FeedHandlers } from "@/components/chat";
-import type { FeedEvent, InvoiceView } from "@/components/chat/types";
+import type { FeedEvent } from "@/components/chat/types";
 import { ConfirmDialog, ErrorState, Skeleton, toast } from "@/components/kit";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import {
-  simulator,
-  useChains,
   useInvoiceActions,
   useJobActions,
   useMeta,
@@ -22,14 +20,12 @@ import { enablePush, pushEnabled, pushSupported } from "@/lib/notifications/push
 import { useDemoSession } from "@/lib/session/demo-store";
 import { openJobs } from "@/lib/session/feed-store";
 import { cn } from "@/lib/utils";
-import { connectWallet, connectedAddress, payWithWallet, type ChainInfo } from "@/lib/wallets";
 
 import { Composer } from "./composer";
 import { CancelJobModal, DisputeModal } from "./modals";
+import { useInvoicePayments } from "./use-invoice-payments";
 import { useSessionChat } from "./use-session-chat";
 
-type InvoiceLocal = Partial<Pick<InvoiceView, "phase" | "walletAddress">>;
-const VERIFY_WINDOW_MS = 60_000;
 const PUSH_ASKED = "ab_push_prompt_answered";
 
 /** The live session chat (research 23): the feed, every card's actions, the composer. */
@@ -39,13 +35,11 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
   const live = detail.isSuccess && !closed;
   const { feed, loaded, error, thinking, status, send, patch } = useSessionChat(sessionId, live);
   const meta = useMeta();
-  const chains = useChains();
   const jobs = useJobActions();
   const invoices = useInvoiceActions();
   const session = useSessionActions(sessionId);
   const demo = meta.data?.networkMode === "LOCAL" || meta.data?.networkMode === "DEMO";
 
-  const [local, setLocal] = useState<Record<string, InvoiceLocal>>({});
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [inputs, setInputs] = useState<
     Record<string, { busy?: boolean; errors?: Record<string, string> }>
@@ -56,11 +50,6 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
   const endRef = useRef<HTMLDivElement>(null);
 
   const sessionClosed = closed || feed.events.some((e) => e.kind === "session_closed");
-  const chainInfo = (chain: string): ChainInfo | undefined =>
-    chains.data?.find((c) => c.chain === chain);
-  const setInvoice = (id: string, value: InvoiceLocal) =>
-    setLocal((prev) => ({ ...prev, [id]: { ...prev[id], ...value } }));
-
   // Keep the newest card in view
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -82,6 +71,7 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
     feed.events.find(
       (e): e is Extract<FeedEvent, { kind: "invoice" }> => e.kind === "invoice" && e.data.id === id
     )?.data;
+  const payments = useInvoicePayments(findInvoice);
 
   const run = async (work: () => Promise<unknown>, success?: string) => {
     try {
@@ -92,81 +82,10 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
     }
   };
 
-  const verify = async (id: string, txHash?: string) => {
-    setInvoice(id, { phase: "verifying" });
-    try {
-      const result = await invoices.hint(id, txHash);
-      if (result.status === "PENDING" && !result.detectedAt) {
-        setTimeout(() => {
-          setLocal((prev) => {
-            if (prev[id]?.phase !== "verifying") return prev;
-            toast("Not seen yet: we'll keep watching.");
-            return { ...prev, [id]: { ...prev[id], phase: "idle" } };
-          });
-        }, VERIFY_WINDOW_MS);
-      } else {
-        setInvoice(id, { phase: "idle" });
-      }
-    } catch (err) {
-      setInvoice(id, { phase: "idle" });
-      toast.error(errorMessage(err));
-    }
-  };
-
   const handlers: FeedHandlers = {
     demo,
-    invoiceView: (invoice) => {
-      const mine = local[invoice.id] ?? {};
-      const open = invoice.status === "PENDING" || invoice.status === "PARTIALLY_PAID";
-      return {
-        ...invoice,
-        walletAddress: mine.walletAddress ?? connectedAddress(invoice.chain),
-        phase: open && mine.phase && mine.phase !== "idle" ? mine.phase : invoice.phase,
-      };
-    },
-    invoice: (id) => ({
-      onConnectWallet: () =>
-        run(async () => {
-          const invoice = findInvoice(id);
-          const info = invoice && chainInfo(invoice.chain);
-          if (!info) throw new Error("This chain isn't available.");
-          const address = await connectWallet(info);
-          setInvoice(id, { walletAddress: address });
-        }, "Wallet connected"),
-      onPay: () =>
-        run(async () => {
-          const invoice = findInvoice(id);
-          const info = invoice && chainInfo(invoice.chain);
-          const address = invoice && (local[id]?.walletAddress ?? connectedAddress(invoice.chain));
-          if (!info || !address) throw new Error("Connect a wallet first.");
-          setInvoice(id, { phase: "wallet_confirm" });
-          try {
-            const request = await invoices.paymentRequest(id, address);
-            const txHash = await payWithWallet(address, request, info);
-            setInvoice(id, { phase: "submitted" });
-            await invoices.hint(id, txHash);
-          } catch (err) {
-            setInvoice(id, { phase: "idle" });
-            throw err;
-          }
-        }),
-      onVerify: () => void verify(id),
-      onSimulate: () =>
-        run(async () => {
-          const invoice = findInvoice(id);
-          if (!invoice?.payTo) throw new Error("No deposit address.");
-          const remaining = invoice.received ? sub(invoice.total, invoice.received) : invoice.total;
-          await simulator().deposit({
-            chain: invoice.chain as "ARC" | "SOLANA" | "STELLAR",
-            to_address: invoice.payTo,
-            to_ref: invoice.memo ?? "",
-            amount: remaining,
-          });
-          await verify(id);
-        }, "Simulated payment sent"),
-      onSaveRefundAddress: (address) =>
-        run(() => invoices.refundAddress(id, address), "Refund address saved"),
-    }),
+    invoiceView: payments.view,
+    invoice: payments.actions,
     job: (jobId) => ({
       onAccept: () => run(() => jobs.accept(jobId), "Accepted · the agent is paid"),
       onDispute: () => setDispute(jobId),
@@ -398,17 +317,6 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
       />
     </div>
   );
-}
-
-/** "2.51" − "1.00" on decimal strings (6 places, no floats). */
-function sub(a: string, b: string): string {
-  const scale = (v: string) => {
-    const [w, f = ""] = v.split(".");
-    return BigInt(w + f.padEnd(6, "0").slice(0, 6));
-  };
-  const diff = scale(a) - scale(b);
-  const text = (diff < BigInt(0) ? BigInt(0) : diff).toString().padStart(7, "0");
-  return `${text.slice(0, -6)}.${text.slice(-6)}`.replace(/\.?0+$/, "");
 }
 
 /** After the first job starts, offer push once (never on page load). */
