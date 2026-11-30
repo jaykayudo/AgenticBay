@@ -11,6 +11,8 @@ class SessionState:
     paid: bool = False
     paid_invoice_ids: list[str] = field(default_factory=list)
     pending_document: str | None = None
+    # summarize_custom: ask the length and language after payment (INPUT_REQUIRED)
+    pending_custom: bool = False
 
 
 class SessionManager:
@@ -41,6 +43,7 @@ class SessionManager:
         state = self.get(session_id)
         if state:
             state.pending_document = None
+            state.pending_custom = False
 
     @property
     def active_count(self) -> int:

@@ -17,6 +17,7 @@ from typing import Any
 import websockets
 
 from .agentic_protocol import (
+    InputGate,
     SeqTracker,
     cancel_ack,
     dispute_response,
@@ -59,6 +60,8 @@ class OrchestratorWSClient:
         self._seq = SeqTracker()
         self._work: asyncio.Task[None] | None = None
         self._work_job: str | None = None
+        # Answers to our INPUT_REQUIRED forms (summarize_custom)
+        self.inputs = InputGate()
 
     async def run(self) -> None:
         attempts = 0
@@ -129,13 +132,17 @@ class OrchestratorWSClient:
 
     async def _handle_notice(self, msg: dict[str, Any]) -> None:
         kind, data = msg.get("type"), msg.get("data", {})
+        if self.inputs.on_notice(msg):  # INPUT_PROVIDED / INPUT_CANCELLED
+            return
         if kind == "PAYMENT_CONFIRMED":
             # The invoice is paid on chain (the orchestrator saw the deposit): start.
             job_id = data.get("job_id")
             self._work_job = job_id
             self._work = asyncio.create_task(
                 self._run_command(
-                    "payment_confirmed", {"invoice_id": data.get("invoice_id")}, job_id
+                    "payment_confirmed",
+                    {"invoice_id": data.get("invoice_id"), "job_id": job_id},
+                    job_id,
                 )
             )
         elif kind == "INVOICE_EXPIRED":

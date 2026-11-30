@@ -18,6 +18,10 @@ COMMANDS:
    Maximum document length: 50,000 characters
    Processing time: 5-15 seconds
 
+2. Summarize with options
+   Request: {"command": "summarize_custom", "arguments": {"document": "text"}}
+   After payment I ask (INPUT_REQUIRED) for the length in words and the language.
+
 PAYMENT:
    Each request costs 0.5 USDC (a FIXED price). When you send the command I
    answer with a PAYMENT request; the orchestrator issues an invoice on the
@@ -44,6 +48,14 @@ CAPABILITIES = capabilities(
             accepted_payment=accepts(*CHAINS),
             input_schema={'type': 'object', 'properties': {'document': {'type': 'string', 'maxLength': 50000}}, 'required': ['document']},
             max_duration_minutes=5,
+        ),
+        action(
+            'summarize_custom',
+            'Summarize a document; after payment it asks how long and in which language',
+            pricing=fixed_price(PRICE),
+            accepted_payment=accepts(*CHAINS),
+            input_schema={'type': 'object', 'properties': {'document': {'type': 'string', 'maxLength': 50000}}, 'required': ['document']},
+            max_duration_minutes=20,
         ),
     ],
 )

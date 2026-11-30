@@ -144,3 +144,46 @@ async def test_payment_confirmed_marks_paid_invoice_id(mgr, monkeypatch):
 # Helper — returns True as a coroutine for monkeypatching
 async def _true(**_):
     return True
+
+
+class FakeWS:
+    """The socket client's parts summarize_custom uses."""
+
+    def __init__(self):
+        from src.agentic_protocol import InputGate
+
+        self.inputs = InputGate()
+        self.sent = []
+
+    async def send(self, message):
+        self.sent.append(message)
+        if message["type"] == "INPUT_REQUIRED":
+            request_id = message["data"]["request_id"]
+            self.inputs.on_notice(
+                {"type": "INPUT_PROVIDED", "data": {"request_id": request_id, "values": {"words": 120, "language": "French"}}}
+            )
+
+
+@pytest.mark.asyncio
+async def test_summarize_custom_asks_the_options_after_payment(mgr, monkeypatch):
+    import src.command_handlers as handlers
+
+    calls = {}
+
+    async def fake_summarize(document, *, words=None, language=None):
+        calls.update(document=document, words=words, language=language)
+        return "résumé"
+
+    monkeypatch.setattr(handlers, "summarize_document", fake_summarize)
+    state = mgr.get("sess-1")
+    state.orchestrator_ws = FakeWS()
+
+    first = await handle_command("sess-1", "summarize_custom", {"document": "Long text"}, mgr)
+    assert first["type"] == "PAYMENT" and state.pending_custom
+
+    done = await handle_command("sess-1", "payment_confirmed", {"invoice_id": "inv-1", "job_id": "job-1"}, mgr)
+    ask = state.orchestrator_ws.sent[0]
+    assert ask["type"] == "INPUT_REQUIRED" and ask["data"]["job_id"] == "job-1"
+    assert ask["data"]["fields"]["properties"]["share_password"]["format"] == "password"
+    assert done["type"] == "JOB_DONE"
+    assert calls == {"document": "Long text", "words": 120, "language": "French"}
