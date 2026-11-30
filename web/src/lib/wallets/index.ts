@@ -36,6 +36,18 @@ export function connectedAddress(chain: string): string | null {
   return remembered()[chain] ?? null;
 }
 
+/** Forget a removed address, so connecting it again asks for the proof again. */
+export function forgetWallet(chain: string, address: string): void {
+  const all = remembered();
+  if (all[chain] !== address) return;
+  delete all[chain];
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    // storage blocked: nothing remembered anyway
+  }
+}
+
 function remember(chain: string, address: string): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...remembered(), [chain]: address }));
