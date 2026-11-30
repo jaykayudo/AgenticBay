@@ -16,6 +16,7 @@ from app.agents.user_agent.tools.protocol import (
     CloseSessionTool,
     ConnectAgentTool,
     DisputeJobTool,
+    ProvideInputTool,
     RunAgentActionTool,
     SearchAgentsTool,
 )
@@ -49,6 +50,7 @@ _STOPPING_TOOLS = frozenset(
         "close_session",
         "suggest_review",
         "user_prompt",
+        "provide_input",
     }
 )
 _CUT_OFF_ERROR = (
@@ -255,5 +257,6 @@ class MarketplaceUserAgent:
             PayInvoiceTool(self),
             UserPromptTool(self),
             ApiRequestTool(self),
+            ProvideInputTool(self),
         ]
         return {tool.name: tool for tool in tools}

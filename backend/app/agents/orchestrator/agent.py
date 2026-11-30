@@ -33,6 +33,7 @@ from app.agents.orchestrator.schema import (
     CancelRequest,
     ConnectAgentRequest,
     DisputeRequest,
+    ProvideInputRequest,
     SearchAgentRequest,
     ServiceAgentInvokeRequest,
     ServiceAgentRequest,
@@ -41,6 +42,7 @@ from app.agents.orchestrator.schema import (
     ServiceDisputeResponse,
     ServiceFailed,
     ServiceGenericResponse,
+    ServiceInputRequired,
     ServiceJobDone,
     ServicePaymentRequest,
     ServiceProgressUpdate,
@@ -87,6 +89,7 @@ from app.sessions.errors import (
     NotFoundError,
     SessionError,
 )
+from app.sessions.inputs import InputService
 from app.sessions.jobs import JobService, serialize_job
 from app.sessions.outbound import Outbound, unit_of_work
 from app.sessions.payment_chain import ChainNotAcceptedError, action_chains, payment_options
@@ -221,6 +224,14 @@ class OrchestratorAgent:
                     reason=DisputeReason(message.data.reason),
                     description=message.data.description,
                     evidence=message.data.evidence,
+                )
+        elif isinstance(message, ProvideInputRequest):
+            async with self._uow() as (db, out):
+                await InputService(db, out).provide_from_agent(
+                    session_id,
+                    message.data.request_id,
+                    message.data.values,
+                    final=message.data.final,
                 )
         else:  # CloseRequest
             async with self._uow() as (db, out):
@@ -533,6 +544,15 @@ class OrchestratorAgent:
             elif isinstance(parsed, ServiceCancelAck):
                 job = await self._require_service_job(db, session_id, parsed.data.job_id)
                 await jobs.cancel_acknowledged(job.id)
+            elif isinstance(parsed, ServiceInputRequired):
+                job = await self._require_service_job(db, session_id, parsed.data.job_id)
+                await InputService(db, out).open(
+                    session_id,
+                    job,
+                    request_id=parsed.data.request_id,
+                    message=parsed.data.message,
+                    fields=parsed.data.fields,
+                )
             elif isinstance(parsed, ServiceDisputeResponse):
                 session = await db.get(Session, session_id)
                 assert session is not None and session.agent_id is not None

@@ -49,7 +49,9 @@ JOB_CANCELLABLE: frozenset[JobStatus] = frozenset({J.CREATED, J.AWAITING_PAYMENT
 PHASE_COMMANDS: dict[SessionPhase, frozenset[str]] = {
     SessionPhase.STARTED: frozenset({"SEARCH_AGENT", "CONNECT_AGENT", "CLOSE"}),
     SessionPhase.CONNECTED: frozenset({"SERVICE_AGENT", "CLOSE"}),
-    SessionPhase.IN_JOB: frozenset({"SERVICE_AGENT", "ACCEPT", "DISPUTE", "CANCEL"}),
+    SessionPhase.IN_JOB: frozenset(
+        {"SERVICE_AGENT", "ACCEPT", "DISPUTE", "CANCEL", "PROVIDE_INPUT"}
+    ),
     SessionPhase.CLOSED: frozenset(),
 }
 

@@ -29,6 +29,7 @@ from app.notifications.sender import NotificationSender
 from app.outbox import OutboxWriter
 from app.payments.invoices import InvoiceService
 from app.sessions.errors import InvalidPhaseError, NotFoundError
+from app.sessions.inputs import InputService
 from app.sessions.outbound import Outbound
 from app.sessions.service import SessionService
 from app.sessions.states import JOB_CANCELLABLE, JOB_DONE_FOR_SESSION, JOB_MACHINE
@@ -94,6 +95,12 @@ def serialize_job(job: Job) -> dict[str, Any]:
     }
 
 
+# A form the agent is still waiting on can't be answered once the job is here
+_ENDS_INPUTS = frozenset(
+    {JobStatus.DELIVERED, JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.EXPIRED}
+)
+
+
 class JobService:
     """Job transitions; stage messages on `out` and commit, then `out.flush()`."""
 
@@ -136,6 +143,9 @@ class JobService:
         if not moved:
             return None
         job = await self.load(job_id)
+        if target in _ENDS_INPUTS:
+            reason = f"The job is {target.value.lower()}."
+            await InputService(self.db, self.out).cancel_for_job(job, reason)
         if target in JOB_DONE_FOR_SESSION:
             await self.sessions.release(job.session_id)
         return job

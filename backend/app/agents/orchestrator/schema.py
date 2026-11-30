@@ -123,6 +123,22 @@ class DisputeRequest(BaseMessage):
     data: DisputeRequestData
 
 
+class ProvideInputData(BaseModel):
+    """Payload of PROVIDE_INPUT: the user agent's values for an INPUT_REQUIRED form."""
+
+    request_id: str = Field(min_length=1, max_length=100)
+    values: dict[str, Any] = Field(default_factory=dict)
+    # True when it has every required value and wants them sent without asking
+    final: bool = False
+
+
+class ProvideInputRequest(BaseMessage):
+    """User agent → orchestrator: fill (part of) an agent's form (FE-06)."""
+
+    type: Literal["PROVIDE_INPUT"]
+    data: ProvideInputData
+
+
 # Union of all possible inbound messages from user agent
 UserAgentMessage = (
     SearchAgentRequest
@@ -132,6 +148,7 @@ UserAgentMessage = (
     | AcceptRequest
     | CancelRequest
     | DisputeRequest
+    | ProvideInputRequest
 )
 
 
@@ -523,6 +540,22 @@ class ServiceDisputeResponse(BaseModel):
     data: ServiceDisputeResponseData
 
 
+class ServiceInputRequiredData(BaseModel):
+    """Service agent → orchestrator: payload of INPUT_REQUIRED (protocol v2.1, FE-06)."""
+
+    request_id: str | None = Field(default=None, max_length=100)
+    job_id: str | None = None
+    message: str = Field(min_length=1, max_length=2000)
+    fields: dict[str, Any]
+
+
+class ServiceInputRequired(BaseModel):
+    """Service agent asks the user for details mid-job (a JSON Schema form)."""
+
+    type: Literal["INPUT_REQUIRED"]
+    data: ServiceInputRequiredData
+
+
 class ServiceCapabilityResponse(BaseModel):
     """Response from /capabilities endpoint (HTTP GET)"""
 
@@ -546,6 +579,7 @@ ServiceAgentResponseBody = (
     | ServiceFailed
     | ServiceCancelAck
     | ServiceDisputeResponse
+    | ServiceInputRequired
     | ServiceGenericResponse
 )
 
@@ -575,6 +609,7 @@ def parse_user_agent_message(raw: str) -> UserAgentMessage:
         "ACCEPT": AcceptRequest,
         "CANCEL": CancelRequest,
         "DISPUTE": DisputeRequest,
+        "PROVIDE_INPUT": ProvideInputRequest,
     }
 
     handler = type_map.get(msg_type)
@@ -596,6 +631,7 @@ def parse_service_agent_response(raw: dict[str, Any]) -> ServiceAgentResponseBod
         "FAILED": ServiceFailed,
         "CANCEL_ACK": ServiceCancelAck,
         "DISPUTE_RESPONSE": ServiceDisputeResponse,
+        "INPUT_REQUIRED": ServiceInputRequired,
     }
     model = typed.get(msg_type)
     if model is None:

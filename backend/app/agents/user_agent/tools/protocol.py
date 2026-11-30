@@ -213,3 +213,45 @@ class CloseSessionTool(_ProtocolTool):
             "success": bool(input["success"]),
         }
         return {}
+
+
+class ProvideInputTool(Tool):
+    """Fill an agent's form (INPUT_REQUIRED) with what the conversation says (FE-06)."""
+
+    name = "provide_input"
+    description = (
+        "Answer a service agent's INPUT_REQUIRED form with values you know from the "
+        "conversation. Never fill secret fields (passwords, keys): the user types those. "
+        "complete=true sends the answer at once and only works when every required field "
+        "is filled and none is secret; otherwise your values are shown to the user, who "
+        "checks and completes the form."
+    )
+    input_schema = _object(
+        {
+            "request_id": {"type": "string", "minLength": 1},
+            "values": {"type": "object"},
+            "complete": {"type": "boolean"},
+        },
+        ["request_id", "values"],
+    )
+
+    async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Send PROVIDE_INPUT (secret fields are refused here and by the orchestrator)."""
+        values = input.get("values") or {}
+        if not isinstance(values, dict):
+            return {"error": "values must be an object of field names to values."}
+        secret_words = ("password", "secret", "token", "api_key", "apikey")
+        risky = [k for k in values if any(w in k.lower() for w in secret_words)]
+        if risky:
+            return {"error": f"Don't fill secret fields ({', '.join(risky)}); the user types them."}
+        await self.agent.link.send(
+            {
+                "type": "PROVIDE_INPUT",
+                "data": {
+                    "request_id": input["request_id"],
+                    "values": values,
+                    "final": bool(input.get("complete")),
+                },
+            }
+        )
+        return {"status": "sent", "message": _SENT}

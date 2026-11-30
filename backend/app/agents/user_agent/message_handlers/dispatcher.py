@@ -5,6 +5,12 @@ from typing import TYPE_CHECKING, Any
 
 from app.agents.user_agent.message_handlers.connect_handler import ConnectHandler
 from app.agents.user_agent.message_handlers.error_handler import ErrorHandler
+from app.agents.user_agent.message_handlers.input_handler import (
+    InputAnsweredHandler,
+    InputCancelledHandler,
+    InputPrefilledHandler,
+    InputRequiredHandler,
+)
 from app.agents.user_agent.message_handlers.job_handlers import (
     JobDoneHandler,
     JobUpdateHandler,
@@ -41,6 +47,10 @@ _HANDLER_MAP: dict[str, Any] = {
     "JOB_DONE": JobDoneHandler,
     "SESSION_CLOSED": SessionClosedHandler,
     "ERROR": ErrorHandler,
+    "INPUT_REQUIRED": InputRequiredHandler,
+    "INPUT_PREFILLED": InputPrefilledHandler,
+    "INPUT_ANSWERED": InputAnsweredHandler,
+    "INPUT_CANCELLED": InputCancelledHandler,
 }
 
 

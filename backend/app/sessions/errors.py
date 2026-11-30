@@ -40,3 +40,21 @@ class ForbiddenError(SessionError):
 
     code = "forbidden"
     http_status = 403
+
+
+class InvalidInputSchemaError(SessionError):
+    """An agent's INPUT_REQUIRED schema is outside the allowed subset or limits."""
+
+    code = "INVALID_INPUT_SCHEMA"
+    http_status = 422
+
+
+class InvalidInputError(SessionError):
+    """Answers that don't match the request's schema; `fields` says which."""
+
+    code = "INVALID_INPUT"
+    http_status = 422
+
+    def __init__(self, message: str, fields: dict[str, str] | None = None) -> None:
+        super().__init__(message)
+        self.fields = fields or {}
