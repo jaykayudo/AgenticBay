@@ -25,6 +25,9 @@ stellar bootstrap-local       LOCAL with STELLAR_LOCAL_HORIZON: the test USDC is
 stellar open-accounts         (Re)open every Stellar platform and escrow account.
 stellar mint ADDRESS AMOUNT   LOCAL: the issuer pays AMOUNT USDC to ADDRESS.
 agents notify-missing-payout  Tell owners of ACTIVE agents without a READY payout address.
+agents approve AGENT_ID       Approve a PENDING listing (as the admin API does; audited as CLI).
+agents reject AGENT_ID --reason TEXT
+                              Reject a PENDING listing with the reason the owner sees.
 demo seed-marketplace         LOCAL and DEMO: add demo agents for the agents page (idempotent).
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
@@ -227,6 +230,42 @@ async def stellar_command(action: str, address: str = "", amount: str = "") -> i
         return 1
 
 
+async def agents_review(agent_id: str, *, approve: bool, reason: str) -> int:
+    """Approve or reject a PENDING listing from the CLI (until the admin console, Phase 18)."""
+    from app.admin import audit  # noqa: PLC0415
+    from app.services.review_service import (  # noqa: PLC0415
+        AgentReviewNotFoundError,
+        AgentReviewStateError,
+        ReviewService,
+    )
+
+    async with AsyncSessionLocal() as db:
+        try:
+            agent_uuid = uuid.UUID(agent_id)
+            service = ReviewService(db)
+            agent = await (
+                service.approve_agent(agent_uuid, None)
+                if approve
+                else service.reject_agent(agent_uuid, None, reason)
+            )
+        except (ValueError, AgentReviewNotFoundError, AgentReviewStateError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        audit.record(
+            db,
+            actor_id=None,
+            action="agent.approve" if approve else "agent.reject",
+            target_type="agent",
+            target_id=agent.id,
+            before={"status": "PENDING"},
+            after={"status": agent.status.value, "reason": reason or None, "via": "cli"},
+            ip=None,
+        )
+        await db.commit()
+    print(f"{agent.name}: {agent.status.value}")
+    return 0
+
+
 async def agents_notify_missing_payout() -> int:
     """Notify owners of ACTIVE agents with no payable chain (rollout of Phase 6, A1)."""
     count = 0
@@ -353,6 +392,10 @@ def _parser() -> argparse.ArgumentParser:
         wallet_cmd.add_argument("--count", type=int, default=5)
     agents_cmd = commands.add_parser("agents").add_subparsers(dest="action", required=True)
     agents_cmd.add_parser("notify-missing-payout")
+    agents_cmd.add_parser("approve").add_argument("agent_id")
+    reject_cmd = agents_cmd.add_parser("reject")
+    reject_cmd.add_argument("agent_id")
+    reject_cmd.add_argument("--reason", required=True)
     notifications_cmd = commands.add_parser("notifications").add_subparsers(
         dest="action", required=True
     )
@@ -403,6 +446,10 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
     if args.command == "wallets":
         return wallets_bootstrap(args.action, args.chain, args.count)
     if args.command == "agents":
+        if args.action in ("approve", "reject"):
+            return agents_review(
+                args.agent_id, approve=args.action == "approve", reason=getattr(args, "reason", "")
+            )
         return agents_notify_missing_payout()
     if args.command == "stellar":
         return stellar_command(
