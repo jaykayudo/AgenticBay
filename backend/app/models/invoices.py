@@ -80,7 +80,10 @@ class PayerKind(enum.StrEnum):
 
 class Invoice(BaseModel):
     __tablename__ = "invoices"
-    __table_args__ = (Index("ix_invoices_status_expires_at", "status", "expires_at"),)
+    __table_args__ = (
+        Index("ix_invoices_status_expires_at", "status", "expires_at"),
+        Index("ix_invoices_user_created", "user_id", "created_at"),
+    )
 
     job_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True

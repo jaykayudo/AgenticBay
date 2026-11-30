@@ -76,6 +76,7 @@ class Job(BaseModel):
         UniqueConstraint("session_id", "seq", name="uq_jobs_session_seq"),
         Index("ix_jobs_status_accept_deadline", "status", "accept_deadline"),
         Index("ix_jobs_status_deliver_deadline", "status", "deliver_deadline"),
+        Index("ix_jobs_buyer_created", "buyer_id", "created_at"),
     )
 
     session_id: Mapped[uuid.UUID] = mapped_column(

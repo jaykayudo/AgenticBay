@@ -86,6 +86,7 @@ class Transfer(Base):
     __table_args__ = (
         Index("ix_transfers_status_next_attempt", "status", "next_attempt_at"),
         Index("ix_transfers_source_status", "from_custody_wallet_id", "status"),
+        Index("ix_transfers_to_address_chain", "to_address", "chain"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

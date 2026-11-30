@@ -51,6 +51,7 @@ class ChainDeposit(Base):
         UniqueConstraint("chain", "tx_hash", "event_index", name="uq_chain_deposits_event"),
         Index("ix_chain_deposits_target", "chain", "to_address", "to_ref"),
         Index("ix_chain_deposits_match", "match_status", "confirmation"),
+        Index("ix_chain_deposits_wallet_time", "custody_wallet_id", "block_time"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
