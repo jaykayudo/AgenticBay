@@ -184,3 +184,57 @@ __all__ = [
     "SessionOrigin",
     "SessionPhase",
 ]
+
+
+class InputRequestStatus(enum.StrEnum):
+    """An agent's mid-job question (FE-06): open until answered or the job ends."""
+
+    OPEN = "OPEN"
+    ANSWERED = "ANSWERED"
+    CANCELLED = "CANCELLED"
+
+
+class InputAnsweredBy(enum.StrEnum):
+    """Who sent the answer: the user agent on its own, or the user."""
+
+    AGENT = "AGENT"
+    USER = "USER"
+
+
+class SessionInputRequest(BaseModel):
+    """A service agent's `INPUT_REQUIRED` (protocol v2.1): the form, what the user agent
+    prefilled, and the answer with secrets redacted. The real values only ever go to
+    the service agent (`INPUT_PROVIDED`)."""
+
+    __tablename__ = "session_input_requests"
+    __table_args__ = (
+        UniqueConstraint("session_id", "request_id", name="uq_session_input_request"),
+    )
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # The agent's id for the request (unique per session)
+    request_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    schema: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[InputRequestStatus] = mapped_column(
+        SAEnum(InputRequestStatus, name="input_request_status", create_type=True),
+        nullable=False,
+        default=InputRequestStatus.OPEN,
+    )
+    # Non-secret values the user agent filled in (shown to the user to check)
+    prefill: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    # The answer, with secret fields replaced by "••••"
+    values_redacted: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    answered_by: Mapped[InputAnsweredBy | None] = mapped_column(
+        SAEnum(InputAnsweredBy, name="input_answered_by", create_type=True), nullable=True
+    )
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)

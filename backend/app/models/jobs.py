@@ -152,6 +152,8 @@ class Job(BaseModel):
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The person's own words when they cancel (FE-09); sent to the agent with CANCEL
+    cancel_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancel_outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
     failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
