@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
       { source: "/marketplace", destination: "/agents", permanent: true },
       { source: "/marketplace/:path*", destination: "/agents/:path*", permanent: true },
       { source: "/dashboard", destination: "/user-dashboard/sessions", permanent: true },
+      // Refund emails before Phase 15 linked to /invoices/{id}
+      {
+        source: "/invoices/:id",
+        destination: "/user-dashboard/payments?invoice=:id",
+        permanent: false,
+      },
       { source: "/dashboard/:path*", destination: "/user-dashboard/:path*", permanent: true },
       { source: "/orchestrator", destination: "/user-dashboard/sessions", permanent: true },
       { source: "/jobs", destination: "/user-dashboard/jobs", permanent: true },

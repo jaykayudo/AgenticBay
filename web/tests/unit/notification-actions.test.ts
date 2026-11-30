@@ -25,8 +25,26 @@ describe("notification actions (D-121)", () => {
       label: "Review delivery",
       href: "/user-dashboard/sessions/s1",
     });
-    expect(actionFor({ type: "REFUND_HELD", data: { event: "refund_held" } })?.href).toBe(
-      "/user-dashboard/payments"
+  });
+
+  it("sends wallet and refund notices to their wallet, token or invoice (Phase 15)", () => {
+    const href = (data: Record<string, unknown>) => actionFor({ type: "SYSTEM", data })?.href;
+    expect(href({ event: "refund_held", invoice_id: "i1" })).toBe(
+      "/user-dashboard/payments?invoice=i1"
+    );
+    expect(href({ event: "refund_held" })).toBe("/user-dashboard/payments?status=refunds");
+    expect(href({ event: "refund_issued", invoice_id: "i2" })).toBe(
+      "/user-dashboard/payments?invoice=i2"
+    );
+    expect(href({ event: "withdrawal_completed", chain: "STELLAR", token: "USDC" })).toBe(
+      "/user-dashboard/wallet/stellar/usdc"
+    );
+    expect(href({ event: "withdrawal_failed" })).toBe("/user-dashboard/wallet");
+    expect(href({ event: "wallet_activated", chain: "SOLANA" })).toBe(
+      "/user-dashboard/wallet?chain=SOLANA"
+    );
+    expect(href({ event: "low_native_balance", chain: "ARC" })).toBe(
+      "/user-dashboard/wallet?chain=ARC"
     );
   });
 

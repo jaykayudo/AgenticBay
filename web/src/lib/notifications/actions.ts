@@ -18,6 +18,31 @@ const toSession =
     return session ? { label, href: `/user-dashboard/sessions/${session}` } : null;
   };
 
+const toInvoice =
+  (label: string): Resolver =>
+  (data) => {
+    const invoice = str(data.invoice_id);
+    return invoice ? { label, href: `/user-dashboard/payments?invoice=${invoice}` } : null;
+  };
+const toWallet =
+  (label: string): Resolver =>
+  (data) => {
+    const chain = str(data.chain);
+    return {
+      label,
+      href: chain ? `/user-dashboard/wallet?chain=${chain}` : "/user-dashboard/wallet",
+    };
+  };
+const toToken =
+  (label: string): Resolver =>
+  (data) => {
+    const chain = str(data.chain);
+    const token = str(data.token) ?? "USDC";
+    return chain
+      ? { label, href: `/user-dashboard/wallet/${chain.toLowerCase()}/${token.toLowerCase()}` }
+      : { label, href: "/user-dashboard/wallet" };
+  };
+
 const BY_EVENT: Record<string, Resolver> = {
   // Phase 14: the session chat holds the invoice, delivery and review cards
   invoice_generated: toSession("Pay invoice"),
@@ -26,11 +51,21 @@ const BY_EVENT: Record<string, Resolver> = {
   job_delivered: toSession("Review delivery"),
   acceptance_window_ending: toSession("Accept or dispute"),
   job_auto_accepted: toSession("Leave a review"),
+  // Phase 15: the Payments page, the wallet and its token pages
   refund_held: (data) =>
-    toSession("Add a refund address")(data) ?? {
+    toInvoice("Add a refund address")(data) ?? {
       label: "Add a refund address",
-      href: "/user-dashboard/payments",
+      href: "/user-dashboard/payments?status=refunds",
     },
+  refund_hold_ending: (data) => toInvoice("Add a refund address")(data),
+  refund_issued: toInvoice("View refund"),
+  refund_moved_to_support: toInvoice("View invoice"),
+  withdrawal_requested: toToken("View withdrawal"),
+  withdrawal_completed: toToken("View withdrawal"),
+  withdrawal_failed: toToken("View withdrawal"),
+  wallet_created: toWallet("Activate wallet"),
+  wallet_activated: toWallet("Open wallet"),
+  low_native_balance: toWallet("Add gas"),
   session_closed: toSession("Open session"),
   welcome: () => ({ label: "Complete your profile", href: "/profile" }),
   password_changed: () => ({ label: "Review sessions", href: "/settings?tab=security" }),
