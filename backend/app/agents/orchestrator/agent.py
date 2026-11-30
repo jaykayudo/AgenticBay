@@ -306,6 +306,24 @@ class OrchestratorAgent:
 
     # ── CONNECT_AGENT (one agent per session, D-25) ─────────────────────────────
 
+    async def connect_for_user(self, session_id: uuid.UUID, agent_id: uuid.UUID) -> bool:
+        """Start a session already connected to the agent the user picked (FE-28, D-93).
+
+        Success puts CONNECT first in the session's log (the user agent gets it when the
+        chat opens); failure leaves an ERROR saying why. Never raises.
+        """
+        message = ConnectAgentRequest(type="CONNECT_AGENT", data={"agent_id": str(agent_id)})  # type: ignore[arg-type]
+        try:
+            await self._connect(session_id, message)
+        except SessionError as exc:
+            await self._error(session_id, exc.code, exc.message)
+            return False
+        except Exception:
+            logger.exception("Connecting session %s to agent %s failed", session_id, agent_id)
+            await self._error(session_id, "agent_unavailable", "The agent couldn't be reached.")
+            return False
+        return True
+
     async def _connect(self, session_id: uuid.UUID, message: ConnectAgentRequest) -> None:
         agent_id = _uuid(message.data.agent_id)
         async with self.session_factory() as db:
@@ -357,6 +375,27 @@ class OrchestratorAgent:
                 await SessionService(db, out).unbind_agent(session_id)
             raise AgentUnavailableError("The agent didn't accept the connection.")
 
+        await self._announce_connect(session_id, agent_id, capabilities.message, chains)
+
+    async def connect_without_handshake(self, session_id: uuid.UUID, agent_id: uuid.UUID) -> None:
+        """LOCAL and DEMO only (the dev session routes): bind the agent and send CONNECT
+        from its listed actions, skipping the health check, capabilities and /connect.
+        The test or demo then plays the agent through `handle_service_message`."""
+        async with self.session_factory() as db:
+            agent = await agent_for_connect(db, agent_id)
+            if agent is None or agent.status != AgentStatus.ACTIVE:
+                raise AgentUnavailableError("This agent isn't available in the marketplace.")
+            chains = [c.value for c in await payable_chains(db, agent_id)]
+            description = agent.description
+        async with self._uow() as (db, out):
+            if not await SessionService(db, out).bind_agent(session_id, agent_id):
+                raise InvalidPhaseError("This session already has an agent.")
+        await self._announce_connect(session_id, agent_id, description, chains)
+
+    async def _announce_connect(
+        self, session_id: uuid.UUID, agent_id: uuid.UUID, capabilities: str, chains: list[str]
+    ) -> None:
+        """CONNECT to the user agent: the agent's actions, chains and payment options."""
         async with self._uow() as (db, out):
             session = await SessionService(db, out).load(session_id)
             options = await payment_options(db, session)
@@ -386,7 +425,7 @@ class OrchestratorAgent:
                 "CONNECT",
                 {
                     "agent_id": str(agent_id),
-                    "capabilities": capabilities.message,
+                    "capabilities": capabilities,
                     "actions": actions,
                     "payable_chains": chains,
                     "payment_options": options,
