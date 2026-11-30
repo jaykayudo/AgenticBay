@@ -214,7 +214,7 @@ class OrchestratorAgent:
         elif isinstance(message, CancelRequest):
             async with self._uow() as (db, out):
                 job = await self._job_for_command(db, session_id, message.data.job_id, "CANCEL")
-                await JobService(db, out).request_cancel(job.id)
+                await JobService(db, out).request_cancel(job.id, message.data.reason)
         elif isinstance(message, DisputeRequest):
             async with self._uow() as (db, out):
                 job = await self._job_for_command(db, session_id, message.data.job_id, "DISPUTE")

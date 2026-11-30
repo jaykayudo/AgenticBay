@@ -89,6 +89,7 @@ def serialize_job(job: Job) -> dict[str, Any]:
         "cancelledAt": _iso(job.cancelled_at),
         "cancelReason": job.cancel_reason,
         "cancelOutcome": job.cancel_outcome,
+        "cancelNote": job.cancel_note,
         "failedAt": _iso(job.failed_at),
         "failureReason": job.failure_reason,
         "createdAt": _iso(job.created_at),
@@ -300,12 +301,13 @@ class JobService:
 
     # ── Cancel (D-52 and the cancel policy) ──────────────────────────────────────
 
-    async def request_cancel(self, job_id: uuid.UUID) -> Job:
-        """The user cancels.
+    async def request_cancel(self, job_id: uuid.UUID, note: str | None = None) -> Job:
+        """The user cancels, optionally saying why (`note`, FE-09).
 
         - before IN_PROGRESS: cancelled at once, everything refunded
-        - IN_PROGRESS: the agent is asked (CANCEL); a CANCEL_ACK within
-          `jobs.cancel_ack_seconds` refunds the service fee, silence refunds nothing
+        - IN_PROGRESS: the agent is asked (CANCEL, with the note as `reason`); a
+          CANCEL_ACK within `jobs.cancel_ack_seconds` refunds the service fee, silence
+          refunds nothing
         - from DELIVERED on: INVALID_PHASE (D-52)
         """
         job = await self.load(job_id)
@@ -313,6 +315,9 @@ class JobService:
             raise InvalidPhaseError(
                 "This job can't be cancelled any more: once delivered, accept or dispute it."
             )
+        if note and not job.cancel_note:
+            job.cancel_note = note.strip()[:500]
+            await self.db.flush()
         if job.status in (J.CREATED, J.AWAITING_PAYMENT):
             cancelled = await self._cancel(
                 job_id,
@@ -327,9 +332,10 @@ class JobService:
             return job  # already asked; waiting for the agent
         job.cancel_requested_at = datetime.now(UTC)
         await self.db.flush()
-        await self.out.to_service(
-            job.session_id, {"type": "CANCEL", "data": {"job_id": str(job.id)}}, job_id=job.id
-        )
+        cancel: dict[str, Any] = {"job_id": str(job.id)}
+        if job.cancel_note:
+            cancel["reason"] = job.cancel_note
+        await self.out.to_service(job.session_id, {"type": "CANCEL", "data": cancel}, job_id=job.id)
         await self._update(job, cancelPending=True)
         return job
 

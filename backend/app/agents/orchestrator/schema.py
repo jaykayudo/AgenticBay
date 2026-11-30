@@ -100,11 +100,17 @@ class AcceptRequest(BaseMessage):
     data: JobRef
 
 
+class CancelRequestData(JobRef):
+    """Payload of CANCEL: the job, and the user's reason if they gave one (FE-09)."""
+
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class CancelRequest(BaseMessage):
     """User agent → orchestrator: cancel a job that isn't delivered yet (D-52)."""
 
     type: Literal["CANCEL"]
-    data: JobRef
+    data: CancelRequestData
 
 
 class DisputeRequestData(BaseModel):
@@ -385,7 +391,7 @@ class ServiceAgentInvokeRequest(BaseModel):
     command and arguments come from the user agent's SERVICE_AGENT request
     or from orchestrator internal logic (e.g. payment_confirmed).
 
-    Protocol notices go the other way as {"type", "data"}: CANCEL {job_id},
+    Protocol notices go the other way as {"type", "data"}: CANCEL {job_id, reason?},
     PAYMENT_CONFIRMED {invoice_id, job_id} (start work), PRINCIPAL_RELEASED
     {invoice_id, job_id, amount, principal, network_fee, tx_hash, ...} (a funded
     job's principal reached the payout address: funded work may start),

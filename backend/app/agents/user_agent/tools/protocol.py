@@ -161,7 +161,13 @@ class CancelJobTool(_ProtocolTool):
         "everything is refunded; while the agent works, the service fee is refunded only "
         "if the agent confirms. A delivered job can't be cancelled: accept or dispute it."
     )
-    input_schema = _object({"job_id": {"type": "string"}}, ["job_id"])
+    input_schema = _object(
+        {
+            "job_id": {"type": "string"},
+            "reason": {"type": "string", "maxLength": 500, "description": "The user's reason"},
+        },
+        ["job_id"],
+    )
 
 
 class DisputeJobTool(_ProtocolTool):
