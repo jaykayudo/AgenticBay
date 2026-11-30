@@ -76,6 +76,14 @@ class AgentValidator:
             health = self._require_healthy(await probe.check_health())
         return AgentPrecheckResult(base_url=normalized, health=health)
 
+    async def fetch_capabilities(self, base_url: str, orchestrator_key: str) -> dict[str, Any]:
+        """GET /capabilities with the listing's key (the actions refresh, FE-22)."""
+        async with self._probe(normalize_base_url(base_url), orchestrator_key) as probe:
+            result = await probe.fetch_capabilities()
+        if not result.ok or result.capabilities is None:
+            raise AgentValidationError(result.reason or "GET /capabilities failed.")
+        return result.capabilities
+
     async def verify(self, base_url: str, orchestrator_key: str) -> AgentVerificationResult:
         """Full check with the listing's orchestrator key, as the runtime talks to the agent."""
         normalized = normalize_base_url(base_url)

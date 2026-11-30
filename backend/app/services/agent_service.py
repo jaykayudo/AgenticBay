@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
+from app.models.jobs import Job
 from app.models.users import User
 from app.payments.payout import (
     PayoutAddressError,
@@ -36,6 +38,7 @@ from app.services.capabilities import (
     parse_capabilities,
     sync_actions,
 )
+from app.sessions.states import JOB_OPEN
 
 
 class AgentServiceError(Exception):
@@ -112,10 +115,10 @@ class AgentService:
         self.image_storage = image_storage or ProfileImageStorage()
 
     async def list_owner_agents(self, owner: User) -> list[Agent]:
-        """The owner's agents, newest first, with their actions."""
+        """The owner's agents (not deleted), newest first, with their actions."""
         result = await self.db.execute(
             select(Agent)
-            .where(Agent.owner_id == owner.id)
+            .where(Agent.owner_id == owner.id, Agent.deleted_at.is_(None))
             .options(selectinload(Agent.actions))
             .order_by(Agent.created_at.desc())
         )
@@ -255,12 +258,56 @@ class AgentService:
         return updated_agent
 
     async def delete_agent(self, owner: User, agent_id: uuid.UUID) -> None:
-        """Delete the owner's agent and its search index row."""
+        """Soft-delete the owner's agent (Phase 16): it leaves search and the owner's
+        lists, its payout addresses are retired, and its jobs and payouts stay as history.
+        Refused while any of its jobs is still open."""
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
+        open_job = await self.db.scalar(
+            select(Job.id).where(Job.agent_id == agent.id, Job.status.in_(JOB_OPEN)).limit(1)
+        )
+        if open_job is not None:
+            raise AgentStateError(
+                "This agent has jobs in progress: finish or cancel them before deleting it."
+            )
+        now = datetime.now(UTC)
+        agent.deleted_at = now
+        agent.status = AgentStatus.PAUSED
+        for payout in await active_addresses(self.db, agent.id):
+            payout.replaced_at = now
         await self.index_service.remove(agent.id)
-        await self.db.delete(agent)
         await self.db.flush()
+
+    async def refresh_capabilities(self, owner: User, agent_id: uuid.UUID) -> dict[str, Any]:
+        """Fetch GET /capabilities again, check it as at verify (accepted chains, funding
+        against the tier) and sync the actions (FE-22, D-63). The status doesn't change.
+        Returns what changed: `{added, changed: [{name, fields}], removed}`."""
+        agent = await self.get_agent(agent_id)
+        self._ensure_owner(agent, owner)
+        before = {a.name: _action_snapshot(a) for a in agent.actions if a.is_active}
+        document = await self.validator.fetch_capabilities(
+            agent.base_url, agent.orchestrator_api_key
+        )
+        await self.apply_capabilities(agent, document)
+        if agent.status == AgentStatus.ACTIVE:
+            await self.index_service.sync_status(agent)
+        refreshed = await self._get_agent_with_actions(agent.id)
+        assert refreshed is not None
+        await self.db.refresh(refreshed, ["actions"])
+        after = {a.name: _action_snapshot(a) for a in refreshed.actions if a.is_active}
+        changed = [
+            {
+                "name": name,
+                "fields": sorted(k for k in after[name] if after[name][k] != before[name].get(k)),
+            }
+            for name in sorted(before.keys() & after.keys())
+            if after[name] != before[name]
+        ]
+        return {
+            "added": sorted(after.keys() - before.keys()),
+            "changed": changed,
+            "removed": sorted(before.keys() - after.keys()),
+        }
 
     async def verify_agent(self, owner: User, agent_id: uuid.UUID) -> Agent:
         """Run the full onboarding check with the listing's key; DRAFT → PENDING on success."""
@@ -355,7 +402,9 @@ class AgentService:
 
     async def _get_agent_with_actions(self, agent_id: uuid.UUID) -> Agent | None:
         result = await self.db.execute(
-            select(Agent).where(Agent.id == agent_id).options(selectinload(Agent.actions))
+            select(Agent)
+            .where(Agent.id == agent_id, Agent.deleted_at.is_(None))
+            .options(selectinload(Agent.actions))
         )
         return result.scalar_one_or_none()
 
@@ -369,3 +418,16 @@ class AgentService:
     def _ensure_owner(self, agent: Agent, owner: User) -> None:
         if agent.owner_id != owner.id:
             raise AgentOwnershipError("Only the agent owner can perform this action.")
+
+
+def _action_snapshot(action: AgentAction) -> dict[str, Any]:
+    """What an action's refresh can change (to report the diff)."""
+    return {
+        "description": action.description,
+        "pricing": action.pricing,
+        "acceptedPayment": action.accepted_payment,
+        "maxDurationMinutes": action.max_duration_minutes,
+        "funding": action.funding,
+        "inputSchema": action.input_schema,
+        "outputSchema": action.output_schema,
+    }
