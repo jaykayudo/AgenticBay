@@ -25,6 +25,7 @@ stellar bootstrap-local       LOCAL with STELLAR_LOCAL_HORIZON: the test USDC is
 stellar open-accounts         (Re)open every Stellar platform and escrow account.
 stellar mint ADDRESS AMOUNT   LOCAL: the issuer pays AMOUNT USDC to ADDRESS.
 agents notify-missing-payout  Tell owners of ACTIVE agents without a READY payout address.
+demo seed-marketplace         LOCAL and DEMO: add demo agents for the agents page (idempotent).
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
 admin create EMAIL --role R [--password-stdin]
@@ -72,6 +73,7 @@ from app.payments.keys.rotation import rotate_master_key
 from app.payments.payout import payable_chains
 from app.payments.registry import ChainConfigError, ChainUnavailableError
 from app.services.agent_index_service import RESYNC_ALL_STATUSES, reindex_embeddings
+from app.services.demo_seed import SeedRefusedError, seed_marketplace
 
 
 async def reindex_status() -> int:
@@ -308,6 +310,18 @@ async def admin_change(action: str, email: str, role: str | None = None) -> int:
     return 0
 
 
+async def demo_seed_marketplace() -> int:
+    """Add the demo agents (LOCAL and DEMO only)."""
+    try:
+        async with AsyncSessionLocal() as db:
+            added = await seed_marketplace(db)
+    except SeedRefusedError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    print(f"added {added} demo agents")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
@@ -360,6 +374,8 @@ def _parser() -> argparse.ArgumentParser:
     mint_cmd = stellar_cmd.add_parser("mint")
     mint_cmd.add_argument("address")
     mint_cmd.add_argument("amount")
+    demo_cmd = commands.add_parser("demo").add_subparsers(dest="action", required=True)
+    demo_cmd.add_parser("seed-marketplace")
     outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
     outbox_cmd.add_parser("failed")
     retry_cmd = outbox_cmd.add_parser("retry")
@@ -392,6 +408,8 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
         return stellar_command(
             args.action, getattr(args, "address", ""), getattr(args, "amount", "")
         )
+    if args.command == "demo":
+        return demo_seed_marketplace()
     if args.command == "outbox":
         return outbox_failed() if args.action == "failed" else outbox_retry(args.event_id)
     if args.action == "list":
