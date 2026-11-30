@@ -231,10 +231,100 @@ async def ensure_can_spend(db: AsyncSession, wallet: UserPlatformWallet, amount_
         )
 
 
+MEMO_ID_MAX = 2**64 - 1
+MEMO_TEXT_MAX_BYTES = 28
+
+
+def withdrawal_memo(chain: Chain, to_ref: str | None) -> str | None:
+    """A withdrawal's memo, checked (FE-31): Stellar only; a memo id (digits, a
+    64-bit number) or a text memo of at most 28 bytes. None when not given."""
+    if to_ref is None or not to_ref.strip():
+        return None
+    if chain != Chain.STELLAR:
+        raise WalletError("MEMO_NOT_SUPPORTED", "Only Stellar withdrawals take a memo.", 422)
+    memo = to_ref.strip()
+    if memo.isdigit():
+        if int(memo) > MEMO_ID_MAX:
+            raise WalletError("INVALID_MEMO", "A memo id is at most 18446744073709551615.", 422)
+        return str(int(memo))
+    if len(memo.encode()) > MEMO_TEXT_MAX_BYTES:
+        raise WalletError(
+            "INVALID_MEMO", f"A text memo is at most {MEMO_TEXT_MAX_BYTES} bytes.", 422
+        )
+    return memo
+
+
+async def daily_withdrawal(db: AsyncSession, user: User, chain: Chain) -> tuple[int | None, int]:
+    """The chain's daily USDC withdrawal limit (None: no limit) and what the user
+    withdrew in the last 24 hours, both in base units."""
+    usdc = get_gateway(chain).config.usdc
+    limits = await platform_settings.get(db, WALLETS_WITHDRAW_DAILY_LIMIT)
+    limit = (limits.get(chain.value) or {}).get(usdc.symbol.value)
+    since = datetime.now(UTC) - timedelta(days=1)
+    used = await db.scalar(
+        select(func.coalesce(func.sum(Transfer.amount_base), 0)).where(
+            Transfer.user_id == user.id,
+            Transfer.kind == TransferKind.WITHDRAWAL,
+            Transfer.chain == chain,
+            Transfer.status != TransferStatus.CANCELLED,
+            Transfer.created_at >= since,
+        )
+    )
+    return (int(limit) if limit is not None else None), int(used or 0)
+
+
+async def withdraw_check(
+    db: AsyncSession, user: User, wallet: UserPlatformWallet, to_address: str | None
+) -> dict[str, Any]:
+    """What the withdraw form checks as the user types: spendable, the daily limit
+    left, gas, and whether the destination can receive USDC. Nothing is reserved."""
+    gateway = get_gateway(wallet.chain)
+    usdc = gateway.config.usdc
+    limit, used = await daily_withdrawal(db, user, wallet.chain)
+    available = max(await spendable(db, wallet.custody_wallet_id, usdc.symbol.value), 0)
+    if _native_shares_token(wallet.chain):
+        available = max(available - await min_native(db, wallet.chain), 0)
+    address: dict[str, Any] | None = None
+    if to_address:
+        try:
+            destination = gateway.addresses.validate(to_address)
+        except AddressFormatError as exc:
+            address = {"valid": False, "ready": False, "detail": str(exc)}
+        else:
+            if destination == wallet.custody_wallet.address:
+                address = {"valid": False, "ready": False, "detail": "That's this wallet."}
+            else:
+                readiness = await gateway.addresses.check_can_receive(db, destination, usdc)
+                address = {
+                    "valid": True,
+                    "ready": readiness.status == ReadinessStatus.READY,
+                    "detail": readiness.detail or None,
+                }
+    return {
+        "token": usdc.symbol.value,
+        "spendable": format_amount(Money(available, usdc)),
+        "dailyLimit": format_amount(Money(limit, usdc)) if limit is not None else None,
+        "dailyLeft": format_amount(Money(max(limit - used, 0), usdc))
+        if limit is not None
+        else None,
+        "gas": await gas_status(db, wallet),
+        "active": wallet.activation_status == ActivationStatus.ACTIVE,
+        "memo": wallet.chain == Chain.STELLAR,
+        "address": address,
+    }
+
+
 async def withdraw(
-    db: AsyncSession, user: User, wallet_id: uuid.UUID, *, to_address: str, amount: str
+    db: AsyncSession,
+    user: User,
+    wallet_id: uuid.UUID,
+    *,
+    to_address: str,
+    amount: str,
+    to_ref: str | None = None,
 ) -> Transfer:
-    """A WITHDRAWAL transfer, checked and held under a lock on the wallet (GAP-WAL-08)."""
+    """A WITHDRAWAL transfer, checked and held under a lock on the wallet (GAP-WAL-08).
+    `to_ref` is a Stellar memo (FE-31), sent with the payment."""
     wallet = await db.scalar(
         select(UserPlatformWallet)
         .where(UserPlatformWallet.id == wallet_id, UserPlatformWallet.user_id == user.id)
@@ -256,24 +346,14 @@ async def withdraw(
         raise WalletError("INVALID_AMOUNT", str(exc), 422) from exc
     if money.amount_base <= 0:
         raise WalletError("INVALID_AMOUNT", "Withdraw a positive amount.", 422)
+    memo = withdrawal_memo(wallet.chain, to_ref)
     readiness = await gateway.addresses.check_can_receive(db, destination, usdc)
     if readiness.status != ReadinessStatus.READY:
         raise WalletError("ADDRESS_NOT_READY", readiness.detail, 422)
 
-    limits = await platform_settings.get(db, WALLETS_WITHDRAW_DAILY_LIMIT)
-    limit = (limits.get(wallet.chain.value) or {}).get(usdc.symbol.value)
+    limit, today = await daily_withdrawal(db, user, wallet.chain)
     if limit is not None:
-        since = datetime.now(UTC) - timedelta(days=1)
-        today = await db.scalar(
-            select(func.coalesce(func.sum(Transfer.amount_base), 0)).where(
-                Transfer.user_id == user.id,
-                Transfer.kind == TransferKind.WITHDRAWAL,
-                Transfer.chain == wallet.chain,
-                Transfer.status != TransferStatus.CANCELLED,
-                Transfer.created_at >= since,
-            )
-        )
-        if int(today or 0) + money.amount_base > int(limit):
+        if today + money.amount_base > limit:
             raise WalletError(
                 "DAILY_LIMIT",
                 f"That's over the daily withdrawal limit of "
@@ -305,7 +385,7 @@ async def withdraw(
         source=source,
         token=usdc.symbol.value,
         to_address=destination,
-        to_ref=None,
+        to_ref=memo,
         amount_base=money.amount_base,
         idempotency_key=f"withdrawal:{uuid.uuid4()}",
         ledger_type=LedgerTxType.WITHDRAWAL,
@@ -353,6 +433,7 @@ async def serialize_wallet(db: AsyncSession, wallet: UserPlatformWallet) -> dict
 __all__ = [
     "WalletError",
     "create",
+    "daily_withdrawal",
     "ensure_can_spend",
     "gas_status",
     "min_native",
@@ -361,4 +442,6 @@ __all__ = [
     "serialize_wallet",
     "warn_low_gas",
     "withdraw",
+    "withdraw_check",
+    "withdrawal_memo",
 ]

@@ -171,6 +171,22 @@ async def test_a_fee_bumped_payment_is_sent_once(
     )
 
 
+async def test_a_payment_carries_a_memo_id_or_a_text_memo(
+    db: AsyncSession, horizon: FakeHorizon, stellar: Any
+) -> None:
+    """FE-31: digits go as a memo id (escrow muxed ids, exchange ids), text as a text memo."""
+    source = await stellar.wallets.create_wallet(db, label="user")
+    horizon.accounts[source.address].lines[USDC] = usdc("10")
+    to = await payee(horizon)
+    money = Money(10_000_000, stellar.config.usdc)
+
+    by_id = await stellar.transfers.send(db, source, to, "4242", money, "withdrawal:a")
+    by_text = await stellar.transfers.send(db, source, to, "acct 7 ref", money, "withdrawal:b")
+
+    memos = {horizon.transactions[r.tx_hash]["memo"] for r in (by_id, by_text)}
+    assert memos == {4242, "acct 7 ref"}
+
+
 async def test_a_crash_after_horizon_accepted_never_pays_twice(
     db: AsyncSession, horizon: FakeHorizon, stellar: Any
 ) -> None:

@@ -165,7 +165,9 @@ class FakeHorizon:
             "ledger": next(self._ledger),
             "successful": ok,
             "fee_charged": str(inner.transaction.fee),
-            "memo": getattr(inner.transaction.memo, "memo_id", None),
+            "memo": getattr(inner.transaction.memo, "memo_id", None)
+            or (getattr(inner.transaction.memo, "memo_text", b"") or b"").decode()
+            or None,
         }
         if not ok:
             failed = "tx_fee_bump_inner_failed" if fee_source else "tx_failed"

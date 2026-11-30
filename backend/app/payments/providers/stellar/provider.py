@@ -141,6 +141,7 @@ class StellarSigner:
         add_operations: Any,
         *,
         memo_id: int | None = None,
+        memo_text: str | None = None,
     ) -> TransactionEnvelope:
         """One transaction from `address` at its next sequence, signed with `key_id`."""
         account = await self.horizon.account(address)
@@ -154,6 +155,8 @@ class StellarSigner:
         add_operations(builder)
         if memo_id is not None:
             builder.add_id_memo(memo_id)
+        elif memo_text:
+            builder.add_text_memo(memo_text)
         builder.add_time_bounds(0, 0)  # no expiry: a stored envelope stays resubmittable
         inner = builder.build()
         await self.sign(db, inner, key_id, address)
@@ -166,12 +169,18 @@ class StellarSigner:
         add_operations: Any,
         *,
         memo_id: int | None = None,
+        memo_text: str | None = None,
         fee_payer: CustodyWalletRef | None = None,
     ) -> tuple[TransactionEnvelope | FeeBumpTransactionEnvelope, TransactionEnvelope, int]:
         """A signed envelope (fee-bumped when `fee_payer` is another account), the
         inner transaction, and its sequence number."""
         inner = await self.build_with_key(
-            db, source.address, await self.key_for(db, source.id), add_operations, memo_id=memo_id
+            db,
+            source.address,
+            await self.key_for(db, source.id),
+            add_operations,
+            memo_id=memo_id,
+            memo_text=memo_text,
         )
         if fee_payer is None or fee_payer.address == source.address:
             return inner, inner, inner.transaction.sequence
@@ -319,7 +328,8 @@ class StellarTransfers(TransferService):
         idempotency_key: str,
         fee_payer: CustodyWalletRef | None = None,
     ) -> TransferRef:
-        """A payment of `money` (to `to_address`, with a memo id if `to_ref`)."""
+        """A payment of `money` to `to_address`. `to_ref` is the memo: a memo id when it
+        is digits (escrow muxed ids, exchange deposit ids), else a text memo (FE-31)."""
         amount = format_amount(money)
         asset = asset_of(money.token)
         return await self._execute(
@@ -327,7 +337,8 @@ class StellarTransfers(TransferService):
             idempotency_key,
             from_wallet,
             lambda builder: builder.append_payment_op(to_address, asset, amount),
-            memo_id=int(to_ref) if to_ref else None,
+            memo_id=int(to_ref) if to_ref.isdigit() else None,
+            memo_text=to_ref if to_ref and not to_ref.isdigit() else None,
             fee_payer=fee_payer,
         )
 
@@ -351,6 +362,7 @@ class StellarTransfers(TransferService):
         add_operations: Any,
         *,
         memo_id: int | None = None,
+        memo_text: str | None = None,
         fee_payer: CustodyWalletRef | None = None,
     ) -> TransferRef:
         row = await self._row(db, key)
@@ -358,7 +370,7 @@ class StellarTransfers(TransferService):
             await self._settle_or_resubmit(db, row)
             return self._ref(row)
         envelope, inner, sequence = await self.signer.build(
-            db, source, add_operations, memo_id=memo_id, fee_payer=fee_payer
+            db, source, add_operations, memo_id=memo_id, memo_text=memo_text, fee_payer=fee_payer
         )
         if row is None:
             row = StellarTransaction(id=uuid.uuid4(), idempotency_key=key, attempt=1)
