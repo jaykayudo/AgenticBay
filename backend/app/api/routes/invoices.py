@@ -41,6 +41,12 @@ from app.payments.pay import PaymentActor, PaymentAuthorizationService
 from app.payments.platform_wallets import WalletError
 from app.payments.refunds import RefundService
 from app.payments.registry import get_gateway
+from app.schemas.sessions import (
+    InvoiceDetailRead,
+    InvoiceRead,
+    PayInvoiceRead,
+    PaymentRequestRead,
+)
 from app.sessions.errors import SessionError
 from app.sessions.service import SessionService
 
@@ -108,7 +114,7 @@ async def invoice_detail(db: AsyncSession, invoice: Invoice) -> dict[str, Any]:
     }
 
 
-@router.get("/invoices/{invoice_id}")
+@router.get("/invoices/{invoice_id}", response_model=InvoiceDetailRead)
 async def get_invoice(
     invoice_id: uuid.UUID,
     user: User = Depends(get_caller_user),
@@ -118,7 +124,7 @@ async def get_invoice(
     return await invoice_detail(db, await _own_invoice(db, invoice_id, user))
 
 
-@router.get("/sessions/{session_id}/invoices")
+@router.get("/sessions/{session_id}/invoices", response_model=list[InvoiceRead])
 async def list_session_invoices(
     session_id: uuid.UUID,
     user: User = Depends(get_caller_user),
@@ -135,7 +141,7 @@ async def list_session_invoices(
     return [serialize_invoice(i) for i in rows]
 
 
-@router.post("/invoices/{invoice_id}/payment-hint")
+@router.post("/invoices/{invoice_id}/payment-hint", response_model=InvoiceDetailRead)
 async def payment_hint(
     invoice_id: uuid.UUID,
     payload: PaymentHintRequest | None = None,
@@ -173,7 +179,7 @@ def _actor(request: Request) -> PaymentActor:
     return PaymentActor.USER_UI
 
 
-@router.post("/invoices/{invoice_id}/pay", status_code=202)
+@router.post("/invoices/{invoice_id}/pay", status_code=202, response_model=PayInvoiceRead)
 async def pay_invoice(
     invoice_id: uuid.UUID,
     request: Request,
@@ -199,7 +205,7 @@ async def pay_invoice(
     }
 
 
-@router.get("/invoices/{invoice_id}/payment-request")
+@router.get("/invoices/{invoice_id}/payment-request", response_model=PaymentRequestRead)
 async def payment_request(
     invoice_id: uuid.UUID,
     address: str | None = Query(default=None, description="The connected wallet paying"),
@@ -237,7 +243,7 @@ async def payment_request(
     }
 
 
-@router.put("/invoices/{invoice_id}/refund-address")
+@router.put("/invoices/{invoice_id}/refund-address", response_model=InvoiceDetailRead)
 async def confirm_refund_address(
     invoice_id: uuid.UUID,
     payload: RefundAddressRequest,
