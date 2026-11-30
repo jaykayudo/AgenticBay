@@ -1,23 +1,28 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
 from app.auth.jwt import AccessTokenPayload
-from app.models.agents import Agent, AgentStatus, new_orchestrator_key
+from app.dashboard.analytics import AnalyticsRangeError, Granularity
+from app.models.agents import Agent, AgentStatus, AgentTier, new_orchestrator_key
 from app.models.invoices import Invoice
 from app.models.transfers import PAYOUT_KINDS, Transfer
 from app.models.users import User, UserStatus
+from app.owner import tier_reviews
+from app.owner.analytics import agent_analytics
+from app.owner.scope import OwnerNotFoundError, owned_agent
+from app.owner.tier_reviews import TierReviewError
 from app.payments.payout import (
     PayoutAddressError,
     active_addresses,
@@ -37,6 +42,15 @@ from app.schemas.agents import (
     AgentUpdateRequest,
     AgentValidateRequest,
 )
+from app.schemas.dashboard import TransferRead
+from app.schemas.owner import (
+    AgentAnalyticsRead,
+    CapabilitiesRefreshRead,
+    PayoutAddressList,
+    PayoutAddressRead,
+    TierReviewRead,
+)
+from app.schemas.sessions import DisputeRead
 from app.services.agent_index_service import AgentVectorIndexError
 from app.services.agent_service import (
     AgentConflictError,
@@ -69,6 +83,9 @@ class AgentActionRead(APIModel):
     price_usdc: Decimal | None = Field(alias="priceUsdc")
     is_active: bool = Field(alias="isActive")
     funding: dict[str, Any] | None = None
+    pricing: dict[str, Any] | None = None
+    accepted_payment: list[dict[str, Any]] | None = Field(default=None, alias="acceptedPayment")
+    max_duration_minutes: int | None = Field(default=None, alias="maxDurationMinutes")
 
 
 class AgentRead(APIModel):
@@ -177,6 +194,9 @@ def serialize_agent(agent: Agent, *, include_orchestrator_key: bool = False) -> 
                 priceUsdc=action.price,
                 isActive=action.is_active,
                 funding=action.funding,
+                pricing=action.pricing,
+                acceptedPayment=action.accepted_payment,
+                maxDurationMinutes=action.max_duration_minutes,
             )
             for action in agent.actions
         ],
@@ -289,7 +309,7 @@ class DisputeResponseRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 
-@router.post("/{agent_id}/disputes/{dispute_id}/response")
+@router.post("/{agent_id}/disputes/{dispute_id}/response", response_model=DisputeRead)
 async def respond_to_dispute(
     agent_id: UUID,
     dispute_id: UUID,
@@ -403,7 +423,7 @@ def _payout_error(exc: PayoutAddressError) -> HTTPException:
     )
 
 
-@router.get("/{agent_id}/payout-addresses")
+@router.get("/{agent_id}/payout-addresses", response_model=PayoutAddressList)
 async def list_payout_addresses(
     agent_id: UUID,
     history: bool = False,
@@ -419,7 +439,7 @@ async def list_payout_addresses(
     }
 
 
-@router.get("/{agent_id}/payouts")
+@router.get("/{agent_id}/payouts", response_model=list[TransferRead])
 async def list_payouts(
     agent_id: UUID,
     limit: int = 100,
@@ -438,7 +458,11 @@ async def list_payouts(
     return [serialize_transfer(t) for t in rows]
 
 
-@router.post("/{agent_id}/payout-addresses", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{agent_id}/payout-addresses",
+    status_code=status.HTTP_201_CREATED,
+    response_model=PayoutAddressRead,
+)
 async def add_payout_address(
     agent_id: UUID,
     payload: PayoutAddressCreate,
@@ -463,7 +487,7 @@ async def add_payout_address(
     return serialize_payout_address(payout)
 
 
-@router.put("/{agent_id}/payout-addresses/{payout_id}")
+@router.put("/{agent_id}/payout-addresses/{payout_id}", response_model=PayoutAddressRead)
 async def replace_payout_address(
     agent_id: UUID,
     payout_id: UUID,
@@ -507,7 +531,22 @@ async def delete_payout_address(
     return Response(status_code=204)
 
 
-@router.post("/{agent_id}/payout-addresses/{payout_id}/recheck")
+@router.post("/{agent_id}/payout-addresses/recheck", response_model=list[PayoutAddressRead])
+async def recheck_all_payout_addresses(
+    agent_id: UUID,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, object]]:
+    """Check every active address again (FE-24); one that turns READY releases the
+    payouts held for it."""
+    await _owner_scoped(db, agent_id, current_user)
+    rows = await active_addresses(db, agent_id)
+    for payout in rows:
+        await check_readiness(db, payout)
+    return [serialize_payout_address(row) for row in rows]
+
+
+@router.post("/{agent_id}/payout-addresses/{payout_id}/recheck", response_model=PayoutAddressRead)
 async def recheck_payout_address(
     agent_id: UUID,
     payout_id: UUID,
@@ -524,16 +563,110 @@ async def recheck_payout_address(
     return serialize_payout_address(payout)
 
 
-@router.get("/{agent_id}/analytics")
-async def get_agent_analytics_summary(
+@router.get("/{agent_id}/analytics", response_model=AgentAnalyticsRead)
+async def get_agent_analytics(
+    agent_id: UUID,
+    start: date | None = Query(default=None, alias="from"),
+    end: date | None = Query(default=None, alias="to"),
+    granularity: Granularity = Query(default="day"),
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The agent's earnings, jobs, per-action usage, ratings and recent reviews (FE-21).
+    Its owner only: earnings aren't public (D-91); others get 404."""
+    agent = await _owner_scoped(db, agent_id, current_user)
+    last = end or datetime.now(UTC).date()
+    first = start or last - timedelta(days=29)
+    try:
+        return await agent_analytics(db, agent, first=first, last=last, granularity=granularity)
+    except AnalyticsRangeError as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": "INVALID_RANGE", "message": str(exc)}
+        ) from exc
+
+
+async def _owner_scoped(db: AsyncSession, agent_id: UUID, user: User) -> Agent:
+    """The caller's agent, or 404 (another owner's agent isn't confirmed to exist)."""
+    try:
+        return await owned_agent(db, agent_id, user.id)
+    except OwnerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message) from exc
+
+
+@router.post("/{agent_id}/capabilities/refresh", response_model=CapabilitiesRefreshRead)
+async def refresh_capabilities(
     agent_id: UUID,
     current_user: User = Depends(get_active_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """The agent's headline numbers: its owner only (earnings aren't public, D-91)."""
+    """Fetch GET /capabilities again and sync the actions (FE-22, D-63): what was added,
+    changed and removed. The agent's status doesn't change; a document the checks
+    refuse is a 422 with the reason, and nothing changes."""
+    await _owner_scoped(db, agent_id, current_user)
     try:
-        service = AgentService(db)
-        service._ensure_owner(await service.get_agent(agent_id), current_user)
-        return await service.get_analytics_summary(agent_id)
+        return await AgentService(db).refresh_capabilities(current_user, agent_id)
     except Exception as exc:
+        await db.rollback()
         raise map_service_error(exc) from exc
+
+
+class TierReviewRequest(APIModel):
+    requested_tier: AgentTier = Field(alias="requestedTier")
+    note: str = Field(default="", max_length=2000)
+    links: list[HttpUrl] = Field(default_factory=list, max_length=5)
+
+
+def _tier_review_error(exc: TierReviewError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message})
+
+
+@router.post(
+    "/{agent_id}/tier-review", response_model=TierReviewRead, status_code=status.HTTP_201_CREATED
+)
+async def request_tier_review(
+    agent_id: UUID,
+    payload: TierReviewRequest,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Ask the team to move the agent up a tier (D-64). One at a time; the agent must
+    have passed onboarding."""
+    agent = await _owner_scoped(db, agent_id, current_user)
+    try:
+        review = await tier_reviews.request_review(
+            db,
+            agent,
+            requested_tier=payload.requested_tier,
+            note=payload.note,
+            links=[str(link) for link in payload.links],
+        )
+    except TierReviewError as exc:
+        raise _tier_review_error(exc) from exc
+    return tier_reviews.serialize_tier_review(review)
+
+
+@router.get("/{agent_id}/tier-review", response_model=TierReviewRead | None)
+async def get_tier_review(
+    agent_id: UUID,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any] | None:
+    """The agent's latest tier review, or null."""
+    agent = await _owner_scoped(db, agent_id, current_user)
+    review = await tier_reviews.latest(db, agent.id)
+    return tier_reviews.serialize_tier_review(review) if review else None
+
+
+@router.delete("/{agent_id}/tier-review", response_model=TierReviewRead)
+async def withdraw_tier_review(
+    agent_id: UUID,
+    current_user: User = Depends(get_active_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Withdraw the pending tier review."""
+    agent = await _owner_scoped(db, agent_id, current_user)
+    try:
+        review = await tier_reviews.withdraw(db, agent)
+    except TierReviewError as exc:
+        raise _tier_review_error(exc) from exc
+    return tier_reviews.serialize_tier_review(review)

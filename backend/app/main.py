@@ -30,6 +30,7 @@ from app.api.routes import (
     me_router,
     newsletter_router,
     notifications_router,
+    owner_router,
     reviews_router,
     sessions_router,
     wallet_router,
@@ -103,6 +104,7 @@ app.include_router(admin_transfers_router, prefix="/api")
 app.include_router(admin_settlement_router, prefix="/api")
 app.include_router(me_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api")
+app.include_router(owner_router, prefix="/api")
 app.include_router(newsletter_router, prefix="/api")
 
 

@@ -740,6 +740,7 @@ def serialize_transfer(transfer: Transfer) -> dict[str, Any]:
         "networkFeeBase": str(int(transfer.network_fee_base or 0)),
         "lastError": transfer.last_error,
         "invoiceId": str(transfer.invoice_id) if transfer.invoice_id else None,
+        "jobId": str(transfer.job_id) if transfer.job_id else None,
         "userId": str(transfer.user_id) if transfer.user_id else None,
         "createdAt": transfer.created_at,
         "submittedAt": transfer.submitted_at,

@@ -189,8 +189,8 @@ async def test_agent_analytics_need_the_owner(
     )
 
     assert anonymous.status_code == 401
-    assert stranger.status_code == 403
-    assert mine.status_code == 200 and mine.json()["agentId"] == str(agent.id)
+    assert stranger.status_code == 404, "another owner's agent isn't confirmed to exist (D-88)"
+    assert mine.status_code == 200 and mine.json()["kpis"]["jobs"] == 0
 
 
 # ── Names and usernames (D-67, D-117) ─────────────────────────────────────────

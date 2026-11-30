@@ -230,6 +230,7 @@ class TransferRead(CamelModel):
     network_fee_base: str | None = None
     last_error: str | None = None
     invoice_id: str | None = None
+    job_id: str | None = None
     user_id: str | None = None
     created_at: datetime | None = None
     submitted_at: datetime | None = None
