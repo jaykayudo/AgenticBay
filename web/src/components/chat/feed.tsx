@@ -106,6 +106,8 @@ export function FeedEventView({
     case "review_prompt":
       return (
         <ReviewPrompt
+          // a draft from the agent arrives as new props: start the form over with it
+          key={`${event.seq}-${event.data.drafted ? "drafted" : ""}-${event.data.rating ?? ""}`}
           {...event.data}
           onSubmit={(r) => event.jobId && handlers.onReview?.(event.jobId, r)}
           onDraft={() => event.jobId && handlers.onDraftReview?.(event.jobId)}
