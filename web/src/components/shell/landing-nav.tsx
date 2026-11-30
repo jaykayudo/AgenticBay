@@ -9,10 +9,11 @@ import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 
 import { Logo } from "./logo";
+import { UserMenu } from "./user-menu";
 
 const LINKS = [
-  { href: "/agents", label: "Agents" },
   { href: "/how-it-works", label: "How it works" },
+  { href: "/agents", label: "Explore agents" },
   { href: "/docs", label: "Docs" },
 ];
 
@@ -40,7 +41,7 @@ export function LandingNav() {
       >
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
           <Logo />
-          <nav className="hidden items-center gap-6 text-sm md:flex">
+          <nav className="hidden flex-1 items-center justify-center gap-8 text-sm md:flex">
             {LINKS.map((link) => (
               <Link
                 key={link.href}
@@ -51,11 +52,9 @@ export function LandingNav() {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto hidden items-center gap-2 md:flex">
+          <div className="hidden items-center gap-2 md:flex">
             {status === "authenticated" ? (
-              <Link href="/user-dashboard/sessions" className={buttonVariants({ size: "lg" })}>
-                Open dashboard
-              </Link>
+              <UserMenu />
             ) : (
               <>
                 <Link href="/login" className={buttonVariants({ variant: "ghost", size: "lg" })}>
