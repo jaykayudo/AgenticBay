@@ -168,7 +168,9 @@ describe("EVM adapter (EIP-1193)", () => {
 
 describe("Solana adapter (injected wallet)", () => {
   it("connects and returns the signature in base64", async () => {
-    const signMessage = vi.fn(async () => ({ signature: new Uint8Array([1, 2, 3]) }));
+    const signMessage = vi.fn(async (_message: Uint8Array) => ({
+      signature: new Uint8Array([1, 2, 3]),
+    }));
     vi.stubGlobal("phantom", {
       solana: {
         connect: async () => ({ publicKey: { toString: () => "SoLaNaPubKey" } }),
