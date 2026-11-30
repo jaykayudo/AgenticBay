@@ -93,6 +93,15 @@ class NotificationSender:
             "password_reset", email, {"reset_url": reset_url, "expires_minutes": expires_minutes}
         )
 
+    @staticmethod
+    def newsletter_confirm(email: str, confirm_url: str, unsubscribe_url: str) -> None:
+        """Ask a newsletter sign-up to confirm its address (double opt-in, FE-01)."""
+        delivery.enqueue_email(
+            "newsletter_confirm",
+            email,
+            {"confirm_url": confirm_url, "unsubscribe_url": unsubscribe_url},
+        )
+
     # ── Account ──────────────────────────────────────────────────────────────────
 
     def welcome(self, user_id: uuid.UUID, display_name: str | None = None) -> None:

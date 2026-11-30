@@ -16,6 +16,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.invoices import router as invoices_router
 from app.api.routes.marketplace import router as marketplace_router
 from app.api.routes.me import router as me_router
+from app.api.routes.newsletter import router as newsletter_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.sessions import router as sessions_router
@@ -40,6 +41,7 @@ __all__ = [
     "health_router",
     "invoices_router",
     "marketplace_router",
+    "newsletter_router",
     "me_router",
     "notifications_router",
     "reviews_router",

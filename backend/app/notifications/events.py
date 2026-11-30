@@ -63,6 +63,8 @@ _EVENTS = [
     # Sent to the OLD address after an email change (security notice, FE-17)
     EventSpec("email_changed", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("password_reset", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    # Newsletter double opt-in (FE-01); not tied to an account
+    EventSpec("newsletter_confirm", Category.MARKETING, _EMAIL_ONLY, transactional=True),
     # Account
     EventSpec(
         "welcome",

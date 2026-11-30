@@ -27,6 +27,7 @@ from app.api.routes import (
     invoices_router,
     marketplace_router,
     me_router,
+    newsletter_router,
     notifications_router,
     reviews_router,
     sessions_router,
@@ -99,6 +100,7 @@ app.include_router(admin_payments_router, prefix="/api")
 app.include_router(admin_transfers_router, prefix="/api")
 app.include_router(admin_settlement_router, prefix="/api")
 app.include_router(me_router, prefix="/api")
+app.include_router(newsletter_router, prefix="/api")
 
 
 def include_dev_routes(application: FastAPI) -> None:

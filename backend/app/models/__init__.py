@@ -42,6 +42,7 @@ from app.models.ledger import (
 )
 from app.models.llm_usage import LLMUsageRecord
 from app.models.network_fees import NetworkFee, NetworkFeeHistory
+from app.models.newsletter import NewsletterStatus, NewsletterSubscriber
 from app.models.notifications import Notification, NotificationType
 from app.models.outbox import OutboxEvent
 from app.models.payments import (
@@ -196,5 +197,7 @@ __all__ = [
     "AnalyticPeriod",
     # Notifications
     "Notification",
+    "NewsletterStatus",
+    "NewsletterSubscriber",
     "NotificationType",
 ]
