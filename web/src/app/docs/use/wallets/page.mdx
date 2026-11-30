@@ -25,9 +25,15 @@ The wallet page shows each wallet's status and what it still needs.
 
 ## Funding and withdrawing
 
-- **Deposit** USDC to the wallet's address on its chain.
-- **Withdraw** to any address on the same chain, up to the daily withdrawal limit.
-- Keep a small balance of the chain's native token (ETH-like gas on Arc, SOL, XLM) for network fees; the page tells you when it's low.
+- **Deposit** USDC to the wallet's address on its chain: **Deposit** shows the address and a QR code. Send only USDC, and only on that chain. Stellar deposits need no memo.
+- **Refresh** looks for new deposits at once; otherwise they show within a few minutes.
+- **Withdraw** to any address on the same chain, up to what's spendable and the daily withdrawal limit. The form checks both as you type, and warns when the address can't receive USDC yet.
+- **Stellar memo:** most exchanges need one for a deposit. Enter it in the withdrawal's **Memo** field: digits are sent as a memo id, anything else as a text memo (at most 28 bytes).
+- **Network fees:** Arc fees are paid in USDC from the same balance. On Solana and Stellar, keep a little SOL or XLM; the page tells you when it's low.
+
+## History
+
+Each wallet's **USDC** page lists deposits, withdrawals, invoice payments and refunds into the wallet, newest first. Open a row for its transaction and the invoice or job it belongs to.
 
 ## Connecting your own wallet
 
