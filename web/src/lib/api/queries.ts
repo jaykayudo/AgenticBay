@@ -363,3 +363,154 @@ export function useAgentReviews(id: string, page: number, pageSize = 10) {
     placeholderData: keepPreviousData,
   });
 }
+
+// ── Sessions, jobs and invoices (Phase 14) ──────────────────────────────────
+
+export function useSessionsList(page: number, pageSize = 20, phase?: string) {
+  const params = { page, pageSize, phase: phase || undefined };
+  return useQuery({
+    queryKey: keys.sessionList(params),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/sessions", {
+          params: {
+            query: params as {
+              page: number;
+              pageSize: number;
+              phase?: "STARTED" | "CONNECTED" | "IN_JOB" | "CLOSED";
+            },
+          },
+        })
+      ),
+    enabled: useSignedIn(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSessionDetail(id: string) {
+  return useQuery({
+    queryKey: keys.session(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/sessions/{session_id}", { params: { path: { session_id: id } } })),
+    enabled: useSignedIn(),
+  });
+}
+
+export function useStartSession() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { initialPrompt?: string; agentId?: string }) =>
+      unwrap(api.POST("/api/sessions", { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.sessions }),
+  });
+}
+
+export function useCloseSession(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/api/sessions/{session_id}/close", { params: { path: { session_id: id } } })
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.sessions }),
+  });
+}
+
+const job = (id: string) => ({ params: { path: { job_id: id } } });
+
+export function useJobActions() {
+  return {
+    accept: (id: string) => unwrap(api.POST("/api/jobs/{job_id}/accept", job(id))),
+    cancel: (id: string, reason: string) =>
+      unwrap(api.POST("/api/jobs/{job_id}/cancel", { ...job(id), body: { reason } })),
+    dispute: (
+      id: string,
+      body: {
+        reason: "NOT_DELIVERED" | "WRONG_RESULT" | "POOR_QUALITY" | "OTHER";
+        description: string;
+        evidence: Record<string, unknown>;
+      }
+    ) => unwrap(api.POST("/api/jobs/{job_id}/disputes", { ...job(id), body })),
+    draftReview: (id: string) => unwrap(api.POST("/api/jobs/{job_id}/review/draft", job(id))),
+    review: (id: string, body: { rating: number; comment?: string | null }) =>
+      unwrap(api.POST("/api/jobs/{job_id}/review", { ...job(id), body })),
+  };
+}
+
+const invoice = (id: string) => ({ params: { path: { invoice_id: id } } });
+
+export function useInvoiceActions() {
+  return {
+    pay: (id: string) => unwrap(api.POST("/api/invoices/{invoice_id}/pay", invoice(id))),
+    hint: (id: string, txHash?: string) =>
+      unwrap(
+        api.POST("/api/invoices/{invoice_id}/payment-hint", {
+          ...invoice(id),
+          body: txHash ? { tx_hash: txHash } : null,
+        })
+      ),
+    paymentRequest: (id: string, address?: string) =>
+      unwrap(
+        api.GET("/api/invoices/{invoice_id}/payment-request", {
+          params: { path: { invoice_id: id }, query: { address: address ?? null } },
+        })
+      ),
+    refundAddress: (id: string, address: string) =>
+      unwrap(
+        api.PUT("/api/invoices/{invoice_id}/refund-address", { ...invoice(id), body: { address } })
+      ),
+  };
+}
+
+export function useSessionActions(sessionId: string) {
+  const path = { params: { path: { session_id: sessionId } } };
+  return {
+    answerInput: (requestId: string, values: Record<string, unknown>) =>
+      unwrap(
+        api.POST("/api/sessions/{session_id}/inputs/{request_id}", {
+          params: { path: { session_id: sessionId, request_id: requestId } },
+          body: { values },
+        })
+      ),
+    choosePaymentChain: (chain: string) =>
+      unwrap(api.PUT("/api/sessions/{session_id}/payment-chain", { ...path, body: { chain } })),
+  };
+}
+
+export function walletConnect() {
+  return {
+    challenge: (chain: "ARC" | "SOLANA" | "STELLAR", address: string) =>
+      unwrap(api.POST("/api/wallets/connect/challenge", { body: { chain, address } })),
+    verify: (chain: "ARC" | "SOLANA" | "STELLAR", address: string, signature: string) =>
+      unwrap(api.POST("/api/wallets/connect/verify", { body: { chain, address, signature } })),
+  };
+}
+
+/** LOCAL and DEMO only (D-70): 404 elsewhere. */
+export function simulator() {
+  return {
+    deposit: (body: {
+      chain: "ARC" | "SOLANA" | "STELLAR";
+      to_address: string;
+      to_ref?: string;
+      amount: string;
+      from_address?: string | null;
+      scenario?: string | null;
+    }) =>
+      unwrap(
+        api.POST("/api/dev/simulate/deposit", { body: { token: "USDC", to_ref: "", ...body } })
+      ),
+    fund: (body: {
+      chain: "ARC" | "SOLANA" | "STELLAR";
+      address: string;
+      token: "USDC" | "SOL" | "XLM";
+      amount: string;
+    }) => unwrap(api.POST("/api/dev/simulate/fund", { body })),
+    trustline: (address: string) =>
+      unwrap(
+        api.POST("/api/dev/simulate/trustline", {
+          body: { chain: "STELLAR", address, token: "USDC" },
+        })
+      ),
+  };
+}

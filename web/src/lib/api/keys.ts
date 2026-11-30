@@ -17,4 +17,8 @@ export const keys = {
   agent: (id: string) => ["marketplace", "agent", id] as const,
   reviews: (id: string, page: number) => ["marketplace", "agent", id, "reviews", page] as const,
   categories: ["marketplace", "categories"] as const,
+  sessions: ["sessions"] as const,
+  sessionList: (params: object) => ["sessions", "list", params] as const,
+  session: (id: string) => ["sessions", id] as const,
+  feed: (id: string) => ["sessions", id, "feed"] as const,
 };
