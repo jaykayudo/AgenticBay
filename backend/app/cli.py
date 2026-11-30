@@ -175,12 +175,44 @@ async def keys_rotate_master(new_key: str) -> int:
     return 0
 
 
+SIMULATED_GAS_TOKENS = 1000
+
+
+async def _fund_simulated_gas(db: Any, chain: Chain, platform: list[Any]) -> None:
+    """On a simulated chain (LOCAL, DEMO), top the GAS wallet up from the faucet so payouts,
+    refunds and fee sweeps can pay their network fees. Real chains are funded by hand."""
+    from app.models.payments import PlatformWalletPurpose  # noqa: PLC0415
+    from app.payments.core.enums import ProviderKind  # noqa: PLC0415
+    from app.payments.providers.simulated import state  # noqa: PLC0415
+    from app.payments.registry import chain_config  # noqa: PLC0415
+
+    config = chain_config(chain)
+    if config.provider != ProviderKind.SIMULATED:
+        return
+    native = config.native_token
+    target = SIMULATED_GAS_TOKENS * 10**native.decimals
+    for wallet in platform:
+        if wallet.purpose != PlatformWalletPurpose.GAS:
+            continue
+        custody = await db.get(CustodyWallet, wallet.custody_wallet_id)
+        if custody is None:
+            continue
+        row = await state.balance_row(db, chain, custody.address, native.symbol.value)
+        have = int(row.balance_base) if row is not None else 0
+        if have < target:
+            await state.fund(db, chain, custody.address, native.symbol.value, target - have)
+            print(
+                f"{chain} GAS funded with {SIMULATED_GAS_TOKENS} {native.symbol.value} (simulated)"
+            )
+
+
 async def wallets_bootstrap(action: str, chain: str, count: int) -> int:
     """Create platform or escrow wallets on a chain."""
     target = Chain(chain.upper())
     async with AsyncSessionLocal() as db:
         if action == "bootstrap-platform":
             platform = await bootstrap_platform(db, target)
+            await _fund_simulated_gas(db, target, platform)
             await db.commit()
             for wallet in platform:
                 custody = await db.get(CustodyWallet, wallet.custody_wallet_id)
