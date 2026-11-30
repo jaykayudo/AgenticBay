@@ -31,4 +31,17 @@ export const keys = {
   analytics: (params: object) => ["analytics", params] as const,
   wallets: ["wallets"] as const,
   walletHistory: (id: string, params: object) => ["wallets", id, "history", params] as const,
+  owner: ["owner"] as const,
+  ownerAgents: ["owner", "agents"] as const,
+  ownerAgent: (id: string) => ["owner", "agents", id] as const,
+  ownerOverview: (params: object) => ["owner", "overview", params] as const,
+  agentAnalytics: (id: string, params: object) =>
+    ["owner", "agents", id, "analytics", params] as const,
+  payoutAddresses: (id: string) => ["owner", "agents", id, "payout-addresses"] as const,
+  payouts: (id: string) => ["owner", "agents", id, "payouts"] as const,
+  tierReview: (id: string) => ["owner", "agents", id, "tier-review"] as const,
+  ownerJobs: (params: object) => ["owner", "jobs", params] as const,
+  ownerJob: (id: string) => ["owner", "jobs", id] as const,
+  ownerInvoices: (params: object) => ["owner", "invoices", params] as const,
+  ownerInvoice: (id: string) => ["owner", "invoices", id] as const,
 };
