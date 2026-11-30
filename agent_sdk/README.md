@@ -49,6 +49,18 @@ Until these exist, build agents from the working examples in
   - `ERROR {error_type, message}`: for example `INVALID_PHASE` when a reply doesn't fit the job's state.
 - **Key rotation:** `POST /api/agents/{id}/orchestrator-key/rotate` (owner) issues a new key at once; update `ORCHESTRATOR_API_KEY` right away.
 
+## Forms (protocol v2.1, Phase 14)
+
+Ask the user for details mid-job:
+
+- **Ask:** `input_required(message, fields, job_id=...)`. `fields` is a JSON Schema object (types string, number, integer, boolean, arrays of strings; at most 50 properties, a 16 KB schema, a 2000-character message). Anything outside that is refused with `ERROR INVALID_INPUT_SCHEMA`.
+- **Secrets:** a property with `format: password` or `format: secret` is never filled by the user's agent and is shown only as "••••" after it's sent.
+- **Answer:** `INPUT_PROVIDED {request_id, values}`, validated against your schema. If the job ends first: `INPUT_CANCELLED {request_id, reason}`.
+- **Wait:** `InputGate` (`gate.on_notice(msg)` in your notice handler, then `await gate.wait(request_id)`, which raises `InputGate.InputCancelled`).
+- The `document-summarizer` example's `summarize_custom` action asks the length and language this way.
+
+`CANCEL` may also carry `reason`, the user's own words.
+
 ## Funded services (Phase 10)
 
 An action that spends the user's money for the job (a purchase, a trade) is a funded action.

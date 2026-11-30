@@ -1,5 +1,5 @@
-"""Agentic Bay service-agent protocol helpers (protocol v2; funded services, Phase
-10). Standalone: stdlib + httpx.
+"""Agentic Bay service-agent protocol helpers (protocol v2.1: funded services, Phase
+10; forms, Phase 14). Standalone: stdlib + httpx.
 
 What a service agent needs to talk to the orchestrator:
 
@@ -28,6 +28,14 @@ What a service agent needs to talk to the orchestrator:
   fee still waits for the user's acceptance. Need more mid-job? `top_up("50")`
   (a PAYMENT with only principal, allowed while the job runs, same caps).
   Optionally report what you spent: `job_done(..., spend_report=[spend_item(...)])`.
+- Forms (v2.1): need details mid-job? Send `input_required(message, fields,
+  job_id=...)`, where `fields` is a JSON Schema object (types string, number,
+  integer, boolean, array of strings; `format: password` or `secret` for values the
+  user's agent must never fill). The user's agent fills what it knows and the user
+  completes the rest; you get `INPUT_PROVIDED {request_id, values}`, or
+  `INPUT_CANCELLED {request_id, reason}` if the job ends first. `InputGate` waits
+  for the answer. At most 50 fields, a 16 KB schema and a 2000-character message.
+- CANCEL may carry the user's `reason` (their own words, for your logs).
 - Messages from the orchestrator are either commands
   `{"command", "arguments", "job_id", "seq"}` or notices `{"type", "data", "seq"}`:
   PAYMENT_CONFIRMED {invoice_id, job_id}
@@ -87,6 +95,8 @@ NOTICE_TYPES = frozenset(
         "DISPUTE_OPENED",
         "SESSION_CLOSED",
         "ERROR",
+        "INPUT_PROVIDED",
+        "INPUT_CANCELLED",
     }
 )
 PAYMENT_ERRORS = frozenset(
@@ -329,6 +339,81 @@ def dispute_response(dispute_id: str, text: str) -> dict[str, Any]:
 
 
 # ── Funded services ───────────────────────────────────────────────────────────
+
+
+def input_required(
+    message: str,
+    fields: dict[str, Any],
+    *,
+    job_id: str | None = None,
+    request_id: str | None = None,
+) -> dict[str, Any]:
+    """INPUT_REQUIRED: ask the user for details mid-job (protocol v2.1).
+
+    `fields` is a JSON Schema object; `request_id` defaults to a new random id.
+    The answer arrives as INPUT_PROVIDED with the same `request_id`.
+    """
+    import uuid
+
+    data: dict[str, Any] = {
+        "request_id": request_id or uuid.uuid4().hex,
+        "message": message,
+        "fields": fields,
+    }
+    return {"type": "INPUT_REQUIRED", "data": _with_job(data, job_id)}
+
+
+class InputGate:
+    """Wait for the answer to an `input_required` form.
+
+        gate = InputGate()
+        ...
+        if gate.on_notice(message):          # in your notice handler
+            return
+        ...
+        ask = input_required("Which language?", fields, job_id=job_id)
+        await ws.send_json(ask)
+        values = await gate.wait(ask["data"]["request_id"], timeout=900)
+
+    `wait` raises `InputCancelled` if the job ended before an answer came.
+    """
+
+    class InputCancelled(Exception):
+        """The form was cancelled (the job ended); `reason` says why."""
+
+        def __init__(self, reason: str) -> None:
+            super().__init__(reason)
+            self.reason = reason
+
+    def __init__(self) -> None:
+        self._answers: dict[str, dict[str, Any]] = {}
+        self._cancelled: dict[str, str] = {}
+        self._events: dict[str, asyncio.Event] = {}
+
+    def _event(self, request_id: str) -> asyncio.Event:
+        return self._events.setdefault(request_id, asyncio.Event())
+
+    def on_notice(self, message: Mapping[str, Any]) -> bool:
+        """Record INPUT_PROVIDED or INPUT_CANCELLED; True if it was one."""
+        kind = message.get("type")
+        if kind not in ("INPUT_PROVIDED", "INPUT_CANCELLED"):
+            return False
+        data = dict(message.get("data") or {})
+        request_id = str(data.get("request_id") or "")
+        if kind == "INPUT_PROVIDED":
+            self._answers[request_id] = dict(data.get("values") or {})
+        else:
+            self._cancelled[request_id] = str(data.get("reason") or "cancelled")
+        self._event(request_id).set()
+        return True
+
+    async def wait(self, request_id: str, timeout: float | None = None) -> dict[str, Any]:
+        """The values the user (or their agent) sent (asyncio.TimeoutError after `timeout`)."""
+        await asyncio.wait_for(self._event(request_id).wait(), timeout)
+        self._events.pop(request_id, None)
+        if request_id in self._cancelled:
+            raise InputGate.InputCancelled(self._cancelled.pop(request_id))
+        return self._answers.pop(request_id)
 
 
 class FundingGate:
