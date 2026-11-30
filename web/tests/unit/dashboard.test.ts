@@ -130,7 +130,7 @@ describe("withdraw checks", () => {
 
 describe("chart ticks", () => {
   it("steps by 1, 2, 2.5 or 5 × 10ⁿ", async () => {
-    const { niceTicks } = await import("@/components/dashboard/analytics-page");
+    const { niceTicks } = await import("@/components/dashboard/charts");
     expect(niceTicks(2.5)).toEqual([0, 1, 2, 3, 4]);
     expect(niceTicks(9)).toEqual([0, 2.5, 5, 7.5, 10]);
     expect(niceTicks(0.3)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
