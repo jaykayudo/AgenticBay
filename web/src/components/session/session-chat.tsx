@@ -33,7 +33,11 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
   const detail = useSessionDetail(sessionId);
   const closed = detail.data?.phase === "CLOSED";
   const live = detail.isSuccess && !closed;
-  const { feed, loaded, error, thinking, status, send, patch } = useSessionChat(sessionId, live);
+  const { feed, loaded, error, thinking, status, send, patch } = useSessionChat(
+    sessionId,
+    live,
+    !detail.isPending
+  );
   const meta = useMeta();
   const jobs = useJobActions();
   const invoices = useInvoiceActions();

@@ -7,8 +7,9 @@ import { api, unwrap } from "@/lib/api/client";
 import { EMPTY_FEED, type FeedState, mergeFeed } from "@/lib/session/feed-store";
 import { SessionSocket, type SocketStatus } from "@/lib/session/socket";
 
-/** The session's feed (loaded, then live over the chat socket) and how to talk to the agent. */
-export function useSessionChat(sessionId: string, live: boolean) {
+/** The session's feed (loaded, then live over the chat socket) and how to talk to the agent.
+ * Nothing loads until `ready` (the session itself is known), so the feed loads once. */
+export function useSessionChat(sessionId: string, live: boolean, ready = true) {
   const [feed, setFeed] = useState<FeedState>(EMPTY_FEED);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -22,6 +23,7 @@ export function useSessionChat(sessionId: string, live: boolean) {
   }, [feed]);
 
   useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     (async () => {
       try {
@@ -53,7 +55,7 @@ export function useSessionChat(sessionId: string, live: boolean) {
       socketRef.current?.stop();
       socketRef.current = null;
     };
-  }, [sessionId, live]);
+  }, [sessionId, live, ready]);
 
   const send = useCallback(
     (
