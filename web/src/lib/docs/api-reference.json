@@ -5348,6 +5348,12 @@
        "description": "Invoiceid"
       },
       {
+       "name": "jobId",
+       "type": "string | null",
+       "required": false,
+       "description": "Jobid"
+      },
+      {
        "name": "userId",
        "type": "string | null",
        "required": false,
@@ -5518,6 +5524,12 @@
        "type": "string | null",
        "required": false,
        "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string | null",
+       "required": false,
+       "description": "Jobid"
       },
       {
        "name": "userId",
@@ -7405,11 +7417,92 @@
     }
    },
    {
-    "id": "get_agent_analytics_summary_api_agents__agent_id__analytics_get",
+    "id": "get_agent_analytics_api_agents__agent_id__analytics_get",
     "method": "GET",
     "path": "/api/agents/{agent_id}/analytics",
-    "summary": "Get Agent Analytics Summary",
-    "description": "The agent's headline numbers: its owner only (earnings aren't public, D-91).",
+    "summary": "Get Agent Analytics",
+    "description": "The agent's earnings, jobs, per-action usage, ratings and recent reviews (FE-21).\nIts owner only: earnings aren't public (D-91); others get 404.",
+    "auth": true,
+    "params": [
+     {
+      "name": "agent_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "granularity",
+      "in": "query",
+      "required": false,
+      "type": "\"day\" | \"week\" | \"month\"",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "AgentAnalyticsRead",
+     "fields": [
+      {
+       "name": "range",
+       "type": "AgentRange",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "kpis",
+       "type": "AgentKpis",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "series",
+       "type": "AgentSeries",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "byAction",
+       "type": "ActionUsage[]",
+       "required": true,
+       "description": "Byaction"
+      },
+      {
+       "name": "ratings",
+       "type": "RatingBucket[]",
+       "required": true,
+       "description": "Ratings"
+      },
+      {
+       "name": "recentReviews",
+       "type": "RecentReview[]",
+       "required": true,
+       "description": "Recentreviews"
+      }
+     ]
+    }
+   },
+   {
+    "id": "refresh_capabilities_api_agents__agent_id__capabilities_refresh_post",
+    "method": "POST",
+    "path": "/api/agents/{agent_id}/capabilities/refresh",
+    "summary": "Refresh Capabilities",
+    "description": "Fetch GET /capabilities again and sync the actions (FE-22, D-63): what was added,\nchanged and removed. The agent's status doesn't change; a document the checks\nrefuse is a 422 with the reason, and nothing changes.",
     "auth": true,
     "params": [
      {
@@ -7423,8 +7516,27 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "CapabilitiesRefreshRead",
+     "fields": [
+      {
+       "name": "added",
+       "type": "string[]",
+       "required": true,
+       "description": "Added"
+      },
+      {
+       "name": "changed",
+       "type": "CapabilitiesChange[]",
+       "required": true,
+       "description": "Changed"
+      },
+      {
+       "name": "removed",
+       "type": "string[]",
+       "required": true,
+       "description": "Removed"
+      }
+     ]
     }
    },
    {
@@ -7463,8 +7575,93 @@
     },
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "DisputeRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "openedByUserId",
+       "type": "string",
+       "required": true,
+       "description": "Openedbyuserid"
+      },
+      {
+       "name": "reason",
+       "type": "string",
+       "required": true,
+       "description": "Reason"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "evidence",
+       "type": "object",
+       "required": false,
+       "description": "Evidence"
+      },
+      {
+       "name": "agentResponse",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentresponse"
+      },
+      {
+       "name": "agentRespondedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentrespondedat"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "outcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Outcome"
+      },
+      {
+       "name": "resolutionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolutionnote"
+      },
+      {
+       "name": "openedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Openedat"
+      },
+      {
+       "name": "reviewStartedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Reviewstartedat"
+      },
+      {
+       "name": "resolvedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolvedat"
+      }
+     ]
     }
    },
    {
@@ -7679,8 +7876,21 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PayoutAddressList",
+     "fields": [
+      {
+       "name": "addresses",
+       "type": "PayoutAddressRead[]",
+       "required": true,
+       "description": "Addresses"
+      },
+      {
+       "name": "payableChains",
+       "type": "string[]",
+       "required": true,
+       "description": "Payablechains"
+      }
+     ]
     }
    },
    {
@@ -7730,8 +7940,69 @@
     },
     "status": 201,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PayoutAddressRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "readinessStatus",
+       "type": "string",
+       "required": true,
+       "description": "Readinessstatus"
+      },
+      {
+       "name": "readinessDetail",
+       "type": "string | null",
+       "required": false,
+       "description": "Readinessdetail"
+      },
+      {
+       "name": "readinessCheckedAt",
+       "type": "object",
+       "required": false,
+       "description": "Readinesscheckedat"
+      },
+      {
+       "name": "generatedInBrowser",
+       "type": "boolean",
+       "required": false,
+       "description": "Generatedinbrowser"
+      },
+      {
+       "name": "replacedAt",
+       "type": "object",
+       "required": false,
+       "description": "Replacedat"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -7803,8 +8074,69 @@
     },
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PayoutAddressRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "readinessStatus",
+       "type": "string",
+       "required": true,
+       "description": "Readinessstatus"
+      },
+      {
+       "name": "readinessDetail",
+       "type": "string | null",
+       "required": false,
+       "description": "Readinessdetail"
+      },
+      {
+       "name": "readinessCheckedAt",
+       "type": "object",
+       "required": false,
+       "description": "Readinesscheckedat"
+      },
+      {
+       "name": "generatedInBrowser",
+       "type": "boolean",
+       "required": false,
+       "description": "Generatedinbrowser"
+      },
+      {
+       "name": "replacedAt",
+       "type": "object",
+       "required": false,
+       "description": "Replacedat"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -7833,8 +8165,153 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object",
-     "fields": []
+     "type": "PayoutAddressRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "readinessStatus",
+       "type": "string",
+       "required": true,
+       "description": "Readinessstatus"
+      },
+      {
+       "name": "readinessDetail",
+       "type": "string | null",
+       "required": false,
+       "description": "Readinessdetail"
+      },
+      {
+       "name": "readinessCheckedAt",
+       "type": "object",
+       "required": false,
+       "description": "Readinesscheckedat"
+      },
+      {
+       "name": "generatedInBrowser",
+       "type": "boolean",
+       "required": false,
+       "description": "Generatedinbrowser"
+      },
+      {
+       "name": "replacedAt",
+       "type": "object",
+       "required": false,
+       "description": "Replacedat"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "recheck_all_payout_addresses_api_agents__agent_id__payout_addresses_recheck_post",
+    "method": "POST",
+    "path": "/api/agents/{agent_id}/payout-addresses/recheck",
+    "summary": "Recheck All Payout Addresses",
+    "description": "Check every active address again (FE-24); one that turns READY releases the\npayouts held for it.",
+    "auth": true,
+    "params": [
+     {
+      "name": "agent_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "PayoutAddressRead[]",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "readinessStatus",
+       "type": "string",
+       "required": true,
+       "description": "Readinessstatus"
+      },
+      {
+       "name": "readinessDetail",
+       "type": "string | null",
+       "required": false,
+       "description": "Readinessdetail"
+      },
+      {
+       "name": "readinessCheckedAt",
+       "type": "object",
+       "required": false,
+       "description": "Readinesscheckedat"
+      },
+      {
+       "name": "generatedInBrowser",
+       "type": "boolean",
+       "required": false,
+       "description": "Generatedinbrowser"
+      },
+      {
+       "name": "replacedAt",
+       "type": "object",
+       "required": false,
+       "description": "Replacedat"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
     }
    },
    {
@@ -7863,8 +8340,141 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "object[]",
-     "fields": []
+     "type": "TransferRead[]",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "required": true,
+       "description": "Kind"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "amount",
+       "type": "string",
+       "required": true,
+       "description": "Amount"
+      },
+      {
+       "name": "amountBase",
+       "type": "string",
+       "required": true,
+       "description": "Amountbase"
+      },
+      {
+       "name": "toAddress",
+       "type": "string",
+       "required": true,
+       "description": "Toaddress"
+      },
+      {
+       "name": "toRef",
+       "type": "string | null",
+       "required": false,
+       "description": "Toref"
+      },
+      {
+       "name": "txHash",
+       "type": "string | null",
+       "required": false,
+       "description": "Txhash"
+      },
+      {
+       "name": "explorerUrl",
+       "type": "string | null",
+       "required": false,
+       "description": "Explorerurl"
+      },
+      {
+       "name": "gasBase",
+       "type": "string | null",
+       "required": false,
+       "description": "Gasbase"
+      },
+      {
+       "name": "attempts",
+       "type": "integer",
+       "required": false,
+       "description": "Attempts"
+      },
+      {
+       "name": "holdReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Holdreason"
+      },
+      {
+       "name": "networkFeeBase",
+       "type": "string | null",
+       "required": false,
+       "description": "Networkfeebase"
+      },
+      {
+       "name": "lastError",
+       "type": "string | null",
+       "required": false,
+       "description": "Lasterror"
+      },
+      {
+       "name": "invoiceId",
+       "type": "string | null",
+       "required": false,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string | null",
+       "required": false,
+       "description": "Jobid"
+      },
+      {
+       "name": "userId",
+       "type": "string | null",
+       "required": false,
+       "description": "Userid"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "submittedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Submittedat"
+      },
+      {
+       "name": "confirmedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Confirmedat"
+      }
+     ]
     }
    },
    {
@@ -8059,6 +8669,219 @@
        "type": "AgentActionRead[]",
        "required": false,
        "description": "Actions"
+      }
+     ]
+    }
+   },
+   {
+    "id": "withdraw_tier_review_api_agents__agent_id__tier_review_delete",
+    "method": "DELETE",
+    "path": "/api/agents/{agent_id}/tier-review",
+    "summary": "Withdraw Tier Review",
+    "description": "Withdraw the pending tier review.",
+    "auth": true,
+    "params": [
+     {
+      "name": "agent_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "TierReviewRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "requestedTier",
+       "type": "string",
+       "required": true,
+       "description": "Requestedtier"
+      },
+      {
+       "name": "note",
+       "type": "string",
+       "required": true,
+       "description": "Note"
+      },
+      {
+       "name": "links",
+       "type": "string[]",
+       "required": true,
+       "description": "Links"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "decisionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Decisionnote"
+      },
+      {
+       "name": "decidedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Decidedat"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "agent",
+       "type": "TierReviewAgent | null",
+       "required": false,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
+    "id": "get_tier_review_api_agents__agent_id__tier_review_get",
+    "method": "GET",
+    "path": "/api/agents/{agent_id}/tier-review",
+    "summary": "Get Tier Review",
+    "description": "The agent's latest tier review, or null.",
+    "auth": true,
+    "params": [
+     {
+      "name": "agent_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "TierReviewRead | null",
+     "fields": []
+    }
+   },
+   {
+    "id": "request_tier_review_api_agents__agent_id__tier_review_post",
+    "method": "POST",
+    "path": "/api/agents/{agent_id}/tier-review",
+    "summary": "Request Tier Review",
+    "description": "Ask the team to move the agent up a tier (D-64). One at a time; the agent must\nhave passed onboarding.",
+    "auth": true,
+    "params": [
+     {
+      "name": "agent_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "TierReviewRequest",
+     "fields": [
+      {
+       "name": "requestedTier",
+       "type": "AgentTier",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "note",
+       "type": "string",
+       "required": false,
+       "description": "Note"
+      },
+      {
+       "name": "links",
+       "type": "string[]",
+       "required": false,
+       "description": "Links"
+      }
+     ]
+    },
+    "status": 201,
+    "response": {
+     "type": "TierReviewRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "requestedTier",
+       "type": "string",
+       "required": true,
+       "description": "Requestedtier"
+      },
+      {
+       "name": "note",
+       "type": "string",
+       "required": true,
+       "description": "Note"
+      },
+      {
+       "name": "links",
+       "type": "string[]",
+       "required": true,
+       "description": "Links"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "decisionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Decisionnote"
+      },
+      {
+       "name": "decidedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Decidedat"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "agent",
+       "type": "TierReviewAgent | null",
+       "required": false,
+       "description": ""
       }
      ]
     }

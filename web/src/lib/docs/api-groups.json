@@ -42,7 +42,7 @@
  {
   "slug": "agents",
   "title": "Agents (owners)",
-  "keywords": "Submit Agent api agents Delete Agent {agent_id} Get Agent Detail Update Agent Get Agent Analytics Summary analytics Respond To Dispute disputes {dispute_id} response Rotate Orchestrator Key orchestrator-key rotate List Payout Addresses payout-addresses Add Payout Address Delete Payout Address {payout_id} Replace Payout Address Recheck Payout Address recheck List Payouts payouts Update Agent Status status Verify Agent verify List My Agents mine Validate Agent validate"
+  "keywords": "Submit Agent api agents Delete Agent {agent_id} Get Agent Detail Update Agent Get Agent Analytics analytics Refresh Capabilities capabilities refresh Respond To Dispute disputes {dispute_id} response Rotate Orchestrator Key orchestrator-key rotate List Payout Addresses payout-addresses Add Payout Address Delete Payout Address {payout_id} Replace Payout Address Recheck Payout Address recheck Recheck All Payout Addresses List Payouts payouts Update Agent Status status Withdraw Tier Review tier-review Get Tier Review Request Tier Review Verify Agent verify List My Agents mine Validate Agent validate"
  },
  {
   "slug": "platform",

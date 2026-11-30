@@ -601,6 +601,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agent_id}/payout-addresses/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck All Payout Addresses
+         * @description Check every active address again (FE-24); one that turns READY releases the
+         *     payouts held for it.
+         */
+        post: operations["recheck_all_payout_addresses_api_agents__agent_id__payout_addresses_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{agent_id}/payout-addresses/{payout_id}/recheck": {
         parameters: {
             query?: never;
@@ -629,13 +650,65 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Agent Analytics Summary
-         * @description The agent's headline numbers: its owner only (earnings aren't public, D-91).
+         * Get Agent Analytics
+         * @description The agent's earnings, jobs, per-action usage, ratings and recent reviews (FE-21).
+         *     Its owner only: earnings aren't public (D-91); others get 404.
          */
-        get: operations["get_agent_analytics_summary_api_agents__agent_id__analytics_get"];
+        get: operations["get_agent_analytics_api_agents__agent_id__analytics_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agent_id}/capabilities/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Capabilities
+         * @description Fetch GET /capabilities again and sync the actions (FE-22, D-63): what was added,
+         *     changed and removed. The agent's status doesn't change; a document the checks
+         *     refuse is a 422 with the reason, and nothing changes.
+         */
+        post: operations["refresh_capabilities_api_agents__agent_id__capabilities_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agent_id}/tier-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tier Review
+         * @description The agent's latest tier review, or null.
+         */
+        get: operations["get_tier_review_api_agents__agent_id__tier_review_get"];
+        put?: never;
+        /**
+         * Request Tier Review
+         * @description Ask the team to move the agent up a tier (D-64). One at a time; the agent must
+         *     have passed onboarding.
+         */
+        post: operations["request_tier_review_api_agents__agent_id__tier_review_post"];
+        /**
+         * Withdraw Tier Review
+         * @description Withdraw the pending tier review.
+         */
+        delete: operations["withdraw_tier_review_api_agents__agent_id__tier_review_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1359,6 +1432,47 @@ export interface paths {
         get: operations["get_admin_stats_api_admin_stats_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tier-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tier Reviews
+         * @description Owners' tier review requests, pending first, with each agent's current tier.
+         */
+        get: operations["list_tier_reviews_api_admin_tier_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tier-reviews/{review_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Tier Review
+         * @description Approve (the tier changes; the owner gets `tier_changed`) or reject (the owner
+         *     gets `tier_review_rejected` with the note). FINANCE or SUPERADMIN, audited.
+         */
+        post: operations["decide_tier_review_api_admin_tier_reviews__review_id__decide_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3302,6 +3416,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agent Cards
+         * @description The owner's agents as cards: status, tier, health, payout readiness per chain,
+         *     headline numbers and any pending tier review, newest first.
+         */
+        get: operations["list_agent_cards_api_owner_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Overview
+         * @description KPIs against the previous period, earnings and jobs over time, payouts by chain
+         *     and what needs attention, across the owner's agents (or one of them).
+         */
+        get: operations["get_overview_api_owner_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Owner Jobs
+         * @description Jobs of the owner's agents, newest first. `sessionId` only narrows the list; no
+         *     session data is returned. Clients are pseudonyms (D-123).
+         */
+        get: operations["get_owner_jobs_api_owner_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Owner Job
+         * @description One job of the owner's agent: what the agent did, the money and the dispute,
+         *     never the user's arguments or answers (D-123).
+         */
+        get: operations["get_owner_job_api_owner_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Owner Invoices
+         * @description Invoices of the owner's agents, newest first, with the payout each makes.
+         */
+        get: operations["get_owner_invoices_api_owner_invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Owner Invoice
+         * @description One invoice: lines, fees, escrow, the payout and fee legs, refunds (amounts).
+         */
+        get: operations["get_owner_invoice_api_owner_invoices__invoice_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/newsletter/subscribe": {
         parameters: {
             query?: never;
@@ -3525,6 +3763,15 @@ export interface components {
             token: string;
             funding?: components["schemas"]["Funding"] | null;
         };
+        /** ActionUsage */
+        ActionUsage: {
+            /** Action */
+            action: string;
+            /** Jobs */
+            jobs: number;
+            /** Earned */
+            earned: string;
+        };
         /** AddressCheck */
         AddressCheck: {
             /** Valid */
@@ -3686,6 +3933,28 @@ export interface components {
             funding?: {
                 [key: string]: unknown;
             } | null;
+            /** Pricing */
+            pricing?: {
+                [key: string]: unknown;
+            } | null;
+            /** Acceptedpayment */
+            acceptedPayment?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Maxdurationminutes */
+            maxDurationMinutes?: number | null;
+        };
+        /** AgentAnalyticsRead */
+        AgentAnalyticsRead: {
+            range: components["schemas"]["AgentRange"];
+            kpis: components["schemas"]["AgentKpis"];
+            series: components["schemas"]["AgentSeries"];
+            /** Byaction */
+            byAction: components["schemas"]["ActionUsage"][];
+            /** Ratings */
+            ratings: components["schemas"]["RatingBucket"][];
+            /** Recentreviews */
+            recentReviews: components["schemas"]["RecentReview"][];
         };
         /** AgentConnectedData */
         AgentConnectedData: {
@@ -3734,6 +4003,49 @@ export interface components {
             agentVersion: string | null;
             /** Responsetimems */
             responseTimeMs: number;
+        };
+        /** AgentKpiValues */
+        AgentKpiValues: {
+            /** Earned */
+            earned: string;
+            /** Jobs */
+            jobs: number;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Disputed */
+            disputed: number;
+            /** Successrate */
+            successRate?: number | null;
+            /** Avgrating */
+            avgRating?: string | null;
+            /** Avgdurationsec */
+            avgDurationSec?: number | null;
+        };
+        /** AgentKpis */
+        AgentKpis: {
+            /** Earned */
+            earned: string;
+            /** Jobs */
+            jobs: number;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Disputed */
+            disputed: number;
+            /** Successrate */
+            successRate?: number | null;
+            /** Avgrating */
+            avgRating?: string | null;
+            /** Avgdurationsec */
+            avgDurationSec?: number | null;
+            previous: components["schemas"]["AgentKpiValues"];
         };
         /** AgentMessageData */
         AgentMessageData: {
@@ -3811,6 +4123,15 @@ export interface components {
             /** Baseurl */
             baseUrl: string;
             health: components["schemas"]["AgentHealthRead"];
+        };
+        /** AgentRange */
+        AgentRange: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Granularity */
+            granularity: string;
         };
         /** AgentRead */
         AgentRead: {
@@ -3898,6 +4219,13 @@ export interface components {
             sourceCodeUrl: string | null;
             /** Reviewnotes */
             reviewNotes: string | null;
+        };
+        /** AgentSeries */
+        AgentSeries: {
+            /** Earnings */
+            earnings: components["schemas"]["SpendPoint"][];
+            /** Jobsbystatus */
+            jobsByStatus: components["schemas"]["JobsGroupPoint"][];
         };
         /**
          * AgentStatus
@@ -4203,6 +4531,21 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** AttentionItem */
+        AttentionItem: {
+            /** Kind */
+            kind: string;
+            /** Agentid */
+            agentId: string;
+            /** Agentname */
+            agentName: string;
+            /** Message */
+            message: string;
+            /** Jobid */
+            jobId?: string | null;
+            /** Disputeid */
+            disputeId?: string | null;
+        };
         /** AuditEntryRead */
         AuditEntryRead: {
             /**
@@ -4323,6 +4666,22 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** CapabilitiesChange */
+        CapabilitiesChange: {
+            /** Name */
+            name: string;
+            /** Fields */
+            fields: string[];
+        };
+        /** CapabilitiesRefreshRead */
+        CapabilitiesRefreshRead: {
+            /** Added */
+            added: string[];
+            /** Changed */
+            changed: components["schemas"]["CapabilitiesChange"][];
+            /** Removed */
+            removed: string[];
+        };
         /**
          * Category
          * @description Preference groups users switch channels on and off for.
@@ -4342,6 +4701,13 @@ export interface components {
          * @enum {string}
          */
         Chain: "ARC" | "SOLANA" | "STELLAR";
+        /** ChainAmount */
+        ChainAmount: {
+            /** Chain */
+            chain: string;
+            /** Amount */
+            amount: string;
+        };
         /** ChainChoiceData */
         ChainChoiceData: {
             /** Chains */
@@ -4826,6 +5192,13 @@ export interface components {
              */
             status: "ok";
         };
+        /** HeldPayouts */
+        HeldPayouts: {
+            /** Amount */
+            amount: string;
+            /** Count */
+            count: number;
+        };
         /** InputAnswerRead */
         InputAnswerRead: {
             /** Requestid */
@@ -4841,6 +5214,21 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+        };
+        /** InputRequested */
+        InputRequested: {
+            /** Requestid */
+            requestId: string;
+            /** Message */
+            message: string;
+            /** Fields */
+            fields: string[];
+            /** Status */
+            status: string;
+            /** Requestedat */
+            requestedAt?: string | null;
+            /** Answeredat */
+            answeredAt?: string | null;
         };
         /** InputRequiredData */
         InputRequiredData: {
@@ -5558,6 +5946,28 @@ export interface components {
             kind: "job_update";
             data: components["schemas"]["JobUpdateData"];
         };
+        /** JobsByAgentPoint */
+        JobsByAgentPoint: {
+            /** Period */
+            period: string;
+            /** Byagent */
+            byAgent: {
+                [key: string]: number;
+            };
+        };
+        /** JobsGroupPoint */
+        JobsGroupPoint: {
+            /** Period */
+            period: string;
+            /** Active */
+            active: number;
+            /** Completed */
+            completed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Disputed */
+            disputed: number;
+        };
         /** JobsPoint */
         JobsPoint: {
             /** Period */
@@ -6004,7 +6414,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "JOB_STARTED" | "JOB_COMPLETED" | "JOB_FAILED" | "PAYMENT_SENT" | "PAYMENT_RECEIVED" | "INVOICE_GENERATED" | "INVOICE_PAID" | "DISPUTE_OPENED" | "DISPUTE_RESOLVED" | "AGENT_HIRED" | "REVIEW_RECEIVED" | "LOW_BALANCE" | "AGENT_HEALTH_DEGRADED" | "AGENT_SUSPENDED" | "WELCOME" | "ACCOUNT_SECURITY" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "API_KEY_ROTATED" | "AGENT_LISTING_REVIEWED" | "SYSTEM" | "JOB_DELIVERED" | "JOB_ACCEPTED" | "JOB_CANCELLED" | "ACCEPTANCE_WINDOW_ENDING" | "SESSION_CLOSED" | "AGENT_ACTION_REQUIRED" | "INVOICE_PARTIALLY_PAID" | "INVOICE_EXPIRED" | "WALLET_CREATED" | "WALLET_ACTIVATED" | "WITHDRAWAL_REQUESTED" | "WITHDRAWAL_COMPLETED" | "WITHDRAWAL_FAILED" | "PAYMENT_NEEDS_CONFIRMATION" | "PAYOUT_SENT" | "PAYOUT_HELD" | "REFUND_ISSUED" | "REFUND_HELD" | "REFUND_UNCLAIMED" | "PRINCIPAL_RELEASED" | "TIER_CHANGED";
+        NotificationType: "JOB_STARTED" | "JOB_COMPLETED" | "JOB_FAILED" | "PAYMENT_SENT" | "PAYMENT_RECEIVED" | "INVOICE_GENERATED" | "INVOICE_PAID" | "DISPUTE_OPENED" | "DISPUTE_RESOLVED" | "AGENT_HIRED" | "REVIEW_RECEIVED" | "LOW_BALANCE" | "AGENT_HEALTH_DEGRADED" | "AGENT_SUSPENDED" | "WELCOME" | "ACCOUNT_SECURITY" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "API_KEY_ROTATED" | "AGENT_LISTING_REVIEWED" | "SYSTEM" | "JOB_DELIVERED" | "JOB_ACCEPTED" | "JOB_CANCELLED" | "ACCEPTANCE_WINDOW_ENDING" | "SESSION_CLOSED" | "AGENT_ACTION_REQUIRED" | "INVOICE_PARTIALLY_PAID" | "INVOICE_EXPIRED" | "WALLET_CREATED" | "WALLET_ACTIVATED" | "WITHDRAWAL_REQUESTED" | "WITHDRAWAL_COMPLETED" | "WITHDRAWAL_FAILED" | "PAYMENT_NEEDS_CONFIRMATION" | "PAYOUT_SENT" | "PAYOUT_HELD" | "REFUND_ISSUED" | "REFUND_HELD" | "REFUND_UNCLAIMED" | "PRINCIPAL_RELEASED" | "TIER_CHANGED" | "TIER_REVIEW_REJECTED";
         /** OAuthAuthorizationURLResponse */
         OAuthAuthorizationURLResponse: {
             /** Auth Url */
@@ -6019,6 +6429,411 @@ export interface components {
             evidence?: {
                 [key: string]: unknown;
             };
+        };
+        /** OwnerAgentCard */
+        OwnerAgentCard: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description: string;
+            /** Profileimageurl */
+            profileImageUrl?: string | null;
+            /** Status */
+            status: string;
+            /** Tier */
+            tier: string;
+            /** Baseurl */
+            baseUrl: string;
+            /** Lasthealthcheckat */
+            lastHealthCheckAt?: string | null;
+            /** Lasthealthstatus */
+            lastHealthStatus?: string | null;
+            /**
+             * Consecutivehealthfailures
+             * @default 0
+             */
+            consecutiveHealthFailures: number;
+            /** Payout */
+            payout: components["schemas"]["PayoutReadiness"][];
+            /** Totaljobs */
+            totalJobs: number;
+            /** Successrate */
+            successRate: string;
+            /** Avgrating */
+            avgRating: string;
+            /** Totalearned */
+            totalEarned: string;
+            /** Pendingtierreview */
+            pendingTierReview?: string | null;
+            /** Principalcap */
+            principalCap?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
+        /** OwnerDispute */
+        OwnerDispute: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Description */
+            description: string;
+            /** Status */
+            status: string;
+            /** Agentresponse */
+            agentResponse?: string | null;
+            /** Agentrespondedat */
+            agentRespondedAt?: string | null;
+            /** Outcome */
+            outcome?: string | null;
+            /** Agentamount */
+            agentAmount?: string | null;
+            /** Useramount */
+            userAmount?: string | null;
+            /** Resolutionnote */
+            resolutionNote?: string | null;
+            /** Openedat */
+            openedAt?: string | null;
+            /** Resolvedat */
+            resolvedAt?: string | null;
+            /** Canrespond */
+            canRespond: boolean;
+        };
+        /** OwnerInvoiceDetail */
+        OwnerInvoiceDetail: {
+            /** Id */
+            id: string;
+            job?: components["schemas"]["OwnerInvoiceJob"] | null;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            /** Client */
+            client: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Total */
+            total: string;
+            payout?: components["schemas"]["OwnerPayout"] | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Items */
+            items: components["schemas"]["OwnerInvoiceLine"][];
+            /** Servicefee */
+            serviceFee: string;
+            /** Platformfee */
+            platformFee: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Principal */
+            principal: string;
+            /** Received */
+            received: string;
+            /** Escrowaddress */
+            escrowAddress?: string | null;
+            /** Legs */
+            legs: components["schemas"]["OwnerLeg"][];
+            /** Refunds */
+            refunds: components["schemas"]["OwnerRefund"][];
+            /** Expiresat */
+            expiresAt?: string | null;
+        };
+        /** OwnerInvoiceItem */
+        OwnerInvoiceItem: {
+            /** Id */
+            id: string;
+            job?: components["schemas"]["OwnerInvoiceJob"] | null;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            /** Client */
+            client: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Total */
+            total: string;
+            payout?: components["schemas"]["OwnerPayout"] | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+        };
+        /** OwnerInvoiceJob */
+        OwnerInvoiceJob: {
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Action */
+            action?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** OwnerInvoiceLine */
+        OwnerInvoiceLine: {
+            /** Kind */
+            kind: string;
+            /** Amount */
+            amount: string;
+            /** Platformfee */
+            platformFee: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Releasepolicy */
+            releasePolicy: string;
+        };
+        /** OwnerInvoiceList */
+        OwnerInvoiceList: {
+            /** Items */
+            items: components["schemas"]["OwnerInvoiceItem"][];
+            meta: components["schemas"]["ListMeta"];
+        };
+        /** OwnerJobDetail */
+        OwnerJobDetail: {
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            /** Action */
+            action?: string | null;
+            /** Client */
+            client: string;
+            /** Status */
+            status: string;
+            /** Statusgroup */
+            statusGroup: string;
+            /** Timeline */
+            timeline: components["schemas"]["TimelineStep"][];
+            /** Createdat */
+            createdAt?: string | null;
+            /** Paidat */
+            paidAt?: string | null;
+            /** Deliverdeadline */
+            deliverDeadline?: string | null;
+            /** Deliveredat */
+            deliveredAt?: string | null;
+            /** Acceptdeadline */
+            acceptDeadline?: string | null;
+            /** Acceptedat */
+            acceptedAt?: string | null;
+            /** Completedat */
+            completedAt?: string | null;
+            /** Cancelreason */
+            cancelReason?: string | null;
+            /** Canceloutcome */
+            cancelOutcome?: string | null;
+            /** Failurereason */
+            failureReason?: string | null;
+            /** Inputs */
+            inputs: components["schemas"]["InputRequested"][];
+            /** Progress */
+            progress: components["schemas"]["ProgressLine"][];
+            /** Deliverable */
+            deliverable?: {
+                [key: string]: unknown;
+            } | null;
+            /** Spendreport */
+            spendReport?: {
+                [key: string]: unknown;
+            } | null;
+            /** Principalreleases */
+            principalReleases: components["schemas"]["PrincipalReleaseRead"][];
+            invoice?: components["schemas"]["OwnerJobInvoice"] | null;
+            payoutTransfer?: components["schemas"]["PayoutTransferRead"] | null;
+            dispute?: components["schemas"]["OwnerDispute"] | null;
+            review?: components["schemas"]["OwnerReview"] | null;
+        };
+        /** OwnerJobInvoice */
+        OwnerJobInvoice: {
+            /** Id */
+            id: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Servicefee */
+            serviceFee: string;
+            /** Platformfee */
+            platformFee: string;
+            /** Networkfee */
+            networkFee: string;
+            /** Principal */
+            principal: string;
+            /** Total */
+            total: string;
+            /** Payout */
+            payout: string;
+            /** Paidat */
+            paidAt?: string | null;
+        };
+        /** OwnerJobItem */
+        OwnerJobItem: {
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            agent?: components["schemas"]["SessionAgent"] | null;
+            /** Action */
+            action?: string | null;
+            /** Client */
+            client: string;
+            /** Status */
+            status: string;
+            /** Statusgroup */
+            statusGroup: string;
+            amount?: components["schemas"]["JobAmount"] | null;
+            payout?: components["schemas"]["OwnerPayout"] | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Deliveredat */
+            deliveredAt?: string | null;
+            /** Completedat */
+            completedAt?: string | null;
+        };
+        /** OwnerJobList */
+        OwnerJobList: {
+            /** Items */
+            items: components["schemas"]["OwnerJobItem"][];
+            meta: components["schemas"]["OwnerJobMeta"];
+        };
+        /** OwnerJobMeta */
+        OwnerJobMeta: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Pagesize */
+            pageSize: number;
+            /** Hasnext */
+            hasNext: boolean;
+            /** Facets */
+            facets: {
+                [key: string]: components["schemas"]["AgentFacet"][];
+            };
+        };
+        /** OwnerKpiValues */
+        OwnerKpiValues: {
+            /** Netearnings */
+            netEarnings: string;
+            /** Jobs */
+            jobs: number;
+            /** Jobscompleted */
+            jobsCompleted: number;
+            /** Successrate */
+            successRate?: number | null;
+            /** Disputerate */
+            disputeRate?: number | null;
+            /** Avgrating */
+            avgRating?: string | null;
+        };
+        /** OwnerKpis */
+        OwnerKpis: {
+            /** Netearnings */
+            netEarnings: string;
+            /** Jobs */
+            jobs: number;
+            /** Jobscompleted */
+            jobsCompleted: number;
+            /** Successrate */
+            successRate?: number | null;
+            /** Disputerate */
+            disputeRate?: number | null;
+            /** Avgrating */
+            avgRating?: string | null;
+            /** Pendingescrow */
+            pendingEscrow: string;
+            heldPayouts: components["schemas"]["HeldPayouts"];
+            previous: components["schemas"]["OwnerKpiValues"];
+        };
+        /** OwnerLeg */
+        OwnerLeg: {
+            /** Kind */
+            kind: string;
+            /** Amount */
+            amount: string;
+            /** Status */
+            status: string;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** Holdreason */
+            holdReason?: string | null;
+            /** At */
+            at?: string | null;
+        };
+        /** OwnerOverviewRead */
+        OwnerOverviewRead: {
+            range: components["schemas"]["OwnerRange"];
+            /** Agents */
+            agents: components["schemas"]["AgentFacet"][];
+            kpis: components["schemas"]["OwnerKpis"];
+            series: components["schemas"]["OwnerSeries"];
+            /** Payoutsbychain */
+            payoutsByChain: components["schemas"]["ChainAmount"][];
+            /** Attention */
+            attention: components["schemas"]["AttentionItem"][];
+        };
+        /** OwnerPayout */
+        OwnerPayout: {
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Chain */
+            chain: string;
+            /** Status */
+            status: string;
+        };
+        /** OwnerRange */
+        OwnerRange: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Granularity */
+            granularity: string;
+            /** Agentid */
+            agentId?: string | null;
+        };
+        /** OwnerRefund */
+        OwnerRefund: {
+            /** Amount */
+            amount: string;
+            /** Status */
+            status: string;
+            /** At */
+            at?: string | null;
+        };
+        /** OwnerReview */
+        OwnerReview: {
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
+        /** OwnerSeries */
+        OwnerSeries: {
+            /** Earnings */
+            earnings: components["schemas"]["SpendPoint"][];
+            /** Jobsbyagent */
+            jobsByAgent: components["schemas"]["JobsByAgentPoint"][];
+            /** Ratings */
+            ratings: components["schemas"]["RatingPoint"][];
         };
         /** PaginationMeta */
         PaginationMeta: {
@@ -6171,6 +6986,39 @@ export interface components {
              */
             generatedInBrowser: boolean;
         };
+        /** PayoutAddressList */
+        PayoutAddressList: {
+            /** Addresses */
+            addresses: components["schemas"]["PayoutAddressRead"][];
+            /** Payablechains */
+            payableChains: string[];
+        };
+        /** PayoutAddressRead */
+        PayoutAddressRead: {
+            /** Id */
+            id: string;
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Address */
+            address: string;
+            /** Readinessstatus */
+            readinessStatus: string;
+            /** Readinessdetail */
+            readinessDetail?: string | null;
+            /** Readinesscheckedat */
+            readinessCheckedAt?: unknown;
+            /**
+             * Generatedinbrowser
+             * @default false
+             */
+            generatedInBrowser: boolean;
+            /** Replacedat */
+            replacedAt?: unknown;
+            /** Createdat */
+            createdAt?: unknown;
+        };
         /** PayoutAddressReplace */
         PayoutAddressReplace: {
             /** Address */
@@ -6180,6 +7028,40 @@ export interface components {
              * @default false
              */
             generatedInBrowser: boolean;
+        };
+        /** PayoutReadiness */
+        PayoutReadiness: {
+            /** Chain */
+            chain: string;
+            /** Token */
+            token: string;
+            /** Address */
+            address: string;
+            /** Ready */
+            ready: boolean;
+            /** Detail */
+            detail?: string | null;
+            /** Checkedat */
+            checkedAt?: string | null;
+        };
+        /** PayoutTransferRead */
+        PayoutTransferRead: {
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Toaddress */
+            toAddress: string;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** Holdreason */
+            holdReason?: string | null;
+            /** At */
+            at?: string | null;
         };
         /** PlatformWalletRead */
         PlatformWalletRead: {
@@ -6239,6 +7121,21 @@ export interface components {
             /** Quoted */
             quoted: boolean;
         };
+        /** PrincipalReleaseRead */
+        PrincipalReleaseRead: {
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Status */
+            status: string;
+            /** Txhash */
+            txHash?: string | null;
+            /** Explorerurl */
+            explorerUrl?: string | null;
+            /** At */
+            at?: string | null;
+        };
         /** PrincipalReleasedData */
         PrincipalReleasedData: {
             /** Amount */
@@ -6287,6 +7184,15 @@ export interface components {
             /** Username */
             username?: string | null;
         };
+        /** ProgressLine */
+        ProgressLine: {
+            /** Message */
+            message: string;
+            /** Progress */
+            progress?: number | null;
+            /** At */
+            at?: string | null;
+        };
         /** PushKeys */
         PushKeys: {
             /** P256Dh */
@@ -6330,6 +7236,22 @@ export interface components {
             /** Retry After */
             retry_after: number;
         };
+        /** RatingBucket */
+        RatingBucket: {
+            /** Rating */
+            rating: number;
+            /** Count */
+            count: number;
+        };
+        /** RatingPoint */
+        RatingPoint: {
+            /** Period */
+            period: string;
+            /** Avg */
+            avg?: string | null;
+            /** Count */
+            count: number;
+        };
         /** ReadAllResponse */
         ReadAllResponse: {
             /** Updated */
@@ -6339,6 +7261,17 @@ export interface components {
         ReasonRequest: {
             /** Reason */
             reason: string;
+        };
+        /** RecentReview */
+        RecentReview: {
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /** Reviewername */
+            reviewerName?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
         };
         /** ReconnectResponse */
         ReconnectResponse: {
@@ -6853,6 +7786,66 @@ export interface components {
              */
             reason: string;
         };
+        /** TierReviewAgent */
+        TierReviewAgent: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tier */
+            tier: string;
+            /** Status */
+            status: string;
+        };
+        /** TierReviewDecision */
+        TierReviewDecision: {
+            /** Approve */
+            approve: boolean;
+            tier?: components["schemas"]["AgentTier"] | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** TierReviewRead */
+        TierReviewRead: {
+            /** Id */
+            id: string;
+            /** Agentid */
+            agentId: string;
+            /** Requestedtier */
+            requestedTier: string;
+            /** Note */
+            note: string;
+            /** Links */
+            links: string[];
+            /** Status */
+            status: string;
+            /** Decisionnote */
+            decisionNote?: string | null;
+            /** Decidedat */
+            decidedAt?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            agent?: components["schemas"]["TierReviewAgent"] | null;
+        };
+        /** TierReviewRequest */
+        TierReviewRequest: {
+            requestedTier: components["schemas"]["AgentTier"];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Links */
+            links?: string[];
+        };
+        /**
+         * TierReviewStatus
+         * @enum {string}
+         */
+        TierReviewStatus: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
         /** TimelineStep */
         TimelineStep: {
             /** Step */
@@ -6954,6 +7947,8 @@ export interface components {
             lastError?: string | null;
             /** Invoiceid */
             invoiceId?: string | null;
+            /** Jobid */
+            jobId?: string | null;
             /** Userid */
             userId?: string | null;
             /** Createdat */
@@ -8078,9 +9073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DisputeRead"];
                 };
             };
             /** @description Validation Error */
@@ -8243,9 +9236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PayoutAddressList"];
                 };
             };
             /** @description Validation Error */
@@ -8280,9 +9271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PayoutAddressRead"];
                 };
             };
             /** @description Validation Error */
@@ -8315,9 +9304,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["TransferRead"][];
                 };
             };
             /** @description Validation Error */
@@ -8353,9 +9340,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PayoutAddressRead"];
                 };
             };
             /** @description Validation Error */
@@ -8399,6 +9384,37 @@ export interface operations {
             };
         };
     };
+    recheck_all_payout_addresses_api_agents__agent_id__payout_addresses_recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutAddressRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     recheck_payout_address_api_agents__agent_id__payout_addresses__payout_id__recheck_post: {
         parameters: {
             query?: never;
@@ -8417,9 +9433,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PayoutAddressRead"];
                 };
             };
             /** @description Validation Error */
@@ -8433,7 +9447,42 @@ export interface operations {
             };
         };
     };
-    get_agent_analytics_summary_api_agents__agent_id__analytics_get: {
+    get_agent_analytics_api_agents__agent_id__analytics_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                granularity?: "day" | "week" | "month";
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAnalyticsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_capabilities_api_agents__agent_id__capabilities_refresh_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -8450,9 +9499,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CapabilitiesRefreshRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tier_review_api_agents__agent_id__tier_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TierReviewRead"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_tier_review_api_agents__agent_id__tier_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TierReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TierReviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_tier_review_api_agents__agent_id__tier_review_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TierReviewRead"];
                 };
             };
             /** @description Validation Error */
@@ -9743,6 +10887,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminStatsResponse"];
+                };
+            };
+        };
+    };
+    list_tier_reviews_api_admin_tier_reviews_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["TierReviewStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TierReviewRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_tier_review_api_admin_tier_reviews__review_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TierReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TierReviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -13097,6 +14307,222 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalyticsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_agent_cards_api_owner_agents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerAgentCard"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_overview_api_owner_overview_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                granularity?: "day" | "week" | "month";
+                agentId?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOverviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_owner_jobs_api_owner_jobs_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                agentId?: string | null;
+                sessionId?: string | null;
+                minAmount?: number | string | null;
+                maxAmount?: number | string | null;
+                status?: "all" | "active" | "completed" | "cancelled" | "disputed";
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerJobList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_owner_job_api_owner_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerJobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_owner_invoices_api_owner_invoices_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                agentId?: string | null;
+                jobId?: string | null;
+                status?: "all" | "to_pay" | "paid" | "refunds" | "ended";
+                chain?: components["schemas"]["Chain"] | null;
+                minAmount?: number | string | null;
+                maxAmount?: number | string | null;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerInvoiceList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_owner_invoice_api_owner_invoices__invoice_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerInvoiceDetail"];
                 };
             };
             /** @description Validation Error */
