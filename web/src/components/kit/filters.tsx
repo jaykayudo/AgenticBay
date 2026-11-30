@@ -13,16 +13,31 @@ export type FilterField =
   | { key: string; label: string; type: "select"; options: FilterOption[] }
   | { key: string; label: string; type: "multi"; options: FilterOption[] }
   | { key: string; label: string; type: "toggle" }
-  | { key: string; label: string; type: "date-range" };
+  | { key: string; label: string; type: "date-range"; singleDay?: boolean }
+  | { key: string; label: string; type: "number-range"; unit?: string }
+  | {
+      key: string;
+      label: string;
+      type: "search-select";
+      options: FilterOption[];
+      placeholder?: string;
+    };
 
-/** Filter values as URL params: multi values are comma lists, a date range is `key_from`/`key_to`. */
+/** Filter values as URL params: multi values are comma lists, a date range is
+ * `key_from`/`key_to`, a number range `key_min`/`key_max`. */
 export type FilterValues = Record<string, string>;
+
+/** The URL params a field writes. */
+export function fieldKeys(field: FilterField): string[] {
+  if (field.type === "date-range") return [`${field.key}_from`, `${field.key}_to`];
+  if (field.type === "number-range") return [`${field.key}_min`, `${field.key}_max`];
+  return [field.key];
+}
 
 export function readFilters(params: URLSearchParams, fields: FilterField[]): FilterValues {
   const values: FilterValues = {};
   for (const field of fields) {
-    const keys =
-      field.type === "date-range" ? [`${field.key}_from`, `${field.key}_to`] : [field.key];
+    const keys = fieldKeys(field);
     for (const key of keys) {
       const value = params.get(key);
       if (value) values[key] = value;
@@ -33,11 +48,7 @@ export function readFilters(params: URLSearchParams, fields: FilterField[]): Fil
 
 /** How many fields have a value (shown on the button). */
 export function countActive(values: FilterValues, fields: FilterField[]): number {
-  return fields.filter((field) =>
-    field.type === "date-range"
-      ? values[`${field.key}_from`] || values[`${field.key}_to`]
-      : values[field.key]
-  ).length;
+  return fields.filter((field) => fieldKeys(field).some((key) => values[key])).length;
 }
 
 /** The new query string: filters replaced, the page reset, other params kept. */
@@ -48,9 +59,7 @@ export function applyFilters(
 ): string {
   const next = new URLSearchParams(params);
   for (const field of fields) {
-    const keys =
-      field.type === "date-range" ? [`${field.key}_from`, `${field.key}_to`] : [field.key];
-    for (const key of keys) {
+    for (const key of fieldKeys(field)) {
       if (values[key]) next.set(key, values[key]);
       else next.delete(key);
     }
@@ -125,25 +134,155 @@ export function FilterForm({
             </label>
           ) : null}
           {field.type === "date-range" ? (
-            <div className="flex gap-2">
-              <input
-                type="date"
-                aria-label={`${field.label} from`}
-                value={values[`${field.key}_from`] ?? ""}
-                onChange={(e) => set(`${field.key}_from`, e.target.value)}
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-              />
-              <input
-                type="date"
-                aria-label={`${field.label} to`}
-                value={values[`${field.key}_to`] ?? ""}
-                onChange={(e) => set(`${field.key}_to`, e.target.value)}
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-              />
+            <DateRange field={field} values={values} onChange={onChange} />
+          ) : null}
+          {field.type === "number-range" ? (
+            <div className="flex items-center gap-2">
+              {(["min", "max"] as const).map((end) => (
+                <input
+                  key={end}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  aria-label={`${field.label} ${end === "min" ? "minimum" : "maximum"}`}
+                  placeholder={end === "min" ? "Min" : "Max"}
+                  value={values[`${field.key}_${end}`] ?? ""}
+                  onChange={(e) => set(`${field.key}_${end}`, e.target.value)}
+                  className="h-8 w-28 rounded-lg border border-input bg-transparent px-2 text-sm"
+                />
+              ))}
+              {field.unit ? (
+                <span className="text-sm text-muted-foreground">{field.unit}</span>
+              ) : null}
             </div>
+          ) : null}
+          {field.type === "search-select" ? (
+            <SearchSelect
+              label={field.label}
+              options={field.options}
+              placeholder={field.placeholder}
+              value={values[field.key] ?? ""}
+              onChange={(value) => set(field.key, value)}
+            />
           ) : null}
         </fieldset>
       ))}
+    </div>
+  );
+}
+
+function DateRange({
+  field,
+  values,
+  onChange,
+}: {
+  field: Extract<FilterField, { type: "date-range" }>;
+  values: FilterValues;
+  onChange: (values: FilterValues) => void;
+}) {
+  const fromKey = `${field.key}_from`;
+  const toKey = `${field.key}_to`;
+  const from = values[fromKey] ?? "";
+  const to = values[toKey] ?? "";
+  const single = !!from && from === to;
+  const [singleDay, setSingleDay] = useState(single);
+  const input = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <input
+          type="date"
+          aria-label={singleDay ? `${field.label} day` : `${field.label} from`}
+          value={from}
+          onChange={(e) =>
+            onChange({
+              ...values,
+              [fromKey]: e.target.value,
+              ...(singleDay ? { [toKey]: e.target.value } : {}),
+            })
+          }
+          className={input}
+        />
+        {singleDay ? null : (
+          <input
+            type="date"
+            aria-label={`${field.label} to`}
+            value={to}
+            min={from || undefined}
+            onChange={(e) => onChange({ ...values, [toKey]: e.target.value })}
+            className={input}
+          />
+        )}
+      </div>
+      {field.singleDay ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={singleDay}
+            onChange={(e) => {
+              setSingleDay(e.target.checked);
+              if (e.target.checked) onChange({ ...values, [toKey]: from });
+            }}
+            className="size-4 accent-primary"
+          />
+          Single day
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
+/** A text box that narrows a list; picking an option selects it. */
+function SearchSelect({
+  label,
+  options,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  options: FilterOption[];
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  const selected = options.find((o) => o.value === value);
+  const [query, setQuery] = useState("");
+  const shown = options
+    .filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 8);
+  return (
+    <div className="space-y-2">
+      {selected ? (
+        <div className="flex items-center gap-2 text-sm">
+          <Chip active onClick={() => onChange("")}>
+            {selected.label} ✕
+          </Chip>
+        </div>
+      ) : null}
+      <input
+        type="search"
+        aria-label={`Search ${label.toLowerCase()}`}
+        placeholder={placeholder ?? "Search…"}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+      />
+      <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+        {shown.map((option) => (
+          <Chip
+            key={option.value}
+            active={option.value === value}
+            onClick={() => onChange(option.value === value ? "" : option.value)}
+          >
+            {option.label}
+          </Chip>
+        ))}
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing matches.</p>
+        ) : null}
+      </div>
     </div>
   );
 }

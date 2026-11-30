@@ -19,12 +19,14 @@ export function AgentChip({
   return (
     <Link
       href={`/agents/${id}`}
-      className={cn("inline-flex items-center gap-2 hover:underline", className)}
+      className={cn("inline-flex max-w-full min-w-0 items-center gap-2 hover:underline", className)}
     >
       <Avatar name={name} src={avatarUrl} size={24} />
-      <span className="font-medium">{name}</span>
+      <span className="min-w-0 truncate font-medium" title={name}>
+        {name}
+      </span>
       {tier ? (
-        <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+        <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
           {tier.replace("LEVEL_", "L")}
         </span>
       ) : null}
