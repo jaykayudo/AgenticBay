@@ -1,71 +1,11 @@
-import { type APIRequestContext, type Page, expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { privateKeyToAccount } from "viem/accounts";
 
-import { API_URL, apiToken, backendEnabled, signUp } from "./helpers";
+import { agentSays, jobOf, requestPayment, setup, startJob } from "./agent";
+import { backendEnabled } from "./helpers";
 
-/**
- * The session chat on a LOCAL backend seeded with `demo seed-marketplace`, with
- * `sim.confirm_delay_seconds` 0. The test plays the service agent through the dev
- * routes (`/api/dev/sessions`); the user agent's model isn't needed.
- */
 const TEST_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 const wallet = privateKeyToAccount(TEST_KEY);
-
-type Ctx = { request: APIRequestContext; token: string; agentId: string };
-
-async function setup(page: Page, request: APIRequestContext, tag: string): Promise<Ctx> {
-  const email = await signUp(page, tag);
-  const token = await apiToken(request, email);
-  const agents = await request.get(`${API_URL}/api/marketplace/agents`, {
-    params: { q: "Doc Summarizer" },
-  });
-  const agentId = ((await agents.json()) as { items: { id: string; name: string }[] }).items.find(
-    (a) => a.name === "Doc Summarizer"
-  )!.id;
-  return { request, token, agentId };
-}
-
-async function startJob(ctx: Ctx, prompt: string): Promise<string> {
-  const response = await ctx.request.post(`${API_URL}/api/dev/sessions`, {
-    headers: { Authorization: `Bearer ${ctx.token}` },
-    data: {
-      agentId: ctx.agentId,
-      command: "run",
-      arguments: { input: "q3-report.pdf" },
-      initialPrompt: prompt,
-    },
-  });
-  expect(response.status(), await response.text()).toBe(201);
-  return ((await response.json()) as { sessionId: string }).sessionId;
-}
-
-async function agentSays(
-  ctx: Ctx,
-  sessionId: string,
-  type: string,
-  data: Record<string, unknown>
-): Promise<void> {
-  const response = await ctx.request.post(`${API_URL}/api/dev/sessions/${sessionId}/agent`, {
-    headers: { Authorization: `Bearer ${ctx.token}` },
-    data: { message: { type, data } },
-  });
-  expect(response.status(), await response.text()).toBe(204);
-}
-
-const payment = {
-  items: [{ kind: "SERVICE_FEE", amount: "2.50", token: "USDC" }],
-  description: "Summary",
-};
-/** The agent asks for payment; the user picks Arc in the chain card, then it asks again. */
-async function requestPayment(page: Page, ctx: Ctx, sessionId: string): Promise<void> {
-  await agentSays(ctx, sessionId, "PAYMENT", payment);
-  await page.goto(`/user-dashboard/sessions/${sessionId}`);
-  const choice = page.locator('[data-card="chain-choice"]');
-  await choice.getByRole("button", { name: "Arc" }).click();
-  await expect(choice.getByRole("button", { name: "Arc" })).toHaveAttribute("aria-pressed", "true");
-  await agentSays(ctx, sessionId, "PAYMENT", payment);
-  await expect(page.locator('[data-card="invoice"]')).toHaveAttribute("data-status", "PENDING");
-}
 
 const kinds = (page: Page) =>
   page.locator("[data-kind]").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
@@ -198,11 +138,3 @@ test.describe("session chat", () => {
     });
   });
 });
-
-async function jobOf(ctx: Ctx, sessionId: string): Promise<string> {
-  const response = await ctx.request.get(`${API_URL}/api/sessions/${sessionId}`, {
-    headers: { Authorization: `Bearer ${ctx.token}` },
-  });
-  const body = (await response.json()) as { jobs: { jobId: string }[] };
-  return body.jobs[body.jobs.length - 1].jobId;
-}
