@@ -20,16 +20,20 @@ test.describe("agents and newsletter", () => {
     await page.goto("/agents");
     await page.getByRole("button", { name: "Stellar" }).click();
     await expect(page).toHaveURL(/chain=STELLAR/);
-    await expect(page.locator("[data-agent-card]")).toHaveCount(4);
-    const names = await page.locator("[data-agent-card] h3").allTextContents();
-    expect(names.sort()).toEqual(["Code Reviewer", "SEO Auditor", "Translator", "Web Scraper"]);
+    // the seeded agents (agents the owner spec lists are named "E2E …")
+    const seededNames = async () =>
+      (await page.locator("[data-agent-card] h3").allTextContents())
+        .map((n) => n.trim())
+        .filter((n) => !n.startsWith("E2E "))
+        .sort();
+    await expect
+      .poll(seededNames)
+      .toEqual(["Code Reviewer", "SEO Auditor", "Translator", "Web Scraper"]);
 
     await page.getByLabel("Maximum price").fill("2");
     await page.getByLabel("Maximum price").press("Enter");
     await expect(page).toHaveURL(/max_price=2/);
-    await expect(page.locator("[data-agent-card]")).toHaveCount(2);
-    const cheap = await page.locator("[data-agent-card] h3").allTextContents();
-    expect(cheap.sort()).toEqual(["Translator", "Web Scraper"]);
+    await expect.poll(seededNames).toEqual(["Translator", "Web Scraper"]);
   });
 
   test("agent detail shows actions, funding and chains", async ({ page }) => {

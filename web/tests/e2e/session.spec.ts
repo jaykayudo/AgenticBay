@@ -66,7 +66,8 @@ test.describe("session chat", () => {
     const before = await kinds(page);
     await page.reload();
     await expect(page.locator('[data-card="job-done"]')).toHaveAttribute("data-state", "accepted");
-    expect(await kinds(page)).toEqual(before);
+    // Same cards in the same order; settlement may have added some after them meanwhile
+    expect((await kinds(page)).slice(0, before.length)).toEqual(before);
   });
 
   test("pay with a connected wallet", async ({ page, request }) => {

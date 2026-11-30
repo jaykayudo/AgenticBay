@@ -79,9 +79,21 @@ jobs:
           uv run python -m app.cli demo seed-marketplace
           # Simulated deposits confirm at once so the session spec doesn't wait.
           uv run python -m app.cli settings set sim.confirm_delay_seconds 0 --reason e2e
+          # Platform FEES and GAS wallets (GAS funded from the simulated faucet) for payouts
+          for chain in ARC SOLANA STELLAR; do
+            uv run python -m app.cli wallets bootstrap-platform --chain "$chain"
+          done
           nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           nohup uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO > "$RUNNER_TEMP/worker.log" 2>&1 &
+          # Beat: settlement, outbox retries and simulated confirmations on their schedule
+          nohup uv run celery -A app.worker beat --loglevel=INFO --schedule "$RUNNER_TEMP/celerybeat" > "$RUNNER_TEMP/beat.log" 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 1; done
+
+      - name: Install the document-summarizer example (the owner spec runs it)
+        working-directory: examples/service-agents/document-summarizer
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python -r requirements.txt
 
       - name: Install web dependencies and Chromium
         working-directory: web
