@@ -10,7 +10,28 @@ export type NotificationAction = { label: string; href: string };
 type Source = { type: string; data: Record<string, unknown> };
 type Resolver = (data: Record<string, unknown>) => NotificationAction | null;
 
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+const toSession =
+  (label: string): Resolver =>
+  (data) => {
+    const session = str(data.session_id);
+    return session ? { label, href: `/user-dashboard/sessions/${session}` } : null;
+  };
+
 const BY_EVENT: Record<string, Resolver> = {
+  // Phase 14: the session chat holds the invoice, delivery and review cards
+  invoice_generated: toSession("Pay invoice"),
+  invoice_partially_paid: toSession("Pay the rest"),
+  payment_needs_confirmation: toSession("Review payment"),
+  job_delivered: toSession("Review delivery"),
+  acceptance_window_ending: toSession("Accept or dispute"),
+  job_auto_accepted: toSession("Leave a review"),
+  refund_held: (data) =>
+    toSession("Add a refund address")(data) ?? {
+      label: "Add a refund address",
+      href: "/user-dashboard/payments",
+    },
+  session_closed: toSession("Open session"),
   welcome: () => ({ label: "Complete your profile", href: "/profile" }),
   password_changed: () => ({ label: "Review sessions", href: "/settings?tab=security" }),
   api_key_created: () => ({ label: "View API keys", href: "/settings?tab=api-keys" }),
