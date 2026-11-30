@@ -16,6 +16,7 @@ from app.payments.platform_wallets import WalletError
 from app.sessions.errors import SessionError
 from app.sessions.outbound import Outbound
 from app.sessions.payment_chain import choose_payment_chain
+from app.sessions.review_draft import REVIEW_GUIDANCE
 from app.sessions.reviews import submit_review
 from app.sessions.routing import check_prompt_fit
 
@@ -168,7 +169,8 @@ class SuggestReviewTool(Tool):
     description = (
         "After a job is accepted, offer the user to rate it (1-5) with an optional comment. "
         "Shows a review prompt; the user's answer arrives as a MODAL_RESPONSE. You may "
-        "propose a rating and comment from the conversation, but the user decides."
+        "propose a rating and comment from the conversation, but the user decides. "
+        + REVIEW_GUIDANCE
     )
     input_schema = _object(
         {
