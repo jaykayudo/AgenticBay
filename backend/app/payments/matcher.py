@@ -64,6 +64,7 @@ from app.notifications.sender import NotificationSender, session_url
 from app.outbox import OutboxWriter
 from app.payments.balances import refresh_wallet
 from app.payments.connect import is_connected
+from app.payments.core.enums import Chain
 from app.payments.core.money import Money, format_amount
 from app.payments.invoices import (
     INVOICE_MACHINE,
@@ -679,6 +680,25 @@ async def match_for_invoice(invoice_id: uuid.UUID, *, factory: Factory = AsyncSe
                     ChainDeposit.to_ref.is_(None)
                     if target.to_ref is None
                     else ChainDeposit.to_ref == target.to_ref,
+                    ChainDeposit.match_status == DepositMatchStatus.UNMATCHED,
+                )
+                .order_by(ChainDeposit.block_time)
+            )
+        )
+    return await _match_ids(ids, factory)
+
+
+async def match_for_address(
+    chain: Chain, address: str, *, factory: Factory = AsyncSessionLocal
+) -> int:
+    """Match unmatched deposits to one address now (a wallet's Refresh, Phase 15)."""
+    async with factory() as db:
+        ids = list(
+            await db.scalars(
+                select(ChainDeposit.id)
+                .where(
+                    ChainDeposit.chain == chain,
+                    ChainDeposit.to_address == address,
                     ChainDeposit.match_status == DepositMatchStatus.UNMATCHED,
                 )
                 .order_by(ChainDeposit.block_time)
