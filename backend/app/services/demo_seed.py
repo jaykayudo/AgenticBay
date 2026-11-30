@@ -233,8 +233,18 @@ def _action(
     )
 
 
+DEMO_HOST_SUFFIX = ".agents.example"
+
+
+def is_demo_listing(base_url: str) -> bool:
+    """A demo seed listing (reserved `.example` domain: never reachable, never checked)."""
+    host = base_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    return host.endswith(DEMO_HOST_SUFFIX)
+
+
 async def seed_marketplace(db: AsyncSession) -> int:
-    """Insert the demo agents that aren't there yet; returns how many were added."""
+    """Insert the demo agents that aren't there yet, and put back live any that were
+    suspended; returns how many were added."""
     if not simulation_enabled():
         raise SeedRefusedError("demo data is only for LOCAL and DEMO")
     owner = await db.scalar(select(User).where(User.email == OWNER_EMAIL))
@@ -244,6 +254,11 @@ async def seed_marketplace(db: AsyncSession) -> int:
         await db.scalars(select(Agent.slug).where(Agent.slug.in_([a.slug for a in AGENTS])))
     )
     added = 0
+    for agent in await db.scalars(
+        select(Agent).where(Agent.slug.in_(existing), Agent.status == AgentStatus.SUSPENDED)
+    ):
+        agent.status = AgentStatus.ACTIVE
+        agent.consecutive_health_failures = 0
     for spec in AGENTS:
         if spec.slug in existing:
             continue
@@ -252,7 +267,7 @@ async def seed_marketplace(db: AsyncSession) -> int:
             name=spec.name,
             slug=spec.slug,
             description=spec.description,
-            base_url=f"https://{spec.slug}.agents.example",
+            base_url=f"https://{spec.slug}{DEMO_HOST_SUFFIX}",
             status=AgentStatus.ACTIVE,
             categories=spec.categories,
             tags=spec.tags,

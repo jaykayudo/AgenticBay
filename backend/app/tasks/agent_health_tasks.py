@@ -10,6 +10,7 @@ from app.models.agents import AgentStatus
 from app.notifications.sender import NotificationSender
 from app.repositories.agent_repo import AgentRepository
 from app.services.agent_index_service import AgentIndexService
+from app.services.demo_seed import is_demo_listing
 from app.services.health_client import (
     MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND,
     AgentHealthClient,
@@ -27,6 +28,8 @@ async def health_check_all_agents() -> dict[str, int]:
     async with AsyncSessionLocal() as db:
         repo = AgentRepository(db)
         agents = await repo.get_all_active_for_health_check()
+    # The demo seed's listings live on a reserved, unreachable domain: never check them
+    agents = [row for row in agents if not is_demo_listing(row[1])]
 
     if not agents:
         return {"checked": 0}
