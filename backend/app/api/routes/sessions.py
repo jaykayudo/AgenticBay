@@ -9,8 +9,9 @@ agents calling with an API key.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,6 +24,8 @@ from app.api.deps import get_session
 from app.auth.session_token import create_chat_session_token
 from app.auth.ws_tokens import create_user_ws_token
 from app.core.config import settings
+from app.dashboard.common import Page
+from app.dashboard.jobs import JobFilters, job_detail, list_jobs
 from app.models.agents import Agent
 from app.models.disputes import DisputeReason
 from app.models.invoices import Invoice
@@ -37,6 +40,7 @@ from app.models.sessions import (
 )
 from app.models.users import User
 from app.payments.invoices import money
+from app.schemas.dashboard import JobDetailRead, JobList
 from app.schemas.sessions import (
     DisputeRead,
     InputAnswerRead,
@@ -491,18 +495,50 @@ async def close_session(
 # ── Jobs ──────────────────────────────────────────────────────────────────────
 
 
-@router.get("/jobs/{job_id}", response_model=JobRead)
+@router.get("/jobs", response_model=JobList)
+async def get_jobs(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
+    start: date | None = Query(default=None, alias="from"),
+    end: date | None = Query(default=None, alias="to"),
+    agent_id: uuid.UUID | None = Query(default=None, alias="agentId"),
+    min_amount: Decimal | None = Query(default=None, alias="minAmount", ge=0),
+    max_amount: Decimal | None = Query(default=None, alias="maxAmount", ge=0),
+    status_group: Literal["all", "active", "completed", "cancelled", "disputed"] = Query(
+        default="all", alias="status"
+    ),
+    sort: Literal["created_desc"] = Query(default="created_desc"),
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The caller's jobs, newest first, with the agents they used as filter facets
+    (FE-07). `status` is a group: active, completed, cancelled, disputed or all;
+    amounts are in USDC on the job's paid total; dates are inclusive (UTC)."""
+    del sort  # one order for now
+    filters = JobFilters(
+        start=start,
+        end=end,
+        agent_id=agent_id,
+        min_amount=min_amount,
+        max_amount=max_amount,
+        status=None if status_group == "all" else status_group,
+    )
+    return await list_jobs(db, user.id, filters, Page(page, page_size))
+
+
+@router.get("/jobs/{job_id}", response_model=JobDetailRead)
 async def get_job(
     job_id: uuid.UUID,
     user: User = Depends(get_caller_user),
     db: AsyncSession = Depends(get_session),
-) -> JobRead:
-    """One of the caller's jobs."""
+) -> dict[str, Any]:
+    """One of the caller's jobs with its agent, invoices, timeline, dispute, review and
+    what the user may do next (FE-08)."""
     try:
         job = await JobService(db).load_for_user(job_id, user.id)
     except SessionError as exc:
         raise_http(exc)
-    return JobRead.model_validate(serialize_job(job))
+    return await job_detail(db, job)
 
 
 @router.post("/jobs/{job_id}/accept", response_model=JobRead)
