@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Skeleton } from "@/components/kit";
+import { DemoDrawer } from "@/components/session/demo-drawer";
 import { useSession } from "@/lib/auth/session";
 
 import { FirstNamePrompt } from "./first-name-prompt";
@@ -64,6 +65,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Menu className="size-5" />
           </button>
           <div className="ml-auto flex items-center gap-1">
+            <DemoDrawer />
             <ThemeToggle />
             {status === "authenticated" ? (
               <>
