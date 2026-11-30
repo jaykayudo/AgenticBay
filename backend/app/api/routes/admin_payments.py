@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin import audit
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
-from app.api.routes.invoices import invoice_detail, serialize_deposit
+from app.dashboard.invoices import invoice_detail, serialize_deposit
 from app.indexers import cursors, heartbeat
 from app.indexers.registry import build_indexers
 from app.models.admin import AdminRole

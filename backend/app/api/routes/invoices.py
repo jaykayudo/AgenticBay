@@ -1,5 +1,8 @@
 """Invoices for the user who pays them (Phase 7).
 
+- `GET /invoices`: the Payments page's list with filters (Phase 15, FE-14).
+- `GET /invoices/{id}`: one invoice with its deposits, refunds, agent and job.
+
 `POST /invoices/{id}/payment-hint` asks for an immediate look: one indexer sweep
 of the invoice's chain, then matching. It is never proof of payment (GAP-ORC-02):
 only deposits the indexer stores move an invoice to PAID.
@@ -18,7 +21,9 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any
+from datetime import date
+from decimal import Decimal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,20 +32,23 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.dashboard.common import Page
+from app.dashboard.invoices import InvoiceFilters, invoice_detail, list_invoices
 from app.indexers.base import DepositWriter
 from app.indexers.registry import indexer_for
-from app.models.deposits import ChainDeposit
 from app.models.invoices import OPEN_INVOICE_STATUSES, Invoice, RefundAddressSource
 from app.models.users import User
 from app.payments.connect import is_connected
 from app.payments.core.addresses import AddressFormatError
+from app.payments.core.enums import Chain
 from app.payments.core.money import Money
-from app.payments.invoices import deposit_target_of, money, serialize_invoice
+from app.payments.invoices import deposit_target_of, serialize_invoice
 from app.payments.matcher import match_for_invoice
 from app.payments.pay import PaymentActor, PaymentAuthorizationService
 from app.payments.platform_wallets import WalletError
 from app.payments.refunds import RefundService
 from app.payments.registry import get_gateway
+from app.schemas.dashboard import InvoiceList
 from app.schemas.sessions import (
     InvoiceDetailRead,
     InvoiceRead,
@@ -61,29 +69,6 @@ class PaymentHintRequest(BaseModel):
     tx_hash: str | None = Field(default=None, alias="txHash", max_length=200)
 
 
-def serialize_deposit(deposit: ChainDeposit, invoice: Invoice | None = None) -> dict[str, Any]:
-    """A deposit for API responses (amount in the token's units when the invoice is known)."""
-    config = get_gateway(deposit.chain).config
-    return {
-        "id": str(deposit.id),
-        "chain": deposit.chain.value,
-        "token": deposit.token,
-        "txHash": deposit.tx_hash,
-        "eventIndex": deposit.event_index,
-        "explorerUrl": config.explorer_url(deposit.tx_hash),
-        "fromAddress": deposit.from_address,
-        "toAddress": deposit.to_address,
-        "toRef": deposit.to_ref,
-        "amount": money(invoice, deposit.amount_base) if invoice else None,
-        "amountBase": str(int(deposit.amount_base)),
-        "confirmation": deposit.confirmation.value,
-        "matchStatus": deposit.match_status.value,
-        "blockTime": deposit.block_time,
-        "observedAt": deposit.observed_at,
-        "invoiceId": str(deposit.invoice_id) if deposit.invoice_id else None,
-    }
-
-
 async def _own_invoice(db: AsyncSession, invoice_id: uuid.UUID, user: User) -> Invoice:
     invoice = await db.get(Invoice, invoice_id, populate_existing=True)
     if invoice is None or invoice.user_id != user.id:
@@ -91,27 +76,38 @@ async def _own_invoice(db: AsyncSession, invoice_id: uuid.UUID, user: User) -> I
     return invoice
 
 
-async def invoice_detail(db: AsyncSession, invoice: Invoice) -> dict[str, Any]:
-    """The invoice with the deposits that count towards it."""
-    deposits = list(
-        await db.scalars(
-            select(ChainDeposit)
-            .where(ChainDeposit.invoice_id == invoice.id)
-            .order_by(ChainDeposit.block_time)
-        )
+@router.get("/invoices", response_model=InvoiceList)
+async def get_invoices(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
+    status_group: Literal["all", "to_pay", "paid", "refunds", "ended"] = Query(
+        default="all", alias="status"
+    ),
+    chain: Chain | None = Query(default=None),
+    start: date | None = Query(default=None, alias="from"),
+    end: date | None = Query(default=None, alias="to"),
+    min_amount: Decimal | None = Query(default=None, alias="minAmount", ge=0),
+    max_amount: Decimal | None = Query(default=None, alias="maxAmount", ge=0),
+    agent_id: uuid.UUID | None = Query(default=None, alias="agentId"),
+    job_id: uuid.UUID | None = Query(default=None, alias="jobId"),
+    session_id: uuid.UUID | None = Query(default=None, alias="sessionId"),
+    user: User = Depends(get_caller_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The caller's invoices, newest first, each with its agent and job (FE-14).
+    `status` is a group: to_pay, paid, refunds, ended or all; amounts in USDC."""
+    filters = InvoiceFilters(
+        status=None if status_group == "all" else status_group,
+        chain=chain.value if chain else None,
+        start=start,
+        end=end,
+        min_amount=min_amount,
+        max_amount=max_amount,
+        agent_id=agent_id,
+        job_id=job_id,
+        session_id=session_id,
     )
-    return {
-        **serialize_invoice(invoice),
-        "refundAddressSource": invoice.refund_address_source.value
-        if invoice.refund_address_source
-        else None,
-        "payerKind": invoice.payer_kind.value if invoice.payer_kind else None,
-        # Pre-fill for the confirmation; never used until the user confirms it (D-44)
-        "refundAddressSuggestion": None
-        if invoice.refund_address
-        else next((d.from_address for d in deposits), None),
-        "deposits": [serialize_deposit(d, invoice) for d in deposits],
-    }
+    return await list_invoices(db, user.id, filters, Page(page, page_size))
 
 
 @router.get("/invoices/{invoice_id}", response_model=InvoiceDetailRead)
