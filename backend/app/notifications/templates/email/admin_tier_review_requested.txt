@@ -1,0 +1,9 @@
+Subject: Tier review: {{ agent_name }} to {{ requested_tier }}
+
+The owner of {{ agent_name }} asks to move it from {{ current_tier }} to {{ requested_tier }}.
+
+{{ note }}
+{% for link in links %}
+- {{ link }}{% endfor %}
+
+Decide it: {{ admin_url }}

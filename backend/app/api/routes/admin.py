@@ -15,11 +15,13 @@ from app.admin.deps import AdminContext, AdminForbiddenError, require_admin
 from app.api.deps import get_session
 from app.api.routes.agents import AgentRead, serialize_agent
 from app.models.admin import AdminRole
-from app.models.agents import Agent, AgentTier
+from app.models.agents import Agent, AgentTier, TierReviewStatus
 from app.models.jobs import Job, JobStatus
 from app.models.users import User, UserRole, UserStatus
+from app.owner import tier_reviews
 from app.payments.invoices import money
 from app.payments.tiers import TierPolicy, change_tier, funding_summary, serialize_tier_cap
+from app.schemas.owner import TierReviewRead
 from app.services.review_service import (
     AgentReviewNotFoundError,
     AgentReviewStateError,
@@ -352,3 +354,70 @@ async def get_admin_stats(
     del admin
     stats = await ReviewService(db).admin_stats()
     return AdminStatsResponse.model_validate(stats)
+
+
+# ── Tier reviews (FE-23, D-64) ───────────────────────────────────────────────
+
+
+class TierReviewDecision(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    approve: bool
+    # On approval, a tier other than the one asked for (e.g. one step at a time)
+    tier: AgentTier | None = None
+    note: str = Field(default="", max_length=2000)
+
+
+@router.get("/tier-reviews", response_model=list[TierReviewRead])
+async def list_tier_reviews(
+    review_status: TierReviewStatus | None = Query(default=None, alias="status"),
+    admin: AdminContext = Depends(any_admin),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """Owners' tier review requests, pending first, with each agent's current tier."""
+    del admin
+    return [
+        tier_reviews.serialize_tier_review(review, agent)
+        for review, agent in await tier_reviews.list_reviews(db, review_status)
+    ]
+
+
+@router.post("/tier-reviews/{review_id}/decide", response_model=TierReviewRead)
+async def decide_tier_review(
+    review_id: UUID,
+    payload: TierReviewDecision,
+    admin: AdminContext = Depends(finance_or_superadmin),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Approve (the tier changes; the owner gets `tier_changed`) or reject (the owner
+    gets `tier_review_rejected` with the note). FINANCE or SUPERADMIN, audited."""
+    try:
+        review, agent = await tier_reviews.decide(
+            db,
+            review_id,
+            admin.admin,
+            approve=payload.approve,
+            tier=payload.tier,
+            note=payload.note,
+        )
+    except AdminForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except tier_reviews.TierReviewError as exc:
+        raise HTTPException(
+            status_code=exc.status, detail={"code": exc.code, "message": exc.message}
+        ) from exc
+    audit.record(
+        db,
+        actor_id=admin.admin.id,
+        action="agent.tier_review_decide",
+        target_type="agent",
+        target_id=agent.id,
+        before={"status": "PENDING", "requestedTier": review.requested_tier.value},
+        after={
+            "status": review.status.value,
+            "tier": agent.tier.value,
+            "note": payload.note,
+        },
+        ip=admin.ip,
+    )
+    return tier_reviews.serialize_tier_review(review, agent)

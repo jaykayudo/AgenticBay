@@ -276,6 +276,22 @@ SAMPLE_DATA["tier_changed"] = {
     "reason": "Reviewed.",
     "dashboard_url": "https://app/dashboard/agents/a-1",
 }
+SAMPLE_DATA["tier_review_rejected"] = {
+    "agent_id": "a-1",
+    "agent_name": "Buyer Bot",
+    "requested_tier": "LEVEL_3",
+    "tier": "LEVEL_2",
+    "note": "Come back after 50 jobs.",
+    "dashboard_url": "https://app/agent-dashboard/agents/a-1",
+}
+SAMPLE_DATA["admin_tier_review_requested"] = {
+    "agent_name": "Buyer Bot",
+    "current_tier": "LEVEL_1",
+    "requested_tier": "LEVEL_2",
+    "note": "Ran 40 jobs without a dispute.",
+    "links": ["https://example.com/case-study"],
+    "admin_url": "https://app/admin/tier-reviews",
+}
 SAMPLE_DATA["dispute_resolved"] = {
     "dispute_id": "d",
     "job_id": "j",

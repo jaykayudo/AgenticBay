@@ -394,6 +394,10 @@ class NotificationSender:
         """An admin promoted or demoted the owner's agent (D-47)."""
         self.notify("tier_changed", owner_id, data)
 
+    def tier_review_rejected(self, owner_id: uuid.UUID, **data: Any) -> None:
+        """An admin turned down the owner's tier review (D-64), with a note."""
+        self.notify("tier_review_rejected", owner_id, data)
+
     # ── Admin ────────────────────────────────────────────────────────────────────
 
     def admin_message(

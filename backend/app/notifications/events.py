@@ -457,6 +457,17 @@ _EVENTS = [
             "{% if reason %} {{ reason }}{% endif %}"
         ),
     ),
+    EventSpec(
+        "tier_review_rejected",
+        Category.ACCOUNT,
+        _IN_APP_EMAIL,
+        NotificationType.TIER_REVIEW_REJECTED,
+        inapp_title="{{ agent_name }} stays {{ tier }} for now",
+        inapp_body=(
+            "The team didn't move it to {{ requested_tier }}."
+            "{% if note %} {{ note }}{% endif %} You can ask again later."
+        ),
+    ),
     # Admin alerts (AdminNotifier): email only, straight to admin addresses.
     EventSpec("admin_dispute_opened", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_dispute_reminder", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
@@ -471,6 +482,7 @@ _EVENTS = [
     EventSpec("admin_escrow_residue", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_low_gas_wallet", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_network_fee_drift", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_tier_review_requested", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Free text from an admin (OPS or SUPERADMIN), in-app only.
     EventSpec(
         "admin_message",

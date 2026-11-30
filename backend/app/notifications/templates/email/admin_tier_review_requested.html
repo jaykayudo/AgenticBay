@@ -1,0 +1,4 @@
+<p>The owner of <strong>{{ agent_name }}</strong> asks to move it from {{ current_tier }} to <strong>{{ requested_tier }}</strong>.</p>
+{% if note %}<blockquote>{{ note }}</blockquote>{% endif %}
+{% if links %}<ul>{% for link in links %}<li><a href="{{ link }}">{{ link }}</a></li>{% endfor %}</ul>{% endif %}
+<p><a href="{{ admin_url }}">Decide it in the admin console</a></p>
