@@ -1,0 +1,153 @@
+"use client";
+
+import {
+  AgentConnected,
+  AgentOutput,
+  ChainChoice,
+  PrincipalReleased,
+  SearchResults,
+} from "./agents";
+import {
+  AgentMessage,
+  AgentThinking,
+  ErrorLine,
+  JobUpdate,
+  SessionClosed,
+  SessionRedirect,
+  StepSent,
+  UserMessage,
+} from "./bubbles";
+import {
+  InputRequired,
+  InputsProvided,
+  PaymentConfirmation,
+  ReviewPrompt,
+  UserPrompt,
+} from "./forms";
+import { type InvoiceActions, InvoiceCard } from "./invoice-card";
+import { type JobDoneActions, JobDone } from "./job-done";
+import { JobHeader } from "./parts";
+import type { FeedEvent } from "./types";
+
+/** Every callback a live feed can wire (Phase 14); fixtures pass none. */
+export type FeedHandlers = {
+  invoice?: (invoiceId: string) => InvoiceActions;
+  job?: (jobId: string) => JobDoneActions;
+  onPickChain?: (chain: string) => void;
+  onSubmitInputs?: (requestId: string, values: Record<string, unknown>) => void;
+  onApprovePayment?: () => void;
+  onDeclinePayment?: () => void;
+  onAnswer?: (answer: string) => void;
+  onReview?: (jobId: string, review: { rating: number; comment: string }) => void;
+  onDraftReview?: (jobId: string) => void;
+  demo?: boolean;
+};
+
+/** One feed event as its card. */
+export function FeedEventView({
+  event,
+  handlers = {},
+}: {
+  event: FeedEvent;
+  handlers?: FeedHandlers;
+}) {
+  switch (event.kind) {
+    case "user_message":
+      return <UserMessage {...event.data} />;
+    case "agent_message":
+      return <AgentMessage {...event.data} />;
+    case "agent_thinking":
+      return <AgentThinking />;
+    case "step_sent":
+      return <StepSent {...event.data} />;
+    case "search_results":
+      return <SearchResults {...event.data} />;
+    case "agent_connected":
+      return <AgentConnected {...event.data} />;
+    case "chain_choice":
+      return <ChainChoice {...event.data} onPick={handlers.onPickChain} />;
+    case "agent_output":
+      return <AgentOutput {...event.data} />;
+    case "input_required":
+      return (
+        <InputRequired
+          {...event.data}
+          onSubmit={(values) => handlers.onSubmitInputs?.(event.data.requestId, values)}
+        />
+      );
+    case "inputs_provided":
+      return <InputsProvided {...event.data} />;
+    case "invoice":
+      return (
+        <InvoiceCard
+          invoice={event.data}
+          actions={handlers.invoice?.(event.data.id)}
+          demo={handlers.demo}
+        />
+      );
+    case "payment_confirmation":
+      return (
+        <PaymentConfirmation
+          {...event.data}
+          onApprove={handlers.onApprovePayment}
+          onDecline={handlers.onDeclinePayment}
+        />
+      );
+    case "principal_released":
+      return <PrincipalReleased {...event.data} />;
+    case "job_update":
+      return <JobUpdate {...event.data} />;
+    case "job_done":
+      return (
+        <JobDone {...event.data} actions={event.jobId ? handlers.job?.(event.jobId) : undefined} />
+      );
+    case "review_prompt":
+      return (
+        <ReviewPrompt
+          {...event.data}
+          onSubmit={(r) => event.jobId && handlers.onReview?.(event.jobId, r)}
+          onDraft={() => event.jobId && handlers.onDraftReview?.(event.jobId)}
+        />
+      );
+    case "user_prompt":
+      return <UserPrompt {...event.data} onAnswer={handlers.onAnswer} />;
+    case "session_redirect":
+      return <SessionRedirect {...event.data} />;
+    case "error":
+      return <ErrorLine {...event.data} />;
+    case "session_closed":
+      return <SessionClosed {...event.data} />;
+  }
+}
+
+/** The feed: events in order, a thin header where a new job's cards start. */
+export function FeedList({
+  events,
+  handlers,
+  className,
+}: {
+  events: FeedEvent[];
+  handlers?: FeedHandlers;
+  className?: string;
+}) {
+  let lastJob: string | null | undefined;
+  return (
+    <ol className={className ?? "flex flex-col gap-4"} aria-label="Conversation">
+      {events.map((event) => {
+        const header = event.jobId && event.jobId !== lastJob ? (event.jobLabel ?? "Job") : null;
+        if (event.jobId) lastJob = event.jobId;
+        return (
+          <li
+            key={event.seq}
+            data-seq={event.seq}
+            data-kind={event.kind}
+            className="flex flex-col gap-4"
+          >
+            {header ? <JobHeader label={header} /> : null}
+            <FeedEventView event={event} handlers={handlers} />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
