@@ -47,6 +47,25 @@ export async function codeFor(email: string, after = 0, timeoutMs = 20_000): Pro
   throw new Error(`No new code emailed to ${email} within ${timeoutMs} ms`);
 }
 
+/** The `?token=` of the `path` link in the first email to `email` after the first `after`. */
+export async function linkTokenFor(
+  email: string,
+  path: string,
+  after = 0,
+  timeoutMs = 20_000
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  const pattern = new RegExp(`${path.replace(/[/]/g, "\\/")}\\?token=([\\w-]+)`);
+  while (Date.now() < deadline) {
+    for (const mail of mailsTo(email).slice(after)) {
+      const match = mail.match(pattern);
+      if (match) return match[1];
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`No ${path} link emailed to ${email} within ${timeoutMs} ms`);
+}
+
 export async function typeCode(page: Page, code: string): Promise<void> {
   await page.getByLabel("Digit 1").click();
   await page.keyboard.type(code);
