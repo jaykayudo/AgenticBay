@@ -29,6 +29,10 @@ SAMPLE_DATA: dict[str, dict[str, Any]] = {
         "support_url": "https://app/support",
     },
     "password_reset": {"reset_url": "https://app/reset?token=t", "expires_minutes": 30},
+    "newsletter_confirm": {
+        "confirm_url": "https://app/newsletter/confirm?token=c",
+        "unsubscribe_url": "https://app/newsletter/unsubscribe?token=u",
+    },
     "welcome": {"display_name": "Ada"},
     "password_changed": {"changed_at": "2026-11-24 10:00 UTC"},
     "api_key_created": {
