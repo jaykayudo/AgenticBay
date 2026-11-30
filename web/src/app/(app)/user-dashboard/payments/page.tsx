@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { ComingSoon, PageHeader } from "@/components/kit";
+import { PaymentsPage } from "@/components/dashboard/payments-page";
+import { Skeleton } from "@/components/kit";
 
 export const metadata: Metadata = { title: "Payments" };
 
 export default function Page() {
   return (
-    <div className="space-y-8">
-      <PageHeader title="Payments" description="Invoices, escrow and refunds." />
-      <ComingSoon title="Payments" />
-    </div>
+    <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+      <PaymentsPage />
+    </Suspense>
   );
 }
