@@ -145,4 +145,6 @@ def test_dev_routes_are_only_mounted_when_simulating(monkeypatch: pytest.MonkeyP
         "/api/dev/simulate/deposit",
         "/api/dev/simulate/fund",
         "/api/dev/simulate/trustline",
+        "/api/dev/sessions",
+        "/api/dev/sessions/{session_id}/agent",
     }

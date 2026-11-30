@@ -34,6 +34,7 @@ from app.api.routes import (
     wallet_router,
     webhooks_router,
 )
+from app.api.routes.dev_sessions import router as dev_sessions_router
 from app.core.config import settings
 from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
@@ -107,6 +108,7 @@ def include_dev_routes(application: FastAPI) -> None:
     """Dev routes for the simulated chain: LOCAL and DEMO only (404 elsewhere, D-59)."""
     if simulation_enabled():
         application.include_router(simulate_router, prefix="/api")
+        application.include_router(dev_sessions_router, prefix="/api")
 
 
 include_dev_routes(app)
