@@ -2,6 +2,7 @@
 
 import {
   type InfiniteData,
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -268,5 +269,97 @@ export function useMeta() {
     queryKey: keys.meta,
     queryFn: () => unwrap(api.GET("/api/meta")),
     staleTime: 10 * 60_000,
+  });
+}
+
+// ── Newsletter (public) ─────────────────────────────────────────────────────
+
+export function useSubscribe() {
+  return useMutation({
+    mutationFn: ({ email, source = "home" }: { email: string; source?: string }) =>
+      unwrap(api.POST("/api/newsletter/subscribe", { body: { email, source } })),
+  });
+}
+
+// ── Marketplace (public) ────────────────────────────────────────────────────
+
+/** The shared marketplace filters (FE-02), as the URL and the API name them. */
+export type MarketplaceFilters = {
+  categories?: string[];
+  min_price?: string;
+  max_price?: string;
+  min_rating?: string;
+  chain?: string;
+  funded?: boolean;
+};
+
+export type MarketplaceSort = "relevance" | "rating" | "price_asc" | "price_desc" | "jobs";
+
+function filterQuery(f: MarketplaceFilters) {
+  return {
+    categories: f.categories?.length ? f.categories : undefined,
+    min_price: f.min_price || undefined,
+    max_price: f.max_price || undefined,
+    min_rating: f.min_rating || undefined,
+    chain: f.chain || undefined,
+    funded: f.funded || undefined,
+  };
+}
+
+export function useMarketplaceAgents(
+  filters: MarketplaceFilters,
+  sort: MarketplaceSort,
+  page: number,
+  pageSize = 12,
+  enabled = true
+) {
+  const params = { ...filterQuery(filters), sort, page, page_size: pageSize };
+  return useQuery({
+    queryKey: keys.agents(params),
+    queryFn: () => unwrap(api.GET("/api/marketplace/agents", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useMarketplaceSearch(q: string, filters: MarketplaceFilters, enabled = true) {
+  const params = { ...filterQuery(filters), q, limit: 30 };
+  return useQuery({
+    queryKey: keys.search(params),
+    queryFn: () => unwrap(api.GET("/api/marketplace/search", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    enabled: enabled && q.trim().length > 0,
+  });
+}
+
+export function useCategories() {
+  return useQuery({
+    queryKey: keys.categories,
+    queryFn: () => unwrap(api.GET("/api/marketplace/categories")),
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useMarketplaceAgent(id: string) {
+  const status = useSession((s) => s.status);
+  return useQuery({
+    // Signed-in callers learn whether they own it, so the key follows the session.
+    queryKey: [...keys.agent(id), status === "authenticated"],
+    queryFn: () =>
+      unwrap(api.GET("/api/marketplace/agents/{agent_id}", { params: { path: { agent_id: id } } })),
+    enabled: status !== "loading",
+  });
+}
+
+export function useAgentReviews(id: string, page: number, pageSize = 10) {
+  return useQuery({
+    queryKey: keys.reviews(id, page),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/marketplace/agents/{agent_id}/reviews", {
+          params: { path: { agent_id: id }, query: { page, page_size: pageSize } },
+        })
+      ),
+    placeholderData: keepPreviousData,
   });
 }

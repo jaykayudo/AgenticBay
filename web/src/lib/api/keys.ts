@@ -11,4 +11,10 @@ export const keys = {
   preferences: ["notifications", "preferences"] as const,
   chains: ["chains"] as const,
   meta: ["meta"] as const,
+  marketplace: ["marketplace"] as const,
+  agents: (params: object) => ["marketplace", "agents", params] as const,
+  search: (params: object) => ["marketplace", "search", params] as const,
+  agent: (id: string) => ["marketplace", "agent", id] as const,
+  reviews: (id: string, page: number) => ["marketplace", "agent", id, "reviews", page] as const,
+  categories: ["marketplace", "categories"] as const,
 };

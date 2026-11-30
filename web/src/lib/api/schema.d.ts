@@ -766,6 +766,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/marketplace/agents/{agent_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Marketplace Agent Reviews
+         * @description An active agent's published reviews, newest first.
+         */
+        get: operations["list_marketplace_agent_reviews_api_marketplace_agents__agent_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/marketplace/search": {
         parameters: {
             query?: never;
@@ -3107,6 +3127,67 @@ export interface paths {
         patch: operations["update_limits_api_me_limits_patch"];
         trace?: never;
     };
+    "/api/newsletter/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscribe
+         * @description Ask for the confirm email. The answer is the same whether or not the address
+         *     is already on the list.
+         */
+        post: operations["subscribe_api_newsletter_subscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/newsletter/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Confirm
+         * @description Use the link from the confirm email.
+         */
+        get: operations["confirm_api_newsletter_confirm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/newsletter/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unsubscribe
+         * @description Use the unsubscribe link in any newsletter email.
+         */
+        post: operations["unsubscribe_api_newsletter_unsubscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dev/simulate/deposit": {
         parameters: {
             query?: never;
@@ -3167,58 +3248,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agents/{agent_id}/analytics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Agent Analytics */
-        get: operations["get_agent_analytics_api_v1_agents__agent_id__analytics_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Health Check */
-        get: operations["health_check_api_v1_health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/health/detailed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Detailed Health */
-        get: operations["detailed_health_api_v1_health_detailed_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/marketplace/stats": {
+    "/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -3226,10 +3256,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Marketplace Stats
-         * @description Return aggregate marketplace metrics for the public landing page.
+         * Health Check
+         * @description The process is up (compose and load balancer liveness).
          */
-        get: operations["get_marketplace_stats_api_v1_marketplace_stats_get"];
+        get: operations["health_check_health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3238,7 +3268,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/marketplace/agents/{agent_slug}/insights": {
+    "/health/detailed": {
         parameters: {
             query?: never;
             header?: never;
@@ -3246,50 +3276,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Marketplace Agent Insights
-         * @description Return public marketplace reviews and performance stats for one agent.
+         * Detailed Health
+         * @description The database and Redis answer.
          */
-        get: operations["get_marketplace_agent_insights_api_v1_marketplace_agents__agent_slug__insights_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/marketplace/agents/{agent_slug}/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Marketplace Session
-         * @description Create a lightweight marketplace job session and return its redirect target.
-         */
-        post: operations["create_marketplace_session_api_v1_marketplace_agents__agent_slug__sessions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/marketplace/sessions/{session_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Marketplace Session
-         * @description Return the public session payload for the job session landing page.
-         */
-        get: operations["get_marketplace_session_api_v1_marketplace_sessions__session_id__get"];
+        get: operations["detailed_health_health_detailed_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3302,17 +3292,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** ActionBreakdownItem */
-        ActionBreakdownItem: {
-            /** Action */
-            action: string;
-            /** Count */
-            count: number;
-            /** Percentage */
-            percentage: number;
-            /** Earned */
-            earned: number;
-        };
         /** AdminCreateRequest */
         AdminCreateRequest: {
             /** Email */
@@ -3466,34 +3445,6 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** AgentAnalyticsResponse */
-        AgentAnalyticsResponse: {
-            /** Agentid */
-            agentId: string;
-            /** Agentname */
-            agentName: string;
-            /** Ownername */
-            ownerName: string;
-            /**
-             * Range
-             * @enum {string}
-             */
-            range: "7d" | "30d" | "90d" | "all";
-            /**
-             * Generatedat
-             * Format: date-time
-             */
-            generatedAt: string;
-            summary: components["schemas"]["AgentSummaryMetrics"];
-            /** Revenueseries */
-            revenueSeries: components["schemas"]["RevenueBucket"][];
-            /** Actionbreakdown */
-            actionBreakdown: components["schemas"]["ActionBreakdownItem"][];
-            /** Reviews */
-            reviews: components["schemas"]["AgentReviewItem"][];
-            /** Responsetimedistribution */
-            responseTimeDistribution: components["schemas"]["ResponseTimeDistributionItem"][];
-        };
         /** AgentHealthRead */
         AgentHealthRead: {
             /** Status */
@@ -3600,26 +3551,6 @@ export interface components {
             /** Reviewnotes */
             reviewNotes: string | null;
         };
-        /** AgentReviewItem */
-        AgentReviewItem: {
-            /** Id */
-            id: string;
-            /** Reviewername */
-            reviewerName: string;
-            /** Company */
-            company: string;
-            /** Rating */
-            rating: number;
-            /** Comment */
-            comment: string;
-            /** Jobtitle */
-            jobTitle: string;
-            /**
-             * Createdat
-             * Format: date-time
-             */
-            createdAt: string;
-        };
         /**
          * AgentStatus
          * @enum {string}
@@ -3660,17 +3591,6 @@ export interface components {
             actions?: components["schemas"]["AgentActionInput"][];
             /** Payoutaddresses */
             payoutAddresses?: components["schemas"]["PayoutAddressInput"][];
-        };
-        /** AgentSummaryMetrics */
-        AgentSummaryMetrics: {
-            /** Totaljobs */
-            totalJobs: number;
-            /** Totalearned */
-            totalEarned: number;
-            /** Successrate */
-            successRate: number;
-            /** Avgjobvalue */
-            avgJobValue: number;
         };
         /**
          * AgentTier
@@ -4071,6 +3991,14 @@ export interface components {
             /** Push */
             push?: boolean | null;
         };
+        /** ConfirmRead */
+        ConfirmRead: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "already";
+        };
         /** CreateWalletRequest */
         CreateWalletRequest: {
             chain: components["schemas"]["Chain"];
@@ -4104,6 +4032,18 @@ export interface components {
             from_address?: string | null;
             /** Scenario */
             scenario?: string | null;
+        };
+        /** DetailedHealthRead */
+        DetailedHealthRead: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded";
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
         };
         /**
          * DisputeOutcome
@@ -4206,6 +4146,14 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthRead */
+        HealthRead: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
         };
         /**
          * InvoiceStatus
@@ -4350,6 +4298,16 @@ export interface components {
             funding?: {
                 [key: string]: unknown;
             } | null;
+            /** Pricing */
+            pricing?: {
+                [key: string]: unknown;
+            } | null;
+            /** Acceptedpayment */
+            acceptedPayment?: {
+                [key: string]: unknown;
+            }[];
+            /** Maxdurationminutes */
+            maxDurationMinutes?: number | null;
         };
         /** MarketplaceAgentCard */
         MarketplaceAgentCard: {
@@ -4392,6 +4350,9 @@ export interface components {
              * @default false
              */
             funded: boolean;
+            /** Payablechains */
+            payableChains?: string[];
+            priceRange?: components["schemas"]["PriceRange"] | null;
         };
         /** MarketplaceAgentDetail */
         MarketplaceAgentDetail: {
@@ -4434,6 +4395,9 @@ export interface components {
              * @default false
              */
             funded: boolean;
+            /** Payablechains */
+            payableChains?: string[];
+            priceRange?: components["schemas"]["PriceRange"] | null;
             /** Baseurl */
             baseUrl: string;
             /** Principalcap */
@@ -4442,52 +4406,22 @@ export interface components {
             actions: components["schemas"]["MarketplaceActionRead"][];
             /** Reviews */
             reviews: components["schemas"]["MarketplaceReviewRead"][];
-        };
-        /** MarketplaceAgentInsightsResponse */
-        MarketplaceAgentInsightsResponse: {
-            /** Agentslug */
-            agentSlug: string;
-            /** Agentname */
-            agentName: string;
             /**
-             * Generatedat
-             * Format: date-time
+             * Reviewcount
+             * @default 0
              */
-            generatedAt: string;
-            stats: components["schemas"]["MarketplaceAgentStats"];
-            /** Reviews */
-            reviews: components["schemas"]["MarketplaceReviewItem"][];
+            reviewCount: number;
+            /**
+             * Viewerisowner
+             * @default false
+             */
+            viewerIsOwner: boolean;
         };
         /** MarketplaceAgentListResponse */
         MarketplaceAgentListResponse: {
             /** Items */
             items: components["schemas"]["MarketplaceAgentCard"][];
             meta: components["schemas"]["PaginationMeta"];
-        };
-        /** MarketplaceAgentStats */
-        MarketplaceAgentStats: {
-            /** Successrate */
-            successRate: number;
-            /** Totaljobs */
-            totalJobs: number;
-            /** Totalearned */
-            totalEarned: number;
-            /** Avgjobvalue */
-            avgJobValue: number;
-            /** Avgdeliveryminutes */
-            avgDeliveryMinutes: number;
-            /** Avgdeliverylabel */
-            avgDeliveryLabel: string;
-            /** Repeatbuyerrate */
-            repeatBuyerRate: number;
-            /** Ontimerate */
-            onTimeRate: number;
-            /** Payoutcompletionrate */
-            payoutCompletionRate: number;
-            /** Metrics */
-            metrics: components["schemas"]["MarketplaceMetricItem"][];
-            /** Responsetimedistribution */
-            responseTimeDistribution: components["schemas"]["MarketplaceResponseDistributionItem"][];
         };
         /** MarketplaceCategoryRead */
         MarketplaceCategoryRead: {
@@ -4496,45 +4430,11 @@ export interface components {
             /** Agentcount */
             agentCount: number;
         };
-        /** MarketplaceMetricItem */
-        MarketplaceMetricItem: {
-            /** Label */
-            label: string;
-            /** Value */
-            value: string;
-            /** Detail */
-            detail: string;
-        };
-        /** MarketplaceResponseDistributionItem */
-        MarketplaceResponseDistributionItem: {
-            /** Label */
-            label: string;
-            /** Count */
-            count: number;
-            /** Percentage */
-            percentage: number;
-            /** Averageminutes */
-            averageMinutes: number;
-        };
-        /** MarketplaceReviewItem */
-        MarketplaceReviewItem: {
-            /** Id */
-            id: string;
-            /** Reviewername */
-            reviewerName: string;
-            /** Company */
-            company: string;
-            /** Rating */
-            rating: number;
-            /** Comment */
-            comment: string;
-            /** Jobtitle */
-            jobTitle: string;
-            /**
-             * Createdat
-             * Format: date-time
-             */
-            createdAt: string;
+        /** MarketplaceReviewList */
+        MarketplaceReviewList: {
+            /** Items */
+            items: components["schemas"]["MarketplaceReviewRead"][];
+            meta: components["schemas"]["PaginationMeta"];
         };
         /** MarketplaceReviewRead */
         MarketplaceReviewRead: {
@@ -4556,6 +4456,8 @@ export interface components {
              * Format: date-time
              */
             createdAt: string;
+            /** Reviewername */
+            reviewerName?: string | null;
         };
         /** MarketplaceSearchHit */
         MarketplaceSearchHit: {
@@ -4566,10 +4468,7 @@ export interface components {
             matchReason: string;
             /** Payablechains */
             payableChains?: string[];
-            /** Pricerange */
-            priceRange?: {
-                [key: string]: unknown;
-            } | null;
+            priceRange?: components["schemas"]["PriceRange"] | null;
             /** Principalcap */
             principalCap?: string | null;
         };
@@ -4583,80 +4482,6 @@ export interface components {
             orchestratorSuggestion: string;
             /** Results */
             results: components["schemas"]["MarketplaceSearchHit"][];
-        };
-        /** MarketplaceSessionCreateRequest */
-        MarketplaceSessionCreateRequest: {
-            /** Actionid */
-            actionId: string;
-            /** Actionname */
-            actionName: string;
-            /** Priceusdc */
-            priceUsdc: number;
-            /** Estimateddurationlabel */
-            estimatedDurationLabel: string;
-            /** Inputsummary */
-            inputSummary: string;
-            /**
-             * Mode
-             * @default hire
-             * @enum {string}
-             */
-            mode: "hire" | "demo";
-        };
-        /** MarketplaceSessionRead */
-        MarketplaceSessionRead: {
-            /** Sessionid */
-            sessionId: string;
-            /** Agentslug */
-            agentSlug: string;
-            /** Agentname */
-            agentName: string;
-            /** Actionid */
-            actionId: string;
-            /** Actionname */
-            actionName: string;
-            /** Priceusdc */
-            priceUsdc: number;
-            /** Estimateddurationlabel */
-            estimatedDurationLabel: string;
-            /** Inputsummary */
-            inputSummary: string;
-            /** Amountlockedusdc */
-            amountLockedUsdc: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "queued" | "processing" | "awaiting_payment" | "completed" | "cancelled" | "closed";
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "hire" | "demo";
-            /**
-             * Createdat
-             * Format: date-time
-             */
-            createdAt: string;
-            /** Redirectpath */
-            redirectPath: string;
-            /** Sessiontoken */
-            sessionToken: string;
-            /** Socketurl */
-            socketUrl: string;
-            /** Resultpayload */
-            resultPayload?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        /** MarketplaceStats */
-        MarketplaceStats: {
-            /** Totalagents */
-            totalAgents: number;
-            /** Totalvolume */
-            totalVolume: number;
-            /** Totaljobs */
-            totalJobs: number;
         };
         /** MarketplaceStatsResponse */
         MarketplaceStatsResponse: {
@@ -4882,6 +4707,20 @@ export interface components {
                 [key: string]: components["schemas"]["ChannelSwitches"];
             };
         };
+        /**
+         * PriceRange
+         * @description Over the agent's active FIXED prices; `quoted` when an action is priced per job.
+         */
+        PriceRange: {
+            /** Min */
+            min: string | null;
+            /** Max */
+            max: string | null;
+            /** Token */
+            token: string;
+            /** Quoted */
+            quoted: boolean;
+        };
         /** ProfileUpdate */
         ProfileUpdate: {
             /** Firstname */
@@ -5004,26 +4843,6 @@ export interface components {
             token: string;
             /** New Password */
             new_password: string;
-        };
-        /** ResponseTimeDistributionItem */
-        ResponseTimeDistributionItem: {
-            /** Label */
-            label: string;
-            /** Count */
-            count: number;
-            /** Percentage */
-            percentage: number;
-            /** Averageminutes */
-            averageMinutes: number;
-        };
-        /** RevenueBucket */
-        RevenueBucket: {
-            /** Label */
-            label: string;
-            /** Amount */
-            amount: number;
-            /** Jobs */
-            jobs: number;
         };
         /** ReviewRequest */
         ReviewRequest: {
@@ -5166,6 +4985,16 @@ export interface components {
             /** Expiresin */
             expiresIn: number;
         };
+        /** SubscribeRequest */
+        SubscribeRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Source
+             * @default home
+             */
+            source: string;
+        };
         /** TierChangeRequest */
         TierChangeRequest: {
             tier: components["schemas"]["AgentTier"];
@@ -5258,6 +5087,19 @@ export interface components {
             address: string;
             /** @default USDC */
             token: components["schemas"]["TokenSymbol"];
+        };
+        /** UnsubscribeRead */
+        UnsubscribeRead: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "unsubscribed";
+        };
+        /** UnsubscribeRequest */
+        UnsubscribeRequest: {
+            /** Token */
+            token: string;
         };
         /** UserProfileRead */
         UserProfileRead: {
@@ -6818,14 +6660,21 @@ export interface operations {
     list_marketplace_agents_api_marketplace_agents_get: {
         parameters: {
             query?: {
-                category?: string | null;
-                min_rating?: number | null;
-                max_price?: number | string | null;
-                speed?: string | null;
                 sort?: "relevance" | "rating" | "price_asc" | "price_desc" | "jobs";
                 page?: number;
                 page_size?: number;
                 q?: string | null;
+                /** @description Any of these (repeat the parameter or separate with commas) */
+                categories?: string[] | null;
+                /** @description USDC, FIXED prices only */
+                min_price?: number | string | null;
+                /** @description USDC, FIXED prices only */
+                max_price?: number | string | null;
+                min_rating?: number | string | null;
+                /** @description Only agents payable on this chain */
+                chain?: string | null;
+                /** @description Only agents with funded actions */
+                funded?: boolean;
             };
             header?: never;
             path?: never;
@@ -6884,13 +6733,56 @@ export interface operations {
             };
         };
     };
+    list_marketplace_agent_reviews_api_marketplace_agents__agent_id__reviews_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceReviewList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_marketplace_api_marketplace_search_get: {
         parameters: {
             query: {
                 q: string;
                 limit?: number;
+                /** @description Any of these (repeat the parameter or separate with commas) */
+                categories?: string[] | null;
+                /** @description USDC, FIXED prices only */
+                min_price?: number | string | null;
+                /** @description USDC, FIXED prices only */
+                max_price?: number | string | null;
+                min_rating?: number | string | null;
                 /** @description Only agents payable on this chain */
                 chain?: string | null;
+                /** @description Only agents with funded actions */
+                funded?: boolean;
             };
             header?: never;
             path?: never;
@@ -10906,6 +10798,101 @@ export interface operations {
             };
         };
     };
+    subscribe_api_newsletter_subscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_newsletter_confirm_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_api_newsletter_unsubscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     simulate_deposit_api_dev_simulate_deposit_post: {
         parameters: {
             query?: never;
@@ -11017,40 +11004,7 @@ export interface operations {
             };
         };
     };
-    get_agent_analytics_api_v1_agents__agent_id__analytics_get: {
-        parameters: {
-            query?: {
-                range?: "7d" | "30d" | "90d" | "all";
-            };
-            header?: never;
-            path: {
-                agent_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentAnalyticsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    health_check_api_v1_health_get: {
+    health_check_health_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -11065,14 +11019,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["HealthRead"];
                 };
             };
         };
     };
-    detailed_health_api_v1_health_detailed_get: {
+    detailed_health_health_detailed_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -11087,126 +11039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    get_marketplace_stats_api_v1_marketplace_stats_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MarketplaceStats"];
-                };
-            };
-        };
-    };
-    get_marketplace_agent_insights_api_v1_marketplace_agents__agent_slug__insights_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agent_slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MarketplaceAgentInsightsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_marketplace_session_api_v1_marketplace_agents__agent_slug__sessions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agent_slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarketplaceSessionCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MarketplaceSessionRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_marketplace_session_api_v1_marketplace_sessions__session_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MarketplaceSessionRead"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["DetailedHealthRead"];
                 };
             };
         };
