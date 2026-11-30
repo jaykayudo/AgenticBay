@@ -60,6 +60,15 @@ def _token(token: TokenRef) -> TokenRead:
     )
 
 
+def _public_rpc(chain: Chain) -> str | None:
+    """The public endpoint a browser wallet uses for this chain (never a keyed one)."""
+    return {
+        Chain.ARC: settings.ARC_PUBLIC_RPC_URL,
+        Chain.SOLANA: settings.SOLANA_PUBLIC_RPC_URL,
+        Chain.STELLAR: settings.STELLAR_PUBLIC_HORIZON_URL,
+    }.get(chain) or None
+
+
 @router.get("/chains", response_model=list[ChainRead])
 async def list_chains() -> list[ChainRead]:
     """Enabled chains with their tokens and display data."""
@@ -79,7 +88,7 @@ async def list_chains() -> list[ChainRead]:
                 escrowKind=config.escrow_kind.value,
                 explorerTxUrl=config.explorer_tx_url,
                 evmChainId=config.evm_chain_id,
-                rpcUrl=(settings.ARC_PUBLIC_RPC_URL or None) if chain == Chain.ARC else None,
+                rpcUrl=_public_rpc(chain),
             )
         )
     return out
