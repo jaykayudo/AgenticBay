@@ -124,7 +124,7 @@ def agent(owner: User, key: str | None = None, **kw: Any) -> Agent:
         description="Summarizes documents",
         base_url="https://agent.example.com",
         status=kw.pop("status", AgentStatus.ACTIVE),
-        categories=[],
+        categories=kw.pop("categories", []),
         tags=[],
         pricing_summary={},
         **kw,
