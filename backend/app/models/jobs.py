@@ -77,6 +77,7 @@ class Job(BaseModel):
         Index("ix_jobs_status_accept_deadline", "status", "accept_deadline"),
         Index("ix_jobs_status_deliver_deadline", "status", "deliver_deadline"),
         Index("ix_jobs_buyer_created", "buyer_id", "created_at"),
+        Index("ix_jobs_agent_created", "agent_id", "created_at"),
     )
 
     session_id: Mapped[uuid.UUID] = mapped_column(

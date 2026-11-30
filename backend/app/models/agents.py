@@ -8,7 +8,18 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, event
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    event,
+    text,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -97,6 +108,8 @@ class Agent(BaseModel):
         index=True,
     )
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Soft delete (Phase 16): hidden from the owner and search, history kept
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Funded services and the principal cap follow the tier (D-47, Phase 10)
     tier: Mapped[AgentTier] = mapped_column(
         SAEnum(AgentTier, name="agent_tier", create_type=True),
@@ -236,4 +249,57 @@ def _issue_orchestrator_key(mapper: Any, connection: Any, agent: Agent) -> None:
         agent.orchestrator_api_key = new_orchestrator_key()
 
 
-__all__ = ["Agent", "AgentAction", "AgentHostingType", "AgentStatus", "AgentTier"]
+class TierReviewStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class AgentTierReview(BaseModel):
+    """An owner's request to move their agent up a tier (D-64), decided by FINANCE or
+    SUPERADMIN. At most one PENDING per agent (a partial unique index)."""
+
+    __tablename__ = "agent_tier_reviews"
+    __table_args__ = (
+        Index(
+            "uq_agent_tier_reviews_pending",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+            sqlite_where=text("status = 'PENDING'"),
+        ),
+    )
+
+    agent_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    requested_tier: Mapped[AgentTier] = mapped_column(
+        SAEnum(AgentTier, name="agent_tier", create_type=False), nullable=False
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    links: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
+    status: Mapped[TierReviewStatus] = mapped_column(
+        SAEnum(TierReviewStatus, name="tier_review_status", create_type=True),
+        default=TierReviewStatus.PENDING,
+        nullable=False,
+        index=True,
+    )
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+__all__ = [
+    "Agent",
+    "AgentAction",
+    "AgentHostingType",
+    "AgentStatus",
+    "AgentTier",
+    "AgentTierReview",
+    "TierReviewStatus",
+]
