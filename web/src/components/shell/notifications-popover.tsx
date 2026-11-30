@@ -163,7 +163,11 @@ function Item({ item, onNavigate }: { item: Notification; onNavigate: () => void
     >
       <div className="flex items-start gap-2">
         {!item.isRead ? (
-          <span aria-label="Unread" className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
+          <span
+            role="img"
+            aria-label="Unread"
+            className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+          />
         ) : null}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{item.title}</p>

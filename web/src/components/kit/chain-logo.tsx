@@ -17,6 +17,7 @@ export function ChainLogo({
   if (!NAMES[key]) {
     return (
       <span
+        role="img"
         aria-label={name}
         style={{ width: size, height: size, fontSize: size * 0.5 }}
         className={cn(

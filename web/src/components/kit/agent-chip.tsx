@@ -66,7 +66,7 @@ export function Avatar({
       aria-hidden
       style={{ width: size, height: size, fontSize: Math.max(10, size * 0.38) }}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary/12 font-semibold text-primary",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary/12 font-semibold text-primary dark:text-foreground",
         className
       )}
     >
