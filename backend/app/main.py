@@ -20,6 +20,7 @@ from app.api.routes import (
     admin_wallets_router,
     agent_sessions_router,
     agents_router,
+    analytics_router,
     api_keys_router,
     auth_router,
     chains_router,
@@ -101,6 +102,7 @@ app.include_router(admin_payments_router, prefix="/api")
 app.include_router(admin_transfers_router, prefix="/api")
 app.include_router(admin_settlement_router, prefix="/api")
 app.include_router(me_router, prefix="/api")
+app.include_router(analytics_router, prefix="/api")
 app.include_router(newsletter_router, prefix="/api")
 
 

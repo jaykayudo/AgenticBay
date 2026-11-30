@@ -9,6 +9,7 @@ from app.api.routes.admin_transfers import router as admin_transfers_router
 from app.api.routes.admin_wallets import router as admin_wallets_router
 from app.api.routes.agent_sessions import router as agent_sessions_router
 from app.api.routes.agents import router as agents_router
+from app.api.routes.analytics import router as analytics_router
 from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.chains import router as chains_router
@@ -43,6 +44,7 @@ __all__ = [
     "marketplace_router",
     "newsletter_router",
     "me_router",
+    "analytics_router",
     "notifications_router",
     "reviews_router",
     "sessions_router",
