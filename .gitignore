@@ -46,7 +46,7 @@ reviews.md
 
 #claude local settings 
 .claude/
-docs/
+/docs/
 TODO.md
 # Celery beat runtime state
 celerybeat-schedule*
