@@ -53,6 +53,20 @@ export const STATUS_MAPS: Record<string, Record<string, Entry>> = {
     RESOLVED: { tone: "success", label: "Resolved" },
     WITHDRAWN: { tone: "muted", label: "Withdrawn" },
   },
+  agent: {
+    DRAFT: { tone: "muted", label: "Draft" },
+    PENDING: { tone: "info", label: "In review" },
+    ACTIVE: { tone: "success", label: "Live" },
+    PAUSED: { tone: "warning", label: "Paused" },
+    SUSPENDED: { tone: "danger", label: "Suspended" },
+    REJECTED: { tone: "danger", label: "Rejected" },
+  },
+  tierReview: {
+    PENDING: { tone: "info", label: "Review requested" },
+    APPROVED: { tone: "success", label: "Approved" },
+    REJECTED: { tone: "danger", label: "Not approved" },
+    WITHDRAWN: { tone: "muted", label: "Withdrawn" },
+  },
   readiness: {
     READY: { tone: "success", label: "Ready" },
     NOT_READY: { tone: "warning", label: "Not ready" },

@@ -15,6 +15,7 @@ export type FilterField =
   | { key: string; label: string; type: "toggle" }
   | { key: string; label: string; type: "date-range"; singleDay?: boolean }
   | { key: string; label: string; type: "number-range"; unit?: string }
+  | { key: string; label: string; type: "text"; placeholder?: string }
   | {
       key: string;
       label: string;
@@ -156,6 +157,16 @@ export function FilterForm({
                 <span className="text-sm text-muted-foreground">{field.unit}</span>
               ) : null}
             </div>
+          ) : null}
+          {field.type === "text" ? (
+            <input
+              type="text"
+              aria-label={field.label}
+              placeholder={field.placeholder}
+              value={values[field.key] ?? ""}
+              onChange={(e) => set(field.key, e.target.value.trim())}
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2 font-mono text-sm"
+            />
           ) : null}
           {field.type === "search-select" ? (
             <SearchSelect
