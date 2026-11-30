@@ -109,7 +109,7 @@ class Destination:
 
 def invoice_url(invoice_id: uuid.UUID) -> str:
     """The web app page of an invoice (where the user adds a refund address)."""
-    return f"{settings.FRONTEND_URL.rstrip('/')}/invoices/{invoice_id}"
+    return f"{settings.FRONTEND_URL.rstrip('/')}/user-dashboard/payments?invoice={invoice_id}"
 
 
 class RefundService:
