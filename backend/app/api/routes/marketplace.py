@@ -15,6 +15,7 @@ from app.models.agents import Agent
 from app.models.reviews import Review
 from app.models.users import User
 from app.payments.tiers import funding_summary
+from app.services.agent_stats import public_stats
 from app.services.demo_seed import is_demo_listing
 from app.services.search_service import (
     MarketplaceFilters,
@@ -110,6 +111,15 @@ class MarketplaceReviewList(APIModel):
     meta: PaginationMeta
 
 
+class PublicAgentStats(APIModel):
+    """The agent's record from live jobs and reviews (GAP-AGT-07); no earnings (D-91)."""
+
+    completed_jobs: int = Field(alias="completedJobs")
+    acceptance_rate: float | None = Field(default=None, alias="acceptanceRate")
+    dispute_rate: float | None = Field(default=None, alias="disputeRate")
+    reviews: int = 0
+
+
 class MarketplaceAgentDetail(MarketplaceAgentCard):
     base_url: str = Field(alias="baseUrl")
     # The most principal one job may take, in USDC (None below LEVEL_2)
@@ -120,6 +130,7 @@ class MarketplaceAgentDetail(MarketplaceAgentCard):
     review_count: int = Field(default=0, alias="reviewCount")
     # True when the signed-in caller owns this agent ("Manage in owner dashboard")
     viewer_is_owner: bool = Field(default=False, alias="viewerIsOwner")
+    stats: PublicAgentStats | None = None
 
 
 class MarketplaceSearchHit(APIModel):
@@ -292,6 +303,7 @@ async def get_marketplace_agent_detail(
         reviews=[serialize_review(review, name) for review, name in reviews],
         reviewCount=review_meta.total,
         viewerIsOwner=viewer is not None and viewer.id == agent.owner_id,
+        stats=PublicAgentStats.model_validate(await public_stats(db, agent)),
     )
 
 

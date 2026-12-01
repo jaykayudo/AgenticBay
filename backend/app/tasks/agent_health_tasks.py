@@ -156,3 +156,18 @@ async def _notify_owner(
             await db.commit()
     except Exception:
         logger.exception("Failed to notify owner=%s for agent=%s", owner_id, agent_id)
+
+
+@tracked_task("agents.refresh_stats", lock_seconds=600)
+async def refresh_all_agent_stats() -> dict[str, int]:
+    """Recompute every listed agent's stats from jobs, reviews and payouts (GAP-AGT-07)."""
+    from sqlalchemy import select  # noqa: PLC0415
+
+    from app.models.agents import Agent  # noqa: PLC0415
+    from app.services.agent_stats import refresh_agent_stats  # noqa: PLC0415
+
+    async with AsyncSessionLocal() as db:
+        ids = list(await db.scalars(select(Agent.id).where(Agent.deleted_at.is_(None))))
+        updated = await refresh_agent_stats(db, ids)
+        await db.commit()
+    return {"updated": updated}

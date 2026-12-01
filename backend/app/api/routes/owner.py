@@ -13,21 +13,17 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
 from app.dashboard.analytics import AnalyticsRangeError, Granularity
-from app.dashboard.common import Page, fmt_decimal, iso, to_units
+from app.dashboard.common import Page, fmt_decimal, iso
 from app.models.agents import Agent, AgentTierReview, TierReviewStatus
-from app.models.invoices import Invoice
-from app.models.jobs import Job, JobStatus
-from app.models.reviews import Review, ReviewStatus
-from app.models.transfers import Transfer, TransferStatus
 from app.models.users import User
-from app.owner.analytics import COMPLETED, owner_overview
+from app.owner.analytics import owner_overview
 from app.owner.invoices import (
     OwnerInvoiceFilters,
     list_owner_invoices,
@@ -35,7 +31,6 @@ from app.owner.invoices import (
     owner_invoice_detail,
 )
 from app.owner.jobs import (
-    SERVICE_PAYOUT_KINDS,
     OwnerJobFilters,
     list_owner_jobs,
     owned_job,
@@ -53,6 +48,7 @@ from app.schemas.owner import (
     OwnerJobList,
     OwnerOverviewRead,
 )
+from app.services.agent_stats import compute_stats, owner_card_stats
 
 router = APIRouter(prefix="/owner", tags=["owner"])
 
@@ -130,59 +126,9 @@ async def list_agent_cards(
 
 
 async def _card_stats(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
-    """Live all-time numbers per agent: jobs, success rate (completed ÷ completed +
-    failed + disputed), the mean published rating and confirmed service payouts."""
-    if not ids:
-        return {}
-    counts: dict[uuid.UUID, dict[JobStatus, int]] = {}
-    for agent_id, job_status, n in (
-        await db.execute(
-            select(Job.agent_id, Job.status, func.count(Job.id))
-            .where(Job.agent_id.in_(ids))
-            .group_by(Job.agent_id, Job.status)
-        )
-    ).all():
-        counts.setdefault(agent_id, {})[job_status] = int(n)
-    ratings = dict(
-        (agent_id, avg)
-        for agent_id, avg in (
-            await db.execute(
-                select(Review.agent_id, func.avg(Review.rating))
-                .where(Review.agent_id.in_(ids), Review.status == ReviewStatus.PUBLISHED)
-                .group_by(Review.agent_id)
-            )
-        ).all()
-    )
-    earned: dict[uuid.UUID, Decimal] = {}
-    for transfer, invoice in (
-        await db.execute(
-            select(Transfer, Invoice)
-            .join(Invoice, Invoice.id == Transfer.invoice_id)
-            .where(
-                Invoice.agent_id.in_(ids),
-                Transfer.kind.in_(SERVICE_PAYOUT_KINDS),
-                Transfer.status == TransferStatus.CONFIRMED,
-            )
-        )
-    ).all():
-        earned[invoice.agent_id] = earned.get(invoice.agent_id, Decimal(0)) + to_units(
-            transfer.chain, transfer.token, transfer.amount_base
-        )
-    out = {}
-    for agent_id in ids:
-        by = counts.get(agent_id, {})
-        completed = sum(by.get(s, 0) for s in COMPLETED)
-        ended = completed + by.get(JobStatus.FAILED, 0) + by.get(JobStatus.DISPUTED, 0)
-        rating = ratings.get(agent_id)
-        out[agent_id] = {
-            "totalJobs": sum(by.values()),
-            "successRate": fmt_decimal(Decimal(completed) / ended) if ended else "0",
-            "avgRating": fmt_decimal(Decimal(str(rating)).quantize(Decimal("0.01")))
-            if rating is not None
-            else "0",
-            "totalEarned": fmt_decimal(earned.get(agent_id, Decimal(0))),
-        }
-    return out
+    """Live all-time numbers per agent (`app.services.agent_stats`)."""
+    stats = await compute_stats(db, ids)
+    return {agent_id: owner_card_stats(s) for agent_id, s in stats.items()}
 
 
 def default_range(start: date | None, end: date | None) -> tuple[date, date]:
