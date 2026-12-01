@@ -27,6 +27,7 @@ from app.core.platform_settings import (
 )
 from app.indexers.base import DepositWriter
 from app.indexers.simulated import SimulatedIndexer
+from app.models.api_keys import ApiKey, ApiKeyEnvironment
 from app.models.deposits import ChainDeposit, DepositMatchStatus
 from app.models.invoices import (
     Invoice,
@@ -305,6 +306,55 @@ async def test_daily_and_per_job_limits_refuse(factory: Factory, db: AsyncSessio
     with pytest.raises(PaymentError) as per_job:
         await pay(factory, user, created.invoice.id, PaymentActor.USER_UI)
     assert (daily.value.code, per_job.value.code) == ("DAILY_LIMIT", "PER_JOB_LIMIT")
+
+
+async def test_an_api_keys_chains_and_limits_apply(factory: Factory, db: AsyncSession) -> None:
+    job = await make_job(db, price="2.5")
+    user = await buyer(factory, job)
+    await funded_wallet(factory, user)
+    created = await issue(factory, job, "2.5")
+    async with factory() as db2:
+        key = ApiKey(
+            user_id=user.id,
+            name="Bot",
+            key_prefix="ab_local_test123",
+            key_hash="x",
+            environment=ApiKeyEnvironment.SANDBOX,
+            scopes=["payments:write"],
+            allowed_chains=["STELLAR"],
+            spend_limit_per_job=Decimal("2"),
+        )
+        db2.add(key)
+        await db2.commit()
+
+    async def pay_with_key() -> Any:
+        async with factory() as db2:
+            row = await db2.get(ApiKey, key.id)
+            result = await PaymentAuthorizationService(db2).pay_invoice(
+                user, created.invoice.id, PaymentActor.EXTERNAL_API_KEY, api_key=row
+            )
+            await db2.commit()
+            return result
+
+    with pytest.raises(PaymentError) as chain:
+        await pay_with_key()
+    async with factory() as db2:
+        row = await db2.get(ApiKey, key.id)
+        row.allowed_chains = ["ARC"]
+        await db2.commit()
+    with pytest.raises(PaymentError) as per_job:
+        await pay_with_key()
+    async with factory() as db2:
+        row = await db2.get(ApiKey, key.id)
+        row.spend_limit_per_job = None
+        row.spend_limit_per_day = Decimal("3")
+        await db2.commit()
+    paid = await pay_with_key()
+
+    assert (chain.value.code, chain.value.status) == ("CHAIN_NOT_ALLOWED", 403)
+    assert per_job.value.code == "KEY_PER_JOB_LIMIT"
+    transfer = await reload(factory, Transfer, paid.transfer_id)
+    assert transfer.api_key_id == key.id, "the key's spending is counted on its transfers"
 
 
 async def test_paying_twice_or_beyond_the_balance_is_refused(

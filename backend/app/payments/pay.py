@@ -3,7 +3,9 @@
 `PaymentAuthorizationService.pay_invoice(user, invoice_id, actor)`:
 1. the invoice (locked) is the user's and still open;
 2. the user's platform wallet on the invoice's chain (locked) is ACTIVE;
-3. limits, in code: `daily_limit` and `per_job_limit` refuse; for the assistant
+3. limits, in code: `daily_limit` and `per_job_limit` refuse; through an API key
+   (EXTERNAL_API_KEY), so do the key's chains and its own per-job and per-day
+   limits, counted over the payments made with that key; for the assistant
    (USER_AGENT_LLM), auto-pay off, an amount above `auto_pay_max_per_job` or
    `confirm_above`, or a day over `auto_pay_max_per_day`, returns
    NEEDS_USER_CONFIRMATION and nothing moves;
@@ -28,6 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agents import Agent
+from app.models.api_keys import ApiKey
 from app.models.invoices import (
     OPEN_INVOICE_STATUSES,
     Invoice,
@@ -51,7 +54,7 @@ class PaymentActor(enum.StrEnum):
 
     USER_AGENT_LLM = "USER_AGENT_LLM"  # the assistant's pay_invoice tool
     USER_UI = "USER_UI"  # the user confirmed in the app
-    EXTERNAL_API_KEY = "EXTERNAL_API_KEY"  # an API client (key limits: Phase 12)
+    EXTERNAL_API_KEY = "EXTERNAL_API_KEY"  # an API client (the key's limits apply too)
 
 
 class PayStatus(enum.StrEnum):
@@ -98,9 +101,16 @@ class PaymentAuthorizationService:
         self.db = db
 
     async def pay_invoice(
-        self, user: User, invoice_id: uuid.UUID, actor: PaymentActor
+        self,
+        user: User,
+        invoice_id: uuid.UUID,
+        actor: PaymentActor,
+        *,
+        api_key: ApiKey | None = None,
     ) -> PayResult:
-        """Pay what the invoice still needs, if the limits allow (see the module doc)."""
+        """Pay what the invoice still needs, if the limits allow (see the module doc).
+
+        `api_key` is the key an EXTERNAL_API_KEY payment came through."""
         invoice = await self.db.get(
             Invoice, invoice_id, with_for_update=True, populate_existing=True
         )
@@ -138,6 +148,8 @@ class PaymentAuthorizationService:
             )
         amount = _usdc(invoice, remaining)
         await self._check_limits(user, invoice, amount)
+        if api_key is not None:
+            await self._check_key_limits(api_key, invoice, amount)
         needs = self._needs_confirmation(user, amount, actor)
         if needs is None:
             needs = await self._auto_pay_daily(user, invoice, remaining, actor)
@@ -148,16 +160,25 @@ class PaymentAuthorizationService:
             )
         await ensure_can_spend(self.db, wallet, remaining)
         transfer = await self._send(user, invoice, wallet.custody_wallet, remaining)
+        if api_key is not None:
+            transfer.api_key_id = api_key.id
+            await self.db.flush()
         return PayResult(PayStatus.SUBMITTED, str(amount), invoice.token, transfer.id)
 
     async def _paid_since(
-        self, user: User, since: datetime | None, job_id: uuid.UUID | None
+        self,
+        user: User,
+        since: datetime | None,
+        job_id: uuid.UUID | None,
+        api_key_id: uuid.UUID | None = None,
     ) -> int:
         stmt = select(func.coalesce(func.sum(Transfer.amount_base), 0)).where(
             Transfer.user_id == user.id,
             Transfer.kind == TransferKind.PAY_INVOICE,
             Transfer.status.in_(_COUNTED),
         )
+        if api_key_id is not None:
+            stmt = stmt.where(Transfer.api_key_id == api_key_id)
         if since is not None:
             stmt = stmt.where(Transfer.created_at >= since)
         if job_id is not None:
@@ -180,6 +201,33 @@ class PaymentAuthorizationService:
                     "DAILY_LIMIT",
                     f"Paying {amount} {invoice.token} would exceed your daily limit of "
                     f"{user.daily_limit}.",
+                )
+
+    async def _check_key_limits(self, key: ApiKey, invoice: Invoice, amount: Decimal) -> None:
+        if key.allowed_chains and invoice.chain.value not in key.allowed_chains:
+            raise PaymentError(
+                "CHAIN_NOT_ALLOWED",
+                f"This API key can't pay on {invoice.chain.value}.",
+                403,
+            )
+        user = await self.db.get(User, key.user_id)
+        assert user is not None
+        if key.spend_limit_per_job is not None:
+            spent = await self._paid_since(user, None, invoice.job_id, key.id)
+            if _usdc(invoice, spent) + amount > key.spend_limit_per_job:
+                raise PaymentError(
+                    "KEY_PER_JOB_LIMIT",
+                    f"Paying {amount} {invoice.token} would exceed this API key's per-job "
+                    f"limit of {key.spend_limit_per_job}.",
+                )
+        if key.spend_limit_per_day is not None:
+            since = datetime.now(UTC) - timedelta(days=1)
+            today = await self._paid_since(user, since, None, key.id)
+            if _usdc(invoice, today) + amount > key.spend_limit_per_day:
+                raise PaymentError(
+                    "KEY_DAILY_LIMIT",
+                    f"Paying {amount} {invoice.token} would exceed this API key's daily "
+                    f"limit of {key.spend_limit_per_day}.",
                 )
 
     @staticmethod
