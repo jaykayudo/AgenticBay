@@ -1181,6 +1181,27 @@ export interface paths {
         patch: operations["change_admin_role_api_admin_admins__admin_id__patch"];
         trace?: never;
     };
+    "/api/admin/admins/{admin_id}/reset-totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Admin Totp
+         * @description Clear an OPS or FINANCE admin's TOTP and recovery codes and end their sessions;
+         *     they enrol again at their next sign-in (a superadmin's: CLI only).
+         */
+        post: operations["reset_admin_totp_api_admin_admins__admin_id__reset_totp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/audit-log": {
         parameters: {
             query?: never;
@@ -1627,26 +1648,6 @@ export interface paths {
         post?: never;
         /** Delete Notification */
         delete: operations["delete_notification_api_notifications__notification_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notifications/send": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send Internal Notification
-         * @description Queue a free-text in-app message to one user (OPS or SUPERADMIN).
-         */
-        post: operations["send_internal_notification_api_notifications_send_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2799,6 +2800,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/deposits/{deposit_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deposit Candidates
+         * @description Invoices this deposit could be attached to: paid to its address on its chain and token,
+         *     closest in amount and then in time first (at most 20).
+         */
+        get: operations["deposit_candidates_api_admin_deposits__deposit_id__candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/deposits/{deposit_id}/attach": {
         parameters: {
             query?: never;
@@ -3033,6 +3055,27 @@ export interface paths {
         get: operations["user_wallets_api_admin_users__user_id__wallets_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/disputes/{dispute_id}/resolve/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Resolution
+         * @description What resolving with these amounts would pay each side after the platform and network
+         *     fees. Moves nothing; 422 with the reason when the amounts don't work.
+         */
+        post: operations["preview_resolution_api_admin_disputes__dispute_id__resolve_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4009,6 +4052,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Global Search
+         * @description Jump to a record: an exact id of any kind or a tx hash, or a user's email or name, or
+         *     an agent's name or slug. `[{kind, id, label, sublabel}]`, at most 20.
+         */
+        get: operations["global_search_api_admin_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user_id}": {
         parameters: {
             query?: never;
@@ -4149,6 +4213,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user_id}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Message User
+         * @description Send the user an in-app message (and email, by their preferences), audited.
+         */
+        post: operations["message_user_api_admin_users__user_id__message_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user_id}/unlock": {
         parameters: {
             query?: never;
@@ -4283,6 +4367,46 @@ export interface paths {
         get: operations["list_task_runs_api_admin_task_runs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Outbox
+         * @description Outbox events that were given up (newest first), or still waiting (oldest first).
+         */
+        get: operations["list_outbox_api_admin_outbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/outbox/{event_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Outbox Event
+         * @description Put a failed event back in the queue, due now, with its attempts reset.
+         */
+        post: operations["retry_outbox_event_api_admin_outbox__event_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7145,6 +7269,13 @@ export interface components {
              */
             createdAt: string;
         };
+        /** MessageRequest */
+        MessageRequest: {
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
+        };
         /** MetaRead */
         MetaRead: {
             /** Networkmode */
@@ -7927,6 +8058,14 @@ export interface components {
                 [key: string]: components["schemas"]["ChannelSwitches"];
             };
         };
+        /** PreviewRequest */
+        PreviewRequest: {
+            outcome: components["schemas"]["DisputeOutcome"];
+            /** Agentamount */
+            agentAmount: string;
+            /** Useramount */
+            userAmount: string;
+        };
         /**
          * PriceRange
          * @description Over the agent's active FIXED prices; `quoted` when an action is priced per job.
@@ -8060,11 +8199,6 @@ export interface components {
              * Format: date-time
              */
             createdAt: string;
-        };
-        /** QueuedResponse */
-        QueuedResponse: {
-            /** Queued */
-            queued: boolean;
         };
         /** RateLimitErrorResponse */
         RateLimitErrorResponse: {
@@ -8306,22 +8440,6 @@ export interface components {
              */
             kind: "search_results";
             data: components["schemas"]["SearchResultsData"];
-        };
-        /** SendNotificationRequest */
-        SendNotificationRequest: {
-            /**
-             * Userid
-             * Format: uuid
-             */
-            userId: string;
-            /** Title */
-            title: string;
-            /** Body */
-            body: string;
-            /** Data */
-            data?: {
-                [key: string]: unknown;
-            };
         };
         /** SendOTPRequest */
         SendOTPRequest: {
@@ -11316,6 +11434,37 @@ export interface operations {
             };
         };
     };
+    reset_admin_totp_api_admin_admins__admin_id__reset_totp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                admin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminListItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_audit_log_api_admin_audit_log_get: {
         parameters: {
             query?: {
@@ -12050,39 +12199,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_internal_notification_api_notifications_send_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendNotificationRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QueuedResponse"];
-                };
             };
             /** @description Validation Error */
             422: {
@@ -13292,6 +13408,11 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["AgentStatus"] | null;
+                tier?: components["schemas"]["AgentTier"] | null;
+                /** @description Name, slug or URL */
+                q?: string | null;
+                /** @description Only agents failing health checks */
+                unhealthy?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -14009,6 +14130,39 @@ export interface operations {
             };
         };
     };
+    deposit_candidates_api_admin_deposits__deposit_id__candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deposit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     attach_deposit_api_admin_deposits__deposit_id__attach_post: {
         parameters: {
             query?: never;
@@ -14377,6 +14531,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_resolution_api_admin_disputes__dispute_id__resolve_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dispute_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16020,6 +16211,39 @@ export interface operations {
             };
         };
     };
+    global_search_api_admin_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_user_api_admin_users__user_id__get: {
         parameters: {
             query?: never;
@@ -16246,6 +16470,43 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    message_user_api_admin_users__user_id__message_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16494,6 +16755,75 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_outbox_api_admin_outbox_get: {
+        parameters: {
+            query?: {
+                state?: "failed" | "pending";
+                eventType?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_outbox_event_api_admin_outbox__event_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

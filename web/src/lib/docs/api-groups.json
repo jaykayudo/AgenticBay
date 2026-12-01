@@ -32,7 +32,7 @@
  {
   "slug": "notifications",
   "title": "Notifications",
-  "keywords": "List Notifications api notifications Delete Notification {notification_id} Mark Notification Read read Get Notification Preferences preferences Update Notification Preferences Create Push Subscription push subscriptions Delete Push Subscription {subscription_id} Get Vapid Public Key vapid-public-key Mark All Notifications Read read-all Send Internal Notification send"
+  "keywords": "List Notifications api notifications Delete Notification {notification_id} Mark Notification Read read Get Notification Preferences preferences Update Notification Preferences Create Push Subscription push subscriptions Delete Push Subscription {subscription_id} Get Vapid Public Key vapid-public-key Mark All Notifications Read read-all"
  },
  {
   "slug": "api-keys",

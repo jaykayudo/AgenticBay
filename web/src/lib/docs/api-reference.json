@@ -5986,56 +5986,6 @@
       }
      ]
     }
-   },
-   {
-    "id": "send_internal_notification_api_notifications_send_post",
-    "method": "POST",
-    "path": "/api/notifications/send",
-    "summary": "Send Internal Notification",
-    "description": "Queue a free-text in-app message to one user (OPS or SUPERADMIN).",
-    "auth": true,
-    "params": [],
-    "body": {
-     "type": "SendNotificationRequest",
-     "fields": [
-      {
-       "name": "userId",
-       "type": "string",
-       "required": true,
-       "description": "Userid"
-      },
-      {
-       "name": "title",
-       "type": "string",
-       "required": true,
-       "description": "Title"
-      },
-      {
-       "name": "body",
-       "type": "string",
-       "required": true,
-       "description": "Body"
-      },
-      {
-       "name": "data",
-       "type": "object",
-       "required": false,
-       "description": "Data"
-      }
-     ]
-    },
-    "status": 202,
-    "response": {
-     "type": "QueuedResponse",
-     "fields": [
-      {
-       "name": "queued",
-       "type": "boolean",
-       "required": true,
-       "description": "Queued"
-      }
-     ]
-    }
    }
   ]
  },
