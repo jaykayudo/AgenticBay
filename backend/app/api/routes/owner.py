@@ -19,7 +19,6 @@ from sqlalchemy.orm import selectinload
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
-from app.core.aggregate_cache import cached_aggregate
 from app.dashboard.analytics import AnalyticsRangeError, Granularity
 from app.dashboard.common import Page, fmt_decimal, iso
 from app.models.agents import Agent, AgentTierReview, TierReviewStatus
@@ -156,18 +155,8 @@ async def get_overview(
             raise not_found(exc) from exc
     first, last = default_range(start, end)
     try:
-        return await cached_aggregate(
-            "owner_overview",
-            {
-                "owner": str(user.id),
-                "from": first.isoformat(),
-                "to": last.isoformat(),
-                "granularity": granularity,
-                "agent": str(agent_id) if agent_id else None,
-            },
-            lambda: owner_overview(
-                db, user.id, first=first, last=last, granularity=granularity, agent_id=agent_id
-            ),
+        return await owner_overview(
+            db, user.id, first=first, last=last, granularity=granularity, agent_id=agent_id
         )
     except AnalyticsRangeError as exc:
         raise HTTPException(

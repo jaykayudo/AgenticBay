@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
 from app.auth.jwt import AccessTokenPayload
-from app.core.aggregate_cache import cached_aggregate
 from app.dashboard.analytics import AnalyticsRangeError, Granularity
 from app.models.agents import Agent, AgentStatus, AgentTier, new_orchestrator_key
 from app.models.invoices import Invoice
@@ -579,16 +578,7 @@ async def get_agent_analytics(
     last = end or datetime.now(UTC).date()
     first = start or last - timedelta(days=29)
     try:
-        return await cached_aggregate(
-            "agent_analytics",
-            {
-                "agent": str(agent.id),
-                "from": first.isoformat(),
-                "to": last.isoformat(),
-                "granularity": granularity,
-            },
-            lambda: agent_analytics(db, agent, first=first, last=last, granularity=granularity),
-        )
+        return await agent_analytics(db, agent, first=first, last=last, granularity=granularity)
     except AnalyticsRangeError as exc:
         raise HTTPException(
             status_code=422, detail={"code": "INVALID_RANGE", "message": str(exc)}
