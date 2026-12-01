@@ -24,15 +24,20 @@ import {
   useRevokeApiKey,
   useRotateApiKey,
 } from "@/lib/api/queries";
-import type { ApiKey, ApiKeyCreate } from "@/lib/api/types";
+import type { ApiKey } from "@/lib/api/types";
 
-const PERMISSIONS = [
-  { value: "search", label: "Search agents" },
-  { value: "hire", label: "Hire agents" },
-  { value: "pay", label: "Pay invoices" },
-  { value: "check_balance", label: "Check balances" },
-  { value: "read_history", label: "Read history" },
+const SCOPES = [
+  { value: "agents:read", label: "Search agents" },
+  { value: "sessions:write", label: "Run sessions and jobs" },
+  { value: "payments:write", label: "Pay invoices" },
+  { value: "wallets:read", label: "Read wallets" },
 ] as const;
+const MODE_LABEL: Record<string, string> = {
+  LOCAL: "Local",
+  DEMO: "Demo",
+  TESTNET: "Testnet",
+  MAINNET: "Live",
+};
 
 export function ApiKeysTab() {
   const list = useApiKeys();
@@ -48,7 +53,7 @@ export function ApiKeysTab() {
         <div>
           <h2 className="font-display text-lg font-semibold">API keys</h2>
           <p className="text-sm text-muted-foreground">
-            Let your own agent or scripts use Agentic Bay.
+            Let your own agent call the external API (<code className="font-mono">/external/v1</code>).
             {max !== undefined ? ` ${active} of ${max} active keys used.` : ""}
           </p>
         </div>
@@ -118,7 +123,7 @@ function KeyRow({
         <p className="font-medium">
           {apiKey.name}
           <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-            {apiKey.environment === "PRODUCTION" ? "Live" : "Sandbox"}
+            {MODE_LABEL[apiKey.network_mode ?? ""] ?? "Legacy"}
           </span>
           {!apiKey.is_active ? (
             <span className="ml-2 rounded-full bg-status-muted/14 px-2 py-0.5 text-xs font-semibold text-status-muted">
@@ -127,7 +132,8 @@ function KeyRow({
           ) : null}
         </p>
         <p className="text-xs text-muted-foreground">
-          <code className="font-mono">{apiKey.key_prefix}…</code> · used {apiKey.usage_count} times
+          <code className="font-mono">{apiKey.key_prefix}…</code> ·{" "}
+          {apiKey.scopes.map(String).join(", ") || "no scopes"} · used {apiKey.usage_count} times
           {apiKey.last_used_at ? ` · last ${timeAgo(apiKey.last_used_at)}` : " · never used"}
           {apiKey.expires_at
             ? ` · expires ${new Date(apiKey.expires_at).toLocaleDateString()}`
@@ -187,12 +193,7 @@ function CreateKeyModal({
 }) {
   const create = useCreateApiKey();
   const [name, setName] = useState("");
-  const [environment, setEnvironment] = useState<ApiKeyCreate["environment"]>("SANDBOX");
-  const [permissions, setPermissions] = useState<string[]>([
-    "search",
-    "check_balance",
-    "read_history",
-  ]);
+  const [scopes, setScopes] = useState<string[]>(["agents:read", "sessions:write"]);
   const [expires, setExpires] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -206,8 +207,7 @@ function CreateKeyModal({
           try {
             const created = await create.mutateAsync({
               name: name.trim(),
-              environment,
-              permissions,
+              scopes,
               expires_in_days: expires ? Number(expires) : null,
             });
             onCreated({ key: created.key, warning: created.warning });
@@ -228,36 +228,16 @@ function CreateKeyModal({
           />
         </div>
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Environment</legend>
-          <div className="flex gap-2">
-            {(["SANDBOX", "PRODUCTION"] as const).map((env) => (
-              <label
-                key={env}
-                className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm has-checked:border-primary"
-              >
-                <input
-                  type="radio"
-                  name="environment"
-                  checked={environment === env}
-                  onChange={() => setEnvironment(env)}
-                  className="accent-primary"
-                />
-                {env === "PRODUCTION" ? "Live" : "Sandbox"}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Permissions</legend>
+          <legend className="text-sm font-medium">Scopes</legend>
           <div className="grid grid-cols-2 gap-2">
-            {PERMISSIONS.map((p) => (
+            {SCOPES.map((p) => (
               <label key={p.value} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   className="size-4 accent-primary"
-                  checked={permissions.includes(p.value)}
+                  checked={scopes.includes(p.value)}
                   onChange={(e) =>
-                    setPermissions((cur) =>
+                    setScopes((cur) =>
                       e.target.checked ? [...cur, p.value] : cur.filter((v) => v !== p.value)
                     )
                   }
@@ -284,7 +264,7 @@ function CreateKeyModal({
           </Button>
           <Button
             type="submit"
-            disabled={create.isPending || !name.trim() || permissions.length === 0}
+            disabled={create.isPending || !name.trim() || scopes.length === 0}
           >
             Create key
           </Button>
