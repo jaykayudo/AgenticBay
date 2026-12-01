@@ -71,6 +71,40 @@ export const STATUS_MAPS: Record<string, Record<string, Entry>> = {
     READY: { tone: "success", label: "Ready" },
     NOT_READY: { tone: "warning", label: "Not ready" },
   },
+  // Admin console (Phase 18)
+  session: {
+    STARTED: { tone: "info", label: "Started" },
+    CONNECTED: { tone: "info", label: "Connected" },
+    IN_JOB: { tone: "warning", label: "In a job" },
+    CLOSED: { tone: "muted", label: "Closed" },
+  },
+  deposit: {
+    UNMATCHED: { tone: "info", label: "Unmatched" },
+    MATCHED: { tone: "success", label: "Matched" },
+    LATE: { tone: "warning", label: "Late" },
+    EXCESS: { tone: "warning", label: "Excess" },
+    ORPHAN: { tone: "danger", label: "Orphan" },
+    TOPUP: { tone: "success", label: "Top-up" },
+  },
+  approval: {
+    PENDING_APPROVAL: { tone: "warning", label: "Awaiting approval" },
+    APPROVED: { tone: "info", label: "Approved" },
+    EXECUTING: { tone: "info", label: "Executing" },
+    EXECUTED: { tone: "success", label: "Executed" },
+    REJECTED: { tone: "muted", label: "Rejected" },
+    FAILED: { tone: "danger", label: "Failed" },
+  },
+  user: {
+    ACTIVE: { tone: "success", label: "Active" },
+    SUSPENDED: { tone: "danger", label: "Suspended" },
+    BANNED: { tone: "danger", label: "Banned" },
+    PENDING: { tone: "info", label: "Pending" },
+  },
+  task: {
+    RUNNING: { tone: "info", label: "Running" },
+    SUCCESS: { tone: "success", label: "Succeeded" },
+    FAILED: { tone: "danger", label: "Failed" },
+  },
 };
 
 export type StatusKind = keyof typeof STATUS_MAPS;

@@ -486,3 +486,25 @@
     width: 100%;
   }
 }
+
+/* The admin console (Phase 18, D-108): the same tokens, a denser scale and its own
+   accent, so it's never mistaken for the user app. Both themes keep AA contrast. */
+.admin-console {
+  --primary: #0b6a87; /* 6.1:1 with white */
+  --primary-foreground: #f3fbff;
+  --primary-soft: rgba(11, 106, 135, 0.12);
+  --ring: #0b6a87;
+  --sidebar-primary: var(--primary);
+  --sidebar-accent: rgba(11, 106, 135, 0.08);
+  font-size: 0.8125rem;
+  line-height: 1.35rem;
+}
+
+.dark .admin-console,
+.dark.admin-console {
+  --primary: #5cc6e4; /* 8.8:1 on the dark surfaces */
+  --primary-foreground: #04202a;
+  --primary-soft: rgba(92, 198, 228, 0.16);
+  --ring: #5cc6e4;
+  --sidebar-accent: rgba(92, 198, 228, 0.12);
+}
