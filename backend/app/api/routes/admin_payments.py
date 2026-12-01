@@ -27,7 +27,7 @@ from app.indexers import cursors, heartbeat
 from app.indexers.registry import build_indexers
 from app.models.admin import AdminRole
 from app.models.deposits import ChainDeposit, DepositMatchStatus, SimulatedDepositDetail
-from app.models.invoices import Invoice, InvoiceStatus
+from app.models.invoices import Invoice, InvoiceDepositTarget, InvoiceStatus
 from app.models.ledger import LedgerTransaction
 from app.models.network_fees import NetworkFee
 from app.payments.core.enums import Chain
@@ -201,6 +201,53 @@ async def list_deposits(
         )
         out.append(item)
     return out
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+@router.get("/deposits/{deposit_id}/candidates")
+async def deposit_candidates(
+    deposit_id: uuid.UUID,
+    admin: AdminContext = Depends(money_admin),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """Invoices this deposit could be attached to: paid to its address on its chain and token,
+    closest in amount and then in time first (at most 20)."""
+    del admin
+    deposit = await db.get(ChainDeposit, deposit_id)
+    if deposit is None:
+        raise HTTPException(status_code=404, detail="Deposit not found.")
+    rows = list(
+        await db.scalars(
+            select(Invoice)
+            .join(InvoiceDepositTarget, InvoiceDepositTarget.invoice_id == Invoice.id)
+            .where(
+                Invoice.chain == deposit.chain,
+                Invoice.token == deposit.token,
+                InvoiceDepositTarget.address == deposit.to_address,
+            )
+            .limit(200)
+        )
+    )
+    amount = int(deposit.amount_base)
+    when = _aware(deposit.block_time)
+
+    def distance(invoice: Invoice) -> tuple[int, float]:
+        owed = int(invoice.total_base) - int(invoice.received_base)
+        created = _aware(invoice.created_at) if invoice.created_at else when
+        return abs(owed - amount), abs((created - when).total_seconds())
+
+    rows.sort(key=distance)
+    return [
+        {
+            **serialize_invoice(i),
+            "outstandingBase": str(int(i.total_base) - int(i.received_base)),
+            "exactAmount": int(i.total_base) - int(i.received_base) == amount,
+        }
+        for i in rows[:20]
+    ]
 
 
 @router.post("/deposits/{deposit_id}/attach")
