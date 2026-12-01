@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.agents.orchestrator.agent import orchestrator
+from app.api.routing import CommittingRoute
 from app.auth.ws_tokens import (
     WsTokenError,
     consume_service_ws_token,
@@ -31,7 +32,7 @@ from app.services.agent_probe import is_probe_session, record_probe_dial_back
 from app.sessions.relay import session_relay
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+router = APIRouter(route_class=CommittingRoute)
 
 CLOSE_UNAUTHORIZED = 4001
 CLOSE_FORBIDDEN = 4003

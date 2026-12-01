@@ -12,12 +12,13 @@ from importlib.metadata import PackageNotFoundError, version
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.routing import CommittingRoute
 from app.core.config import settings
 from app.payments.core.enums import Chain
 from app.payments.core.tokens import TokenRef
 from app.payments.registry import chain_config, enabled_chains
 
-router = APIRouter(tags=["chains"])
+router = APIRouter(route_class=CommittingRoute, tags=["chains"])
 
 
 class APIModel(BaseModel):

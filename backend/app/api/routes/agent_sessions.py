@@ -19,13 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator.agent import reconnect_url, service_ws_url
 from app.agents.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, verify
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.ws_tokens import create_service_ws_token
 from app.core.platform_settings import SESSIONS_SERVICE_RECONNECT_MINUTES, platform_settings
 from app.models.agents import Agent, AgentStatus
 from app.models.sessions import Session, SessionPhase
 from app.sessions.relay import session_relay
 
-router = APIRouter(prefix="/agent-sessions", tags=["agent sessions"])
+router = APIRouter(route_class=CommittingRoute, prefix="/agent-sessions", tags=["agent sessions"])
 
 
 class ReconnectRequest(BaseModel):

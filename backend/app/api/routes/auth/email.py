@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.otp_store import OTPError, OTPStore
 from app.auth.providers.email_otp import EmailOTPProvider
 from app.auth.rate_limiter import OTPSendRateLimiter, OTPSendRateLimitError
@@ -18,7 +19,7 @@ from app.schemas.auth import (
     VerifyOTPResponse,
 )
 
-router = APIRouter(prefix="/auth/email", tags=["auth"])
+router = APIRouter(route_class=CommittingRoute, prefix="/auth/email", tags=["auth"])
 
 
 def _request_metadata(request: Request) -> tuple[str | None, str | None]:

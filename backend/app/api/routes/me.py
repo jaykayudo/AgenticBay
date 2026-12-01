@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.accounts import USERNAME_PATTERN, UsernameTakenError, clean_name, set_username
 from app.auth.email_change import EmailChangeError, EmailChangeService
 from app.auth.rate_limiter import OTPSendRateLimitError
@@ -32,7 +33,7 @@ from app.core.redis import get_redis
 from app.models.auth import AuthProviderType, UserAuthProvider
 from app.models.users import User
 
-router = APIRouter(prefix="/me", tags=["me"])
+router = APIRouter(route_class=CommittingRoute, prefix="/me", tags=["me"])
 
 _USDC = r"^(0|[1-9]\d{0,13})(\.\d{1,6})?$"
 _FIELDS = (

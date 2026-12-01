@@ -46,6 +46,7 @@ from app.api.routes.marketplace import (
     marketplace_filters,
 )
 from app.api.routes.sessions import OpenDisputeRequest, serialize_session
+from app.api.routing import CommittingRoute
 from app.core.database import AsyncSessionLocal
 from app.dashboard.invoices import invoice_detail
 from app.models.agents import AgentAction
@@ -77,7 +78,7 @@ from app.sessions.payment_chain import choose_payment_chain, payment_options
 from app.sessions.reviews import serialize_review, submit_review
 from app.sessions.service import SessionService
 
-router = APIRouter(prefix="/external/v1", tags=["external"])
+router = APIRouter(route_class=CommittingRoute, prefix="/external/v1", tags=["external"])
 
 S = ApiKeyScope
 

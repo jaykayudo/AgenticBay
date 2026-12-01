@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.core.config import settings
 from app.models.api_keys import ApiKey, ApiKeyScope
 from app.models.users import User
@@ -24,7 +25,7 @@ from app.services.api_key_service import (
     mode_prefix,
 )
 
-router = APIRouter(prefix="/keys", tags=["api-keys"])
+router = APIRouter(route_class=CommittingRoute, prefix="/keys", tags=["api-keys"])
 
 
 class APIModel(BaseModel):

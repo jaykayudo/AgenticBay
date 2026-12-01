@@ -10,9 +10,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.core.redis import get_redis
 
-router = APIRouter(prefix="/health", tags=["health"])
+router = APIRouter(route_class=CommittingRoute, prefix="/health", tags=["health"])
 
 
 class HealthRead(BaseModel):

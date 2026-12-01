@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.core.redis import get_redis
 from app.dashboard.common import Page
 from app.dashboard.wallet_history import EntryType, wallet_history
@@ -59,7 +60,7 @@ from app.schemas.dashboard import (
 )
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/wallets", tags=["wallets"])
+router = APIRouter(route_class=CommittingRoute, prefix="/wallets", tags=["wallets"])
 
 REFRESH_COOLDOWN_SECONDS = 10
 

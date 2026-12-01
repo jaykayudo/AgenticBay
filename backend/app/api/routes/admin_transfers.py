@@ -20,6 +20,7 @@ from app.admin import audit
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
 from app.api.routes.wallet import serialize_connected
+from app.api.routing import CommittingRoute
 from app.models.admin import AdminRole
 from app.models.transfers import Transfer, TransferKind, TransferStatus
 from app.models.user_wallets import UserConnectedAddress, UserPlatformWallet
@@ -30,7 +31,7 @@ from app.payments.core.enums import Chain
 from app.payments.platform_wallets import serialize_wallet
 from app.payments.transfer_engine import cancel, retry, serialize_transfer
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 money_admin = require_admin(AdminRole.FINANCE, AdminRole.SUPERADMIN)

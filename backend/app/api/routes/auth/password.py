@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_current_access_token, get_current_user
 from app.api.deps import get_session
 from app.api.routes.auth.email import _request_metadata
+from app.api.routing import CommittingRoute
 from app.auth.jwt import AccessTokenPayload
 from app.auth.otp_store import OTPError
 from app.auth.passwords import PasswordPolicyError
@@ -31,7 +32,7 @@ from app.core.redis import get_redis
 from app.models.users import User
 from app.schemas.auth import APIModel, AuthenticatedUserRead, VerifyOTPResponse
 
-router = APIRouter(prefix="/auth/password", tags=["auth"])
+router = APIRouter(route_class=CommittingRoute, prefix="/auth/password", tags=["auth"])
 
 
 class RegisterRequest(APIModel):

@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator.agent import orchestrator
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.session_token import create_chat_session_token
 from app.auth.ws_tokens import create_user_ws_token
 from app.core.config import settings
@@ -65,7 +66,7 @@ from app.sessions.review_draft import draft_review
 from app.sessions.routing import check_prompt_fit
 from app.sessions.service import SessionService
 
-router = APIRouter(tags=["sessions"])
+router = APIRouter(route_class=CommittingRoute, tags=["sessions"])
 
 
 class APIModel(BaseModel):

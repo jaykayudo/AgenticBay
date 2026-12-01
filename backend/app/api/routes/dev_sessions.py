@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator.agent import orchestrator
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.models.sessions import MessageDirection, MessageKind, SessionOrigin
 from app.models.users import User
 from app.sessions import messages
@@ -31,7 +32,7 @@ from app.sessions.errors import SessionError
 from app.sessions.relay import session_relay
 from app.sessions.service import SessionService
 
-router = APIRouter(prefix="/dev/sessions", tags=["dev"])
+router = APIRouter(route_class=CommittingRoute, prefix="/dev/sessions", tags=["dev"])
 
 
 class DevSessionRequest(BaseModel):

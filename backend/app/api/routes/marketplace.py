@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_optional_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.models.agents import Agent
 from app.models.reviews import Review
 from app.models.users import User
@@ -26,7 +27,7 @@ from app.services.search_service import (
     parse_categories,
 )
 
-router = APIRouter(prefix="/marketplace", tags=["marketplace"])
+router = APIRouter(route_class=CommittingRoute, prefix="/marketplace", tags=["marketplace"])
 
 
 class APIModel(BaseModel):

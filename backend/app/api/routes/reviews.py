@@ -11,13 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.models.reviews import ReviewAuthorKind
 from app.models.users import User
 from app.sessions.errors import SessionError
 from app.sessions.jobs import JobService
 from app.sessions.reviews import for_job, serialize_review, submit_review
 
-router = APIRouter(tags=["reviews"])
+router = APIRouter(route_class=CommittingRoute, tags=["reviews"])
 
 
 class ReviewRequest(BaseModel):

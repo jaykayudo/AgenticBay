@@ -19,13 +19,14 @@ from fastapi.websockets import WebSocketState
 from app.agents.user_agent.agent import MarketplaceUserAgent
 from app.agents.user_agent.types import AgentState
 from app.agents.user_agent.ws_clients.user_client import UserWSClient, log_chat
+from app.api.routing import CommittingRoute
 from app.auth.session_token import ChatSessionTokenError, decode_chat_session_token
 from app.core.database import AsyncSessionLocal
 from app.models.sessions import MessageDirection, Session, SessionOrigin, SessionPhase
 from app.sessions.feed_live import FeedFollower
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+router = APIRouter(route_class=CommittingRoute)
 
 # This instance's agents, by session id.
 _active_agents: dict[str, MarketplaceUserAgent] = {}

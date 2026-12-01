@@ -14,6 +14,7 @@ from app.admin import audit
 from app.admin.deps import AdminContext, AdminForbiddenError, require_admin
 from app.api.deps import get_session
 from app.api.routes.agents import AgentRead, serialize_agent
+from app.api.routing import CommittingRoute
 from app.models.admin import AdminRole
 from app.models.agents import Agent, AgentTier, TierReviewStatus
 from app.models.jobs import Job, JobStatus
@@ -30,7 +31,7 @@ from app.services.review_service import (
 )
 from app.sessions.errors import NotFoundError
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 
 class APIModel(BaseModel):

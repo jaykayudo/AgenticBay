@@ -7,6 +7,7 @@ from typing import Any
 import asyncpg
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
 from app.models.base import Base
@@ -57,8 +58,11 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db(connection: HTTPConnection) -> AsyncGenerator[AsyncSession, None]:
+    """The request's session; committed by `CommittingRoute` before the response is sent,
+    and here (a no-op by then) for anything else."""
     async with AsyncSessionLocal() as session:
+        connection.state.db_session = session
         try:
             yield session
             await session.commit()

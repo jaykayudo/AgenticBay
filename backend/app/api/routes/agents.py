@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.jwt import AccessTokenPayload
 from app.dashboard.analytics import AnalyticsRangeError, Granularity
 from app.models.agents import Agent, AgentStatus, AgentTier, new_orchestrator_key
@@ -67,7 +68,7 @@ from app.sessions.disputes import DisputeService, serialize_dispute
 from app.sessions.errors import SessionError
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/agents", tags=["agents"])
+router = APIRouter(route_class=CommittingRoute, prefix="/agents", tags=["agents"])
 
 
 class APIModel(BaseModel):

@@ -9,10 +9,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.core.redis import get_redis
 from app.newsletter.service import NewsletterError, NewsletterService
 
-router = APIRouter(prefix="/newsletter", tags=["newsletter"])
+router = APIRouter(route_class=CommittingRoute, prefix="/newsletter", tags=["newsletter"])
 
 
 class SubscribeRequest(BaseModel):

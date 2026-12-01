@@ -15,13 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.models.admin import AdminRole
 from app.models.agents import Agent
 from app.models.payments import CustodyWallet, PlatformWallet
 from app.models.wallets import EscrowWallet
 from app.payments.payout import address_history, readiness_history, serialize_payout_address
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 money_admin = require_admin(AdminRole.FINANCE, AdminRole.SUPERADMIN)

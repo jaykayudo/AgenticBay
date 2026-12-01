@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin import audit
 from app.admin.deps import AdminContext, AdminForbiddenError, require_admin, require_step_up
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.models.admin import AdminRole
 from app.models.approvals import ApprovalKind, ApprovalRequest, ApprovalStatus, TreasuryAddress
 from app.models.disputes import Dispute, DisputeOutcome
@@ -45,7 +46,7 @@ from app.sessions.disputes import serialize_dispute
 from app.sessions.errors import SessionError
 from app.sessions.outbound import Outbound
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 money_admin = require_admin(AdminRole.FINANCE, AdminRole.SUPERADMIN)

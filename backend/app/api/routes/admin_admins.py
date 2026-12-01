@@ -21,9 +21,10 @@ from app.admin.deps import AdminContext, require_admin
 from app.admin.queries import audit_query
 from app.api.deps import get_session
 from app.api.routes.admin_auth import AdminRead, admin_read
+from app.api.routing import CommittingRoute
 from app.models.admin import AdminRole, AdminUser
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 ManagedRole = Literal["OPS", "FINANCE"]
 superadmin_only = require_admin(AdminRole.SUPERADMIN)

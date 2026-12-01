@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.dashboard.common import Page
 from app.dashboard.invoices import InvoiceFilters, invoice_detail, list_invoices
 from app.indexers.base import DepositWriter
@@ -60,7 +61,7 @@ from app.sessions.service import SessionService
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["invoices"])
+router = APIRouter(route_class=CommittingRoute, tags=["invoices"])
 
 
 class PaymentHintRequest(BaseModel):

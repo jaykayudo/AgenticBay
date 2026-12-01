@@ -32,6 +32,7 @@ from app.api.deps import get_session
 from app.api.routes.admin import serialize_user
 from app.api.routes.notifications import serialize_notification
 from app.api.routes.sessions import serialize_session
+from app.api.routing import CommittingRoute
 from app.auth.providers.password import lock_state, unlock
 from app.auth.session_manager import SessionManager
 from app.core.redis import get_redis
@@ -58,7 +59,7 @@ from app.services.health_client import AgentHealthClient
 from app.sessions.jobs import serialize_job
 from app.sessions.reviews import serialize_review
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 ops_or_superadmin = require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)

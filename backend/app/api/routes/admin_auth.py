@@ -21,11 +21,12 @@ from app.admin.auth import (
     decode_token,
 )
 from app.admin.deps import AdminContext, client_ip, get_admin_auth, get_admin_context
+from app.api.routing import CommittingRoute
 from app.auth.passwords import PasswordPolicyError
 from app.core.config import settings
 from app.models.admin import AdminRole, AdminUser
 
-router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin/auth", tags=["admin-auth"])
 
 ACCESS_COOKIE = "admin_access"
 

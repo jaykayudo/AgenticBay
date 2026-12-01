@@ -16,11 +16,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.indexers.circle import handle_notification
 from app.payments.providers.circle.webhook import CircleWebhookSignatureError, verify_signature
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/webhooks", tags=["webhooks"])
+router = APIRouter(route_class=CommittingRoute, prefix="/webhooks", tags=["webhooks"])
 
 
 @router.post("/circle", include_in_schema=False)

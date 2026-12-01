@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin import audit
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.dashboard.invoices import invoice_detail, serialize_deposit
 from app.indexers import cursors, heartbeat
 from app.indexers.registry import build_indexers
@@ -42,7 +43,7 @@ from app.payments.network_fees import (
 )
 from app.sessions.outbound import Outbound
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 money_admin = require_admin(AdminRole.FINANCE, AdminRole.SUPERADMIN)

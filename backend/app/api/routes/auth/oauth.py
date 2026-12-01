@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_optional_user
 from app.api.deps import get_session
 from app.api.routes.auth.email import _request_metadata
+from app.api.routing import CommittingRoute
 from app.auth.providers.google import GoogleAuthError, GoogleAuthService
 from app.core.config import settings
 from app.core.redis import get_redis
@@ -28,7 +29,7 @@ from app.schemas.auth import (
     OAuthAuthorizationURLResponse,
 )
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(route_class=CommittingRoute, prefix="/auth", tags=["auth"])
 
 
 class GoogleCallbackRequest(APIModel):

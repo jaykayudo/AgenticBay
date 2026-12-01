@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin import audit
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.core.platform_settings import (
     INVOICE_MIN_AMOUNT,
     Setting,
@@ -30,7 +31,7 @@ from app.models.admin import AdminRole
 from app.models.platform_settings import PlatformSetting, PlatformSettingHistory
 from app.payments.network_fees import NetworkFeeError, active_fees, check_minimums
 
-router = APIRouter(prefix="/admin/settings", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin/settings", tags=["admin"])
 
 WRITERS: dict[SettingScope, frozenset[AdminRole]] = {
     SettingScope.MONEY: frozenset({AdminRole.FINANCE, AdminRole.SUPERADMIN}),

@@ -23,6 +23,7 @@ from app.api.deps import get_session
 from app.api.routes.admin_payments import serialize_ledger_tx
 from app.api.routes.agents import serialize_agent
 from app.api.routes.sessions import serialize_session
+from app.api.routing import CommittingRoute
 from app.dashboard.jobs import job_detail
 from app.models.admin import AdminRole
 from app.models.agents import Agent, AgentStatus, AgentTier
@@ -42,7 +43,7 @@ from app.sessions.errors import SessionError
 from app.sessions.jobs import JobService, serialize_job
 from app.sessions.outbound import Outbound
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 ops_or_superadmin = require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)

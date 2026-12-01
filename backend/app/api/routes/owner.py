@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.dashboard.analytics import AnalyticsRangeError, Granularity
 from app.dashboard.common import Page, fmt_decimal, iso
 from app.models.agents import Agent, AgentTierReview, TierReviewStatus
@@ -50,7 +51,7 @@ from app.schemas.owner import (
 )
 from app.services.agent_stats import compute_stats, owner_card_stats
 
-router = APIRouter(prefix="/owner", tags=["owner"])
+router = APIRouter(route_class=CommittingRoute, prefix="/owner", tags=["owner"])
 
 JobGroup = Literal["all", "active", "completed", "cancelled", "disputed"]
 InvoiceGroup = Literal["all", "to_pay", "paid", "refunds", "ended"]

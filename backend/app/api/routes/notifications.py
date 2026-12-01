@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
 from app.api.routes.agents import get_active_user
+from app.api.routing import CommittingRoute
 from app.auth.jwt import AccessTokenPayload
 from app.core.config import settings
 from app.models.notifications import Notification, NotificationType
@@ -33,7 +34,7 @@ from app.notifications.push import push_enabled
 from app.notifications.realtime import notification_hub
 from app.services.notification_service import NotificationService
 
-router = APIRouter(prefix="/notifications", tags=["notifications"])
+router = APIRouter(route_class=CommittingRoute, prefix="/notifications", tags=["notifications"])
 
 
 class APIModel(BaseModel):
