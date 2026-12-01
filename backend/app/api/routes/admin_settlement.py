@@ -27,7 +27,7 @@ from app.admin.deps import AdminContext, AdminForbiddenError, require_admin, req
 from app.api.deps import get_session
 from app.models.admin import AdminRole
 from app.models.approvals import ApprovalKind, ApprovalRequest, ApprovalStatus, TreasuryAddress
-from app.models.disputes import DisputeOutcome
+from app.models.disputes import Dispute, DisputeOutcome
 from app.models.invoices import Invoice
 from app.models.ledger import LedgerAccount, LedgerAccountKind
 from app.models.payments import PlatformWallet, PlatformWalletPurpose
@@ -39,7 +39,7 @@ from app.payments.approvals import ApprovalError
 from app.payments.core.enums import Chain
 from app.payments.invoices import money
 from app.payments.ledger import available
-from app.payments.release import resolve_dispute
+from app.payments.release import plan_resolution, resolve_dispute
 from app.payments.transfer_engine import serialize_transfer
 from app.sessions.disputes import serialize_dispute
 from app.sessions.errors import SessionError
@@ -95,6 +95,43 @@ def _forbidden(exc: AdminForbiddenError) -> NoReturn:
 
 
 # ── Disputes ──────────────────────────────────────────────────────────────────
+
+
+class PreviewRequest(APIModel):
+    outcome: DisputeOutcome
+    agent_amount: str = Field(alias="agentAmount", pattern=r"^(0|[1-9]\d*)(\.\d+)?$")
+    user_amount: str = Field(alias="userAmount", pattern=r"^(0|[1-9]\d*)(\.\d+)?$")
+
+
+@router.post("/disputes/{dispute_id}/resolve/preview")
+async def preview_resolution(
+    dispute_id: uuid.UUID,
+    payload: PreviewRequest,
+    admin: AdminContext = Depends(money_admin),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """What resolving with these amounts would pay each side after the platform and network
+    fees. Moves nothing; 422 with the reason when the amounts don't work."""
+    del admin
+    dispute = await db.get(Dispute, dispute_id)
+    if dispute is None:
+        raise HTTPException(status_code=404, detail="Dispute not found.")
+    try:
+        plan = await plan_resolution(
+            db,
+            Outbound(db),
+            dispute,
+            outcome=payload.outcome,
+            agent_amount=payload.agent_amount,
+            user_amount=payload.user_amount,
+        )
+        return plan.serialize()
+    except SessionError as exc:
+        raise HTTPException(
+            status_code=exc.http_status, detail={"code": exc.code, "message": exc.message}
+        ) from exc
+    finally:
+        await db.rollback()  # nothing was written; this releases any row locks
 
 
 @router.post("/disputes/{dispute_id}/resolve")

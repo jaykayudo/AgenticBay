@@ -32,6 +32,8 @@ from app.models.ledger import LedgerTransaction
 from app.models.sessions import CloseReason, Session, SessionPhase
 from app.models.transfers import Transfer
 from app.notifications.sender import NotificationSender
+from app.payments.invoices import money
+from app.payments.release import disputed_escrow
 from app.payments.transfer_engine import serialize_transfer
 from app.services.agent_index_service import AgentIndexService
 from app.sessions import messages
@@ -354,9 +356,25 @@ async def get_dispute(
         .where(Dispute.opened_by_user_id == dispute.opened_by_user_id, Dispute.id != dispute.id)
         .order_by(Dispute.opened_at.desc())
     )
+    try:
+        invoice, escrowed = await disputed_escrow(db, Outbound(db), dispute)
+        escrow: dict[str, Any] | None = (
+            {
+                "invoiceId": str(invoice.id),
+                "chain": invoice.chain.value,
+                "token": invoice.token,
+                "amount": money(invoice, escrowed),
+                "amountBase": str(escrowed),
+            }
+            if invoice is not None
+            else None
+        )
+    except SessionError as exc:  # several paid invoices: resolved by hand
+        escrow = {"error": exc.message}
     return {
         "dispute": serialize_dispute(dispute),
         "job": serialize_job(job),
+        "escrow": escrow,
         "transcript": [
             messages.serialize(m) for m in await messages.transcript(db, job.session_id)
         ],
