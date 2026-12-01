@@ -35,7 +35,7 @@ from app.indexers.simulated import SimulatedIndexer
 from app.main import app
 from app.models.admin import AdminAuditLog, AdminRole, AdminUser
 from app.models.approvals import ApprovalKind, ApprovalRequest, ApprovalStatus
-from app.models.disputes import DisputeOutcome, DisputeReason, DisputeStatus
+from app.models.disputes import Dispute, DisputeOutcome, DisputeReason, DisputeStatus
 from app.models.invoices import Invoice, InvoiceItemKind, InvoiceStatus, RefundAddressSource
 from app.models.jobs import CancelOutcome, Job, JobStatus
 from app.models.ledger import LedgerAccount
@@ -64,7 +64,12 @@ from app.payments.network_fees import invalidate, set_network_fee
 from app.payments.payout import add_address, check_readiness
 from app.payments.providers.simulated import state
 from app.payments.refunds import RefundService, process_held_refunds, sweep_network_fees
-from app.payments.release import ReleaseService, ResolutionError, resolve_dispute
+from app.payments.release import (
+    ReleaseService,
+    ResolutionError,
+    plan_resolution,
+    resolve_dispute,
+)
 from app.payments.transfer_engine import run_settlement
 from app.sessions.disputes import DisputeService
 from app.sessions.errors import InvalidPhaseError
@@ -742,11 +747,30 @@ async def test_a_split_charges_the_fee_on_the_agents_part_only(
         await s.commit()
     dispute_id = await disputed(factory, job)
     root = await admin(factory, "root@ops.io", AdminRole.SUPERADMIN)
+    async with factory() as s:  # the console's preview: nothing moves
+        dispute_row = await s.get(Dispute, dispute_id)
+        assert dispute_row is not None
+        preview = (
+            await plan_resolution(
+                s,
+                Outbound(s),
+                dispute_row,
+                outcome=DisputeOutcome.SPLIT,
+                agent_amount="6",
+                user_amount="4",
+            )
+        ).serialize()
+        await s.rollback()
 
     dispute = await resolve(factory, dispute_id, root, DisputeOutcome.SPLIT, "6", "4")
     await drain(factory)
 
     fee = 300_000  # 5 % of the agent's 6
+    assert (preview["agentReceivesBase"], preview["userReceivesBase"]) == (
+        str(6_000_000 - fee - N),
+        str(4_000_000 - N),
+    ), "the preview is what resolution pays"
+    assert preview["platformFeeBase"] == str(fee)
     fees = await fees_address(factory)
     assert dispute.platform_fee_base == fee
     assert await sim(factory, Chain.ARC, AGENT_ARC) == 6_000_000 - fee - N

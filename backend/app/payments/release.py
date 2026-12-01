@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -615,6 +616,110 @@ def _parse(amount: str, invoice: Invoice | None) -> int:
     return value
 
 
+@dataclass(frozen=True)
+class ResolutionPlan:
+    """What resolving a dispute with these amounts would move (base units)."""
+
+    invoice: Invoice | None
+    escrowed: int
+    agent_base: int
+    user_base: int
+    platform_fee: int
+    network_fee: int
+    release: int  # what the agent receives
+    refund: int  # what the user receives
+
+    def serialize(self) -> dict[str, Any]:
+        """The preview, in the invoice's token (display amounts) and base units."""
+        invoice = self.invoice
+
+        def shown(base: int) -> str:
+            return money(invoice, base) if invoice is not None else "0"
+
+        return {
+            "token": invoice.token if invoice else None,
+            "chain": invoice.chain.value if invoice else None,
+            "escrowed": shown(self.escrowed),
+            "agentShare": shown(self.agent_base),
+            "userShare": shown(self.user_base),
+            "platformFee": shown(self.platform_fee),
+            "networkFeePerLeg": shown(self.network_fee),
+            "agentReceives": shown(self.release),
+            "userReceives": shown(self.refund),
+            "escrowedBase": str(self.escrowed),
+            "agentReceivesBase": str(self.release),
+            "userReceivesBase": str(self.refund),
+            "platformFeeBase": str(self.platform_fee),
+        }
+
+
+async def disputed_escrow(
+    db: AsyncSession, out: Outbound, dispute: Dispute
+) -> tuple[Invoice | None, int]:
+    """The invoice whose service fee is disputed, and how much of it is in escrow.
+
+    Only the escrowed service fee is disputed: released principal is the agent's, and
+    a top-up (principal only) has no service fee (D-53)."""
+    job = await db.get(Job, dispute.job_id, populate_existing=True)
+    assert job is not None
+    service = ReleaseService(db, out)
+    invoices = [i for i in await service._paid_invoices(job.id) if service_fee_base(i) > 0]
+    if len(invoices) > 1:
+        raise ResolutionError(
+            "MULTIPLE_INVOICES", "The job has several paid invoices; resolve them by hand."
+        )
+    invoice = invoices[0] if invoices else None
+    escrowed = min(service_fee_base(invoice), int(invoice.received_base)) if invoice else 0
+    return invoice, escrowed
+
+
+async def plan_resolution(
+    db: AsyncSession,
+    out: Outbound,
+    dispute: Dispute,
+    *,
+    outcome: DisputeOutcome,
+    agent_amount: str,
+    user_amount: str,
+) -> ResolutionPlan:
+    """Check the amounts against the escrowed service fee and work out each leg.
+
+    Raises ResolutionError when they don't add up, don't match the outcome, or a share
+    is smaller than the fees taken from it. Moves nothing."""
+    invoice, escrowed = await disputed_escrow(db, out, dispute)
+    agent_base = _parse(agent_amount, invoice)
+    user_base = _parse(user_amount, invoice)
+    if agent_base + user_base != escrowed:
+        shown = money(invoice, escrowed) if invoice else "0"
+        raise ResolutionError(
+            "AMOUNTS_MISMATCH",
+            f"The agent's and the user's amounts must add up to the escrowed {shown}.",
+        )
+    expected = {
+        DisputeOutcome.FULL_TO_AGENT: user_base == 0,
+        DisputeOutcome.FULL_TO_USER: agent_base == 0,
+        DisputeOutcome.SPLIT: agent_base > 0 and user_base > 0,
+    }
+    if escrowed and not expected[outcome]:
+        raise ResolutionError("OUTCOME_MISMATCH", f"The amounts don't match {outcome.value}.")
+    platform_fee = network_fee = release = refund = 0
+    if invoice is not None:
+        bps = next(
+            (i.fee_rate_bps for i in invoice.items if i.kind == InvoiceItemKind.SERVICE_FEE), 0
+        )
+        platform_fee = platform_fee_on(agent_base, bps)
+        network_fee = leg_network_fee_base(invoice)
+        release = agent_base - platform_fee - network_fee if agent_base else 0
+        refund = user_base - network_fee if user_base else 0
+        if (agent_base and release <= 0) or (user_base and refund <= 0):
+            raise ResolutionError(
+                "LEG_TOO_SMALL", "A share must be bigger than the fees taken from it."
+            )
+    return ResolutionPlan(
+        invoice, escrowed, agent_base, user_base, platform_fee, network_fee, release, refund
+    )
+
+
 async def resolve_dispute(
     db: AsyncSession,
     out: Outbound,
@@ -635,47 +740,22 @@ async def resolve_dispute(
         raise InvalidPhaseError("Only a dispute under review can be resolved.")
     job = await db.get(Job, dispute.job_id, populate_existing=True)
     assert job is not None
-    service = ReleaseService(db, out)
-    # Only the escrowed service fee is disputed: released principal is the agent's,
-    # and a top-up (principal only) has no service fee (D-53)
-    invoices = [i for i in await service._paid_invoices(job.id) if service_fee_base(i) > 0]
-    if len(invoices) > 1:
-        raise ResolutionError(
-            "MULTIPLE_INVOICES", "The job has several paid invoices; resolve them by hand."
-        )
-    invoice = invoices[0] if invoices else None
-    escrowed = min(service_fee_base(invoice), int(invoice.received_base)) if invoice else 0
-    agent_base = _parse(agent_amount, invoice)
-    user_base = _parse(user_amount, invoice)
-    if agent_base + user_base != escrowed:
-        shown = money(invoice, escrowed) if invoice else "0"
-        raise ResolutionError(
-            "AMOUNTS_MISMATCH",
-            f"The agent's and the user's amounts must add up to the escrowed {shown}.",
-        )
-    expected = {
-        DisputeOutcome.FULL_TO_AGENT: user_base == 0,
-        DisputeOutcome.FULL_TO_USER: agent_base == 0,
-        DisputeOutcome.SPLIT: agent_base > 0 and user_base > 0,
-    }
-    if escrowed and not expected[outcome]:
-        raise ResolutionError("OUTCOME_MISMATCH", f"The amounts don't match {outcome.value}.")
-
-    platform_fee = 0
+    plan = await plan_resolution(
+        db, out, dispute, outcome=outcome, agent_amount=agent_amount, user_amount=user_amount
+    )
+    invoice, agent_base, user_base = plan.invoice, plan.agent_base, plan.user_base
+    platform_fee = plan.platform_fee
     if invoice is not None:
-        bps = next(
-            (i.fee_rate_bps for i in invoice.items if i.kind == InvoiceItemKind.SERVICE_FEE), 0
-        )
-        platform_fee = platform_fee_on(agent_base, bps)
-        network_fee = leg_network_fee_base(invoice)
-        release = agent_base - platform_fee - network_fee if agent_base else 0
-        refund = user_base - network_fee if user_base else 0
-        if (agent_base and release <= 0) or (user_base and refund <= 0):
-            raise ResolutionError(
-                "LEG_TOO_SMALL", "A share must be bigger than the fees taken from it."
-            )
         await _resolve_money(
-            db, service, invoice, dispute, agent_base, user_base, release, refund, platform_fee
+            db,
+            ReleaseService(db, out),
+            invoice,
+            dispute,
+            agent_base,
+            user_base,
+            plan.release,
+            plan.refund,
+            platform_fee,
         )
 
     dispute.status = DisputeStatus.RESOLVED
@@ -771,6 +851,9 @@ __all__ = [
     "RELEASE_KINDS",
     "ReleaseService",
     "ResolutionError",
+    "ResolutionPlan",
+    "disputed_escrow",
+    "plan_resolution",
     "platform_fee_on",
     "resolve_dispute",
 ]
