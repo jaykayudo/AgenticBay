@@ -1,31 +1,61 @@
+"""API keys for the external API (B-AK1, Phase 17).
+
+A key looks like `ab_<mode>_<random>`: the deployment's network mode is in the
+prefix (`local`, `demo`, `test`, `live`, C-7), and a key from another mode is
+rejected. Each key carries scopes (`ApiKeyScope`), optional spend limits per job and
+per day, the chains it may pay on and the IPs it may be used from.
+
+`authenticate(raw_key, scope=...)` is the external API's way in: it returns the
+user and the key, or raises `ApiKeyInvalidError` (401), `ApiKeyForbiddenError` (403)
+or `ApiKeyRateLimitError` (429).
+"""
+
 from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import ipaddress
 import logging
 import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
+from app.core.modes import NetworkMode
 from app.core.redis import get_redis
 from app.core.security import hash_password
-from app.models.api_keys import ApiKey, ApiKeyAuditAction, ApiKeyEnvironment, ApiKeyPermission
-from app.models.users import UserStatus
+from app.models.api_keys import ApiKey, ApiKeyAuditAction, ApiKeyEnvironment, ApiKeyScope
+from app.models.users import User, UserStatus
 from app.notifications.sender import NotificationSender
+from app.payments.core.enums import Chain
 from app.repositories.api_key_repo import ApiKeyRepository
 from app.repositories.user_repo import UserRepository
 
 logger = logging.getLogger(__name__)
 
-ALL_PERMISSIONS: list[str] = [p.value for p in ApiKeyPermission]
+ALL_SCOPES: list[str] = [s.value for s in ApiKeyScope]
 _CACHE_PREFIX = "apikey_cache"
 _RATE_PREFIX = "apikey_rate"
+MODE_TAGS = {
+    NetworkMode.LOCAL: "local",
+    NetworkMode.DEMO: "demo",
+    NetworkMode.TESTNET: "test",
+    NetworkMode.MAINNET: "live",
+}
+# Requests per minute, per key, for each scope (on top of 100/s and 1000/min overall)
+SCOPE_RATE_LIMITS: dict[str, int] = {
+    ApiKeyScope.AGENTS_READ: 600,
+    ApiKeyScope.SESSIONS_WRITE: 300,
+    ApiKeyScope.PAYMENTS_WRITE: 60,
+    ApiKeyScope.WALLETS_READ: 300,
+}
 
 
 class ApiKeyError(Exception):
@@ -44,12 +74,38 @@ class ApiKeyLimitError(ApiKeyError):
         self.retry_after = retry_after
 
 
+class ApiKeyInvalidError(ApiKeyError):
+    """No such key, or revoked, expired, from another mode, or its user isn't active (401)."""
+
+
+class ApiKeyForbiddenError(ApiKeyError):
+    """A valid key that may not do this: a missing scope or an IP outside its allowlist (403)."""
+
+
 class ApiKeyRateLimitError(ApiKeyError):
     """A validated key exceeded its request rate limit."""
 
     def __init__(self, message: str, retry_after: int = 60):
         super().__init__(message)
         self.retry_after = retry_after
+
+
+@dataclass(frozen=True)
+class KeyAuth:
+    """An authenticated external API call: who, and with which key."""
+
+    user: User
+    api_key: ApiKey
+
+
+@dataclass
+class KeyLimits:
+    """What a key may spend and where from (None: leave unchanged on update)."""
+
+    spend_limit_per_job: Decimal | None = None
+    spend_limit_per_day: Decimal | None = None
+    allowed_chains: list[str] | None = None
+    ip_allowlist: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -60,13 +116,29 @@ class CreatedApiKey:
     raw_key: str
 
 
-def _generate_raw_key(environment: ApiKeyEnvironment) -> tuple[str, str]:
+def mode_prefix(mode: NetworkMode | None = None) -> str:
+    """`ab_<mode>_`: the start of every key issued in this deployment's mode."""
+    return f"ab_{MODE_TAGS[mode or settings.NETWORK_MODE]}_"
+
+
+def mode_environment(mode: NetworkMode | None = None) -> ApiKeyEnvironment:
+    """The legacy environment column, from the mode (real money is PRODUCTION)."""
+    mode = mode or settings.NETWORK_MODE
+    return (
+        ApiKeyEnvironment.PRODUCTION if mode == NetworkMode.MAINNET else ApiKeyEnvironment.SANDBOX
+    )
+
+
+def _generate_raw_key() -> tuple[str, str]:
     """Return (raw_key, key_prefix). key_prefix is the first 16 chars."""
-    env_tag = "live" if environment == ApiKeyEnvironment.PRODUCTION else "test"
     random_part = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
-    raw_key = f"ag_{env_tag}_{random_part}"
-    key_prefix = raw_key[:16]
-    return raw_key, key_prefix
+    raw_key = f"{mode_prefix()}{random_part}"
+    return raw_key, raw_key[:16]
+
+
+def _fingerprint(raw_key: str) -> str:
+    """What the validation cache stores to check the whole key, not just its prefix."""
+    return hashlib.sha256(raw_key.encode()).hexdigest()
 
 
 def _mask_ip(ip: str | None) -> str | None:
@@ -90,11 +162,11 @@ class ApiKeyService:
         self,
         user_id: uuid.UUID,
         name: str,
-        environment: ApiKeyEnvironment,
-        permissions: list[str] | None = None,
+        scopes: list[str] | None = None,
         expires_in_days: int | None = None,
         ip: str | None = None,
         user_agent: str | None = None,
+        limits: KeyLimits | None = None,
     ) -> CreatedApiKey:
         """Create a key within the per-user limits. The raw key is returned once; only its hash is
         stored.
@@ -113,8 +185,9 @@ class ApiKeyService:
                 retry_after=_seconds_until_midnight(),
             )
 
-        resolved_permissions = _validate_permissions(permissions or ALL_PERMISSIONS)
-        raw_key, key_prefix = _generate_raw_key(environment)
+        resolved_scopes = validate_scopes(scopes or ALL_SCOPES)
+        resolved_limits = _validate_limits(limits or KeyLimits())
+        raw_key, key_prefix = _generate_raw_key()
         key_hash = hash_password(raw_key)
 
         expires_at: datetime | None = None
@@ -126,9 +199,11 @@ class ApiKeyService:
             name=name,
             key_hash=key_hash,
             key_prefix=key_prefix,
-            environment=environment,
-            permissions=resolved_permissions,
+            environment=mode_environment(),
+            network_mode=settings.NETWORK_MODE.value,
+            scopes=resolved_scopes,
             expires_at=expires_at,
+            **resolved_limits,
         )
 
         await self.repo.add_audit_log(
@@ -149,17 +224,22 @@ class ApiKeyService:
     async def validate_and_get_user(self, raw_key: str) -> tuple[str | None, uuid.UUID | None]:
         """
         Returns (user_id_str, key_id) on success, (None, None) on failure.
-        Caches positive results in Redis for settings.API_KEY_CACHE_TTL_SECONDS.
+        Caches positive results in Redis for settings.API_KEY_CACHE_TTL_SECONDS, with
+        the whole key's fingerprint, so a cached prefix alone never passes.
         """
+        if not raw_key.startswith(mode_prefix()):
+            return None, None  # another mode's key, or not ours at all
         key_prefix = raw_key[:16]
         cache_key = f"{_CACHE_PREFIX}:{key_prefix}"
+        fingerprint = _fingerprint(raw_key)
 
         try:
             redis = await get_redis()
             cached = await redis.get(cache_key)
             if cached:
-                parts = cached.split(":", 1)
-                return parts[0], uuid.UUID(parts[1]) if len(parts) == 2 else None
+                parts = cached.split(":")
+                if len(parts) == 3 and secrets.compare_digest(parts[2], fingerprint):
+                    return parts[0], uuid.UUID(parts[1])
         except Exception:
             logger.warning("Redis unavailable for API key cache lookup — falling back to DB")
 
@@ -171,7 +251,7 @@ class ApiKeyService:
             redis = await get_redis()
             await redis.set(
                 cache_key,
-                f"{api_key.user_id}:{api_key.id}",
+                f"{api_key.user_id}:{api_key.id}:{fingerprint}",
                 ex=settings.API_KEY_CACHE_TTL_SECONDS,
             )
         except Exception:
@@ -179,33 +259,52 @@ class ApiKeyService:
 
         return str(api_key.user_id), api_key.id
 
+    async def authenticate(
+        self,
+        raw_key: str,
+        *,
+        ip: str | None = None,
+        user_agent: str | None = None,
+        scope: ApiKeyScope | str | None = None,
+    ) -> KeyAuth:
+        """The user and key behind `raw_key`, allowed to use `scope` from `ip`.
+
+        Raises ApiKeyInvalidError, ApiKeyForbiddenError or ApiKeyRateLimitError.
+        Usage is tracked in the background."""
+        user_id_str, key_id = await self.validate_and_get_user(raw_key)
+        if user_id_str is None or key_id is None:
+            raise ApiKeyInvalidError("Invalid API key.")
+        api_key = await self.repo.get_user_key(key_id, uuid.UUID(user_id_str))
+        if api_key is None or not _usable(api_key):
+            await _invalidate_cache(raw_key[:16])
+            raise ApiKeyInvalidError("Invalid API key.")
+        if not ip_allowed(api_key.ip_allowlist, ip):
+            raise ApiKeyForbiddenError("This key can't be used from this IP address.")
+        if not has_scope(api_key.scopes, scope):
+            raise ApiKeyForbiddenError(f"This key doesn't have the {scope} scope.")
+
+        await self._enforce_request_rate_limits(key_id, scope)
+
+        user = await UserRepository(self.db).get_by_id(uuid.UUID(user_id_str))
+        if user is None or user.status != UserStatus.ACTIVE:
+            raise ApiKeyInvalidError("Invalid API key.")
+        asyncio.create_task(self._track_usage_bg(key_id, ip=ip, user_agent=user_agent))
+        return KeyAuth(user=user, api_key=api_key)
+
     async def get_user_from_key(
         self,
         raw_key: str,
         *,
         ip: str | None = None,
         user_agent: str | None = None,
-        permission: ApiKeyPermission | str | None = None,
-    ) -> Any | None:
-        """
-        Full auth path: validate key and return the associated User ORM object.
-        Fires usage tracking in the background (non-blocking).
-        """
-        user_id_str, key_id = await self.validate_and_get_user(raw_key)
-        if user_id_str is None or key_id is None:
+        scope: ApiKeyScope | str | None = None,
+    ) -> User | None:
+        """The user behind a valid key, or None (rate limits still raise)."""
+        try:
+            auth = await self.authenticate(raw_key, ip=ip, user_agent=user_agent, scope=scope)
+        except (ApiKeyInvalidError, ApiKeyForbiddenError):
             return None
-
-        await self._enforce_request_rate_limits(key_id)
-
-        api_key = await self.repo.get_user_key(key_id, uuid.UUID(user_id_str))
-        if api_key is None or not _has_permission(api_key.permissions, permission):
-            return None
-
-        user_repo = UserRepository(self.db)
-        user = await user_repo.get_by_id(uuid.UUID(user_id_str))
-        if user is not None and user.status == UserStatus.ACTIVE:
-            asyncio.create_task(self._track_usage_bg(key_id, ip=ip, user_agent=user_agent))
-        return user
+        return auth.user
 
     async def _track_usage_bg(
         self,
@@ -284,15 +383,20 @@ class ApiKeyService:
             metadata={"rotated_from": str(key_id)},
         )
 
-        raw_key, key_prefix = _generate_raw_key(old_key.environment)
+        raw_key, key_prefix = _generate_raw_key()
         new_api_key = await self.repo.create(
             user_id=user_id,
             name=old_key.name,
             key_hash=hash_password(raw_key),
             key_prefix=key_prefix,
-            environment=old_key.environment,
-            permissions=old_key.permissions,
+            environment=mode_environment(),
+            network_mode=settings.NETWORK_MODE.value,
+            scopes=old_key.scopes,
             expires_at=old_key.expires_at,
+            spend_limit_per_job=old_key.spend_limit_per_job,
+            spend_limit_per_day=old_key.spend_limit_per_day,
+            allowed_chains=list(old_key.allowed_chains),
+            ip_allowlist=list(old_key.ip_allowlist),
         )
         await self.repo.add_audit_log(
             user_id,
@@ -324,19 +428,33 @@ class ApiKeyService:
         key_id: uuid.UUID,
         user_id: uuid.UUID,
         name: str | None = None,
-        permissions: list[str] | None = None,
+        scopes: list[str] | None = None,
+        limits: KeyLimits | None = None,
+        clear: frozenset[str] = frozenset(),
     ) -> ApiKey:
-        """Change the name, permissions or limits of the user's key."""
-        await self._owned_key(key_id, user_id)
+        """Change the name, scopes or limits of the user's key. `clear` names the
+        limits to remove (`spend_limit_per_job`, `spend_limit_per_day`)."""
+        api_key = await self._owned_key(key_id, user_id)
 
         updates: dict[str, Any] = {}
         if name is not None:
             updates["name"] = name
-        if permissions is not None:
-            updates["permissions"] = _validate_permissions(permissions)
+        if scopes is not None:
+            updates["scopes"] = validate_scopes(scopes)
+        if limits is not None:
+            updates.update(
+                {
+                    k: v
+                    for k, v in _validate_limits(limits).items()
+                    if getattr(limits, k) is not None
+                }
+            )
+        for field_name in clear & {"spend_limit_per_job", "spend_limit_per_day"}:
+            updates[field_name] = None
 
         key = await self.repo.update(key_id, **updates)
         await self.db.commit()
+        await _invalidate_cache(api_key.key_prefix)
         return key  # type: ignore[return-value]
 
     async def get_usage(self, key_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any]:
@@ -380,11 +498,13 @@ class ApiKeyService:
             raise ApiKeyNotFoundError("API key not found.")
         return api_key
 
-    async def _enforce_request_rate_limits(self, key_id: uuid.UUID) -> None:
+    async def _enforce_request_rate_limits(
+        self, key_id: uuid.UUID, scope: ApiKeyScope | str | None = None
+    ) -> None:
         """
-        Redis-backed fixed windows for the B-AK1 per-key limits.
-        The issue asks for sliding windows; fixed windows are sufficient for this
-        architecture pass and keep the dependency fast/failure-tolerant.
+        Redis-backed fixed windows for the B-AK1 per-key limits: 100/s and 1000/min
+        overall, and SCOPE_RATE_LIMITS per minute for the scope the call needs.
+        Fixed windows keep the dependency fast and failure-tolerant.
         """
         try:
             redis = await get_redis()
@@ -402,6 +522,16 @@ class ApiKeyService:
                 await redis.expire(key_60s, 60)
             if count_60s > 1000:
                 raise ApiKeyRateLimitError("API key minute rate exceeded.", retry_after=60)
+
+            if scope is not None and str(scope) in SCOPE_RATE_LIMITS:
+                key_scope = f"{_RATE_PREFIX}:{key_id}:{scope}:60s"
+                count_scope = await redis.incr(key_scope)
+                if count_scope == 1:
+                    await redis.expire(key_scope, 60)
+                if count_scope > SCOPE_RATE_LIMITS[str(scope)]:
+                    raise ApiKeyRateLimitError(
+                        f"API key rate for {scope} exceeded.", retry_after=60
+                    )
         except ApiKeyRateLimitError:
             raise
         except Exception:
@@ -414,31 +544,83 @@ class ApiKeyService:
             user_id,
             key_name=api_key.name,
             key_prefix=api_key.key_prefix,
-            environment=api_key.environment.value,
+            environment=api_key.network_mode or api_key.environment.value,
             ip=ip,
         )
 
 
-def _validate_permissions(permissions: list[Any]) -> list[str]:
-    normalized = [
-        permission.value if isinstance(permission, ApiKeyPermission) else str(permission)
-        for permission in permissions
-    ]
-    valid = {p.value for p in ApiKeyPermission}
-    unknown = set(normalized) - valid
+def validate_scopes(scopes: list[Any]) -> list[str]:
+    """The scope values, de-duplicated in order; ValueError on an unknown one."""
+    normalized = [scope.value if isinstance(scope, ApiKeyScope) else str(scope) for scope in scopes]
+    unknown = set(normalized) - set(ALL_SCOPES)
     if unknown:
-        raise ValueError(f"Unknown permission(s): {', '.join(sorted(unknown))}")
-    return normalized
+        raise ValueError(f"Unknown scope(s): {', '.join(sorted(unknown))}")
+    return list(dict.fromkeys(normalized))
 
 
-def _has_permission(
-    permissions: list[Any],
-    required: ApiKeyPermission | str | None,
-) -> bool:
+def has_scope(scopes: list[Any], required: ApiKeyScope | str | None) -> bool:
+    """Whether a key's scopes include `required` (None: any key)."""
     if required is None:
         return True
-    required_value = required.value if isinstance(required, ApiKeyPermission) else required
-    return required_value in permissions
+    required_value = required.value if isinstance(required, ApiKeyScope) else required
+    return required_value in scopes
+
+
+def ip_allowed(allowlist: list[Any], ip: str | None) -> bool:
+    """Whether `ip` is in the key's allowlist of IPs and CIDR ranges (empty: anywhere)."""
+    if not allowlist:
+        return True
+    if not ip:
+        return False
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    for entry in allowlist:
+        try:
+            if address in ipaddress.ip_network(str(entry), strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _usable(api_key: ApiKey) -> bool:
+    if not api_key.is_active or api_key.revoked_at is not None:
+        return False
+    if api_key.expires_at and api_key.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+        return False
+    return api_key.network_mode in (None, settings.NETWORK_MODE.value)
+
+
+def _validate_limits(limits: KeyLimits) -> dict[str, Any]:
+    """The limits as column values; ValueError on a bad amount, chain or IP range."""
+    out: dict[str, Any] = {}
+    for name in ("spend_limit_per_job", "spend_limit_per_day"):
+        value = getattr(limits, name)
+        if value is None:
+            out[name] = None
+            continue
+        try:
+            amount = Decimal(str(value))
+        except InvalidOperation as exc:
+            raise ValueError(f"{name} must be an amount.") from exc
+        if amount <= 0:
+            raise ValueError(f"{name} must be more than 0.")
+        out[name] = amount.quantize(Decimal("0.000001"))
+    chains = [str(c).upper() for c in limits.allowed_chains or []]
+    unknown = set(chains) - {c.value for c in Chain}
+    if unknown:
+        raise ValueError(f"Unknown chain(s): {', '.join(sorted(unknown))}")
+    out["allowed_chains"] = list(dict.fromkeys(chains))
+    ips: list[str] = []
+    for entry in limits.ip_allowlist or []:
+        try:
+            ips.append(str(ipaddress.ip_network(str(entry).strip(), strict=False)))
+        except ValueError as exc:
+            raise ValueError(f"{entry!r} isn't an IP address or range.") from exc
+    out["ip_allowlist"] = list(dict.fromkeys(ips))
+    return out
 
 
 def _seconds_until_midnight() -> int:

@@ -21,7 +21,7 @@ async def _create_key(db_session: AsyncSession, user_id: uuid.UUID, raw_key: str
         key_prefix=raw_key[:16],
         key_hash=hash_password(raw_key),
         environment=ApiKeyEnvironment.SANDBOX,
-        permissions=[],
+        scopes=[],
         is_active=True,
     )
     defaults.update(kwargs)

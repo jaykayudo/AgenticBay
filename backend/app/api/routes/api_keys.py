@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -11,13 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies.auth import get_current_user
 from app.api.deps import get_session
 from app.core.config import settings
-from app.models.api_keys import ApiKey, ApiKeyEnvironment, ApiKeyPermission
+from app.models.api_keys import ApiKey, ApiKeyScope
 from app.models.users import User
 from app.services.api_key_service import (
-    ALL_PERMISSIONS,
+    ALL_SCOPES,
+    SCOPE_RATE_LIMITS,
     ApiKeyLimitError,
     ApiKeyNotFoundError,
     ApiKeyService,
+    KeyLimits,
+    mode_prefix,
 )
 
 router = APIRouter(prefix="/keys", tags=["api-keys"])
@@ -27,28 +31,50 @@ class APIModel(BaseModel):
     model_config = ConfigDict(populate_by_name=True, from_attributes=True)
 
 
-class ApiKeyCreateRequest(APIModel):
+def _scope_values(value: list[ApiKeyScope | str] | None) -> list[str] | None:
+    if value is None:
+        return None
+    return [item.value if isinstance(item, ApiKeyScope) else item for item in value]
+
+
+class ApiKeyLimitsFields(APIModel):
+    """A key's spend limits (USDC), chains and IP allowlist."""
+
+    spend_limit_per_job: Decimal | None = Field(default=None, gt=0)
+    spend_limit_per_day: Decimal | None = Field(default=None, gt=0)
+    allowed_chains: list[str] | None = Field(default=None, max_length=10)
+    ip_allowlist: list[str] | None = Field(default=None, max_length=50)
+
+    def limits(self) -> KeyLimits:
+        return KeyLimits(
+            spend_limit_per_job=self.spend_limit_per_job,
+            spend_limit_per_day=self.spend_limit_per_day,
+            allowed_chains=self.allowed_chains,
+            ip_allowlist=self.ip_allowlist,
+        )
+
+
+class ApiKeyCreateRequest(ApiKeyLimitsFields):
     name: str = Field(min_length=1, max_length=100)
-    environment: ApiKeyEnvironment
-    permissions: list[ApiKeyPermission | str] = Field(default_factory=lambda: list(ALL_PERMISSIONS))
+    scopes: list[ApiKeyScope | str] = Field(default_factory=lambda: list(ALL_SCOPES))
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
-    @field_validator("permissions")
+    @field_validator("scopes")
     @classmethod
-    def normalize_permissions(cls, value: list[ApiKeyPermission | str]) -> list[str]:
-        return [item.value if isinstance(item, ApiKeyPermission) else item for item in value]
+    def normalize_scopes(cls, value: list[ApiKeyScope | str] | None) -> list[str] | None:
+        return _scope_values(value)
 
 
-class ApiKeyUpdateRequest(APIModel):
+class ApiKeyUpdateRequest(ApiKeyLimitsFields):
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    permissions: list[ApiKeyPermission | str] | None = None
+    scopes: list[ApiKeyScope | str] | None = None
+    # Limits to remove: spend_limit_per_job, spend_limit_per_day
+    clear: list[str] = Field(default_factory=list)
 
-    @field_validator("permissions")
+    @field_validator("scopes")
     @classmethod
-    def normalize_permissions(cls, value: list[ApiKeyPermission | str] | None) -> list[str] | None:
-        if value is None:
-            return None
-        return [item.value if isinstance(item, ApiKeyPermission) else item for item in value]
+    def normalize_scopes(cls, value: list[ApiKeyScope | str] | None) -> list[str] | None:
+        return _scope_values(value)
 
 
 class ApiKeyRevokeRequest(APIModel):
@@ -59,8 +85,12 @@ class ApiKeyRead(APIModel):
     id: uuid.UUID
     name: str
     key_prefix: str
-    environment: ApiKeyEnvironment
-    permissions: list[Any]
+    network_mode: str | None
+    scopes: list[Any]
+    spend_limit_per_job: Decimal | None
+    spend_limit_per_day: Decimal | None
+    allowed_chains: list[Any]
+    ip_allowlist: list[Any]
     is_active: bool
     expires_at: datetime | None
     last_used_at: datetime | None
@@ -92,8 +122,12 @@ def _serialize_key(api_key: ApiKey) -> ApiKeyRead:
         id=api_key.id,
         name=api_key.name,
         key_prefix=api_key.key_prefix,
-        environment=api_key.environment,
-        permissions=api_key.permissions,
+        network_mode=api_key.network_mode,
+        scopes=api_key.scopes,
+        spend_limit_per_job=api_key.spend_limit_per_job,
+        spend_limit_per_day=api_key.spend_limit_per_day,
+        allowed_chains=api_key.allowed_chains,
+        ip_allowlist=api_key.ip_allowlist,
         is_active=api_key.is_active,
         expires_at=api_key.expires_at,
         last_used_at=api_key.last_used_at,
@@ -150,9 +184,9 @@ async def create_api_key(
         created = await ApiKeyService(db).generate_key(
             user_id=current_user.id,
             name=payload.name,
-            environment=payload.environment,
-            permissions=[str(p) for p in payload.permissions],
+            scopes=[str(p) for p in payload.scopes],
             expires_in_days=payload.expires_in_days,
+            limits=payload.limits(),
             ip=_client_ip(request),
             user_agent=request.headers.get("user-agent"),
         )
@@ -166,6 +200,9 @@ async def create_api_key(
 class ApiKeyLimitsRead(BaseModel):
     max_active_keys: int
     max_created_per_day: int
+    key_prefix: str
+    scopes: list[str]
+    scope_rate_limits: dict[str, int]
 
 
 @router.get("/limits/current", response_model=ApiKeyLimitsRead)
@@ -174,6 +211,9 @@ async def get_api_key_limits() -> ApiKeyLimitsRead:
     return ApiKeyLimitsRead(
         max_active_keys=settings.API_KEY_MAX_ACTIVE,
         max_created_per_day=settings.API_KEY_MAX_PER_DAY,
+        key_prefix=mode_prefix(),
+        scopes=list(ALL_SCOPES),
+        scope_rate_limits={str(k): v for k, v in SCOPE_RATE_LIMITS.items()},
     )
 
 
@@ -202,9 +242,9 @@ async def update_api_key(
             key_id,
             current_user.id,
             name=payload.name,
-            permissions=(
-                [str(p) for p in payload.permissions] if payload.permissions is not None else None
-            ),
+            scopes=[str(p) for p in payload.scopes] if payload.scopes is not None else None,
+            limits=payload.limits(),
+            clear=frozenset(payload.clear),
         )
         return _serialize_key(key)
     except Exception as exc:

@@ -154,7 +154,7 @@ async def test_get_by_api_key_success(db_session: AsyncSession) -> None:
         key_prefix=raw_key[:16],
         key_hash=hash_password(raw_key),
         environment=ApiKeyEnvironment.SANDBOX,
-        permissions=[],
+        scopes=[],
         is_active=True,
     )
     found = await UserRepository(db_session).get_by_api_key(raw_key)
@@ -171,7 +171,7 @@ async def test_get_by_api_key_wrong_key_returns_none(db_session: AsyncSession) -
         key_prefix=raw_key[:16],
         key_hash=hash_password(raw_key),
         environment=ApiKeyEnvironment.SANDBOX,
-        permissions=[],
+        scopes=[],
         is_active=True,
     )
     # Same 16-char prefix, different suffix → bcrypt check fails

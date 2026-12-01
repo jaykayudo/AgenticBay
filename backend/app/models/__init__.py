@@ -15,7 +15,7 @@ from app.models.agents import (
     TierReviewStatus,
 )
 from app.models.analytics import AgentAnalytic, AnalyticPeriod
-from app.models.api_keys import ApiKey, ApiKeyEnvironment
+from app.models.api_keys import ApiKey, ApiKeyEnvironment, ApiKeyScope
 from app.models.approvals import ApprovalKind, ApprovalRequest, ApprovalStatus, TreasuryAddress
 from app.models.auth import AuthProviderType, UserAuthProvider
 from app.models.auth_session import AuthSession
@@ -127,6 +127,7 @@ __all__ = [
     # API Keys
     "ApiKey",
     "ApiKeyEnvironment",
+    "ApiKeyScope",
     # Wallets
     "EscrowWallet",
     "EscrowWalletStatus",

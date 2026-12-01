@@ -139,6 +139,10 @@ class Transfer(Base):
         ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True
     )
     # Whose money it is (user platform wallets): limits and history
+    # The external API key that asked for a PAY_INVOICE (its spend limits count it)
+    api_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )

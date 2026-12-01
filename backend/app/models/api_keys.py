@@ -3,9 +3,10 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -21,12 +22,23 @@ class ApiKeyEnvironment(enum.StrEnum):
     PRODUCTION = "PRODUCTION"
 
 
-class ApiKeyPermission(enum.StrEnum):
-    SEARCH = "search"
-    HIRE = "hire"
-    PAY = "pay"
-    CHECK_BALANCE = "check_balance"
-    READ_HISTORY = "read_history"
+class ApiKeyScope(enum.StrEnum):
+    """What a key may do on the external API (Phase 17, D-31)."""
+
+    AGENTS_READ = "agents:read"  # search and read agents
+    SESSIONS_WRITE = "sessions:write"  # sessions, actions, jobs: accept, dispute, cancel, review
+    PAYMENTS_WRITE = "payments:write"  # pay invoices from the key owner's platform wallet
+    WALLETS_READ = "wallets:read"  # read the owner's platform wallets
+
+
+# The Phase 3 permissions, as scopes (migration 0032)
+LEGACY_PERMISSION_SCOPES = {
+    "search": ApiKeyScope.AGENTS_READ,
+    "hire": ApiKeyScope.SESSIONS_WRITE,
+    "read_history": ApiKeyScope.SESSIONS_WRITE,
+    "pay": ApiKeyScope.PAYMENTS_WRITE,
+    "check_balance": ApiKeyScope.WALLETS_READ,
+}
 
 
 class ApiKeyAuditAction(enum.StrEnum):
@@ -62,8 +74,21 @@ class ApiKey(BaseModel):
         nullable=False,
     )
 
-    # JSON array of ApiKeyPermission values
-    permissions: Mapped[list[Any]] = mapped_column(
+    # JSON array of ApiKeyScope values
+    scopes: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
+    # The deployment mode the key was issued in (its prefix says it too, C-7)
+    network_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Spending through this key, in USDC, on top of the user's own limits (None: no limit)
+    spend_limit_per_job: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    spend_limit_per_day: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    # Chains it may pay on ([]: any enabled chain)
+    allowed_chains: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
+    # IPs or CIDR ranges it may be used from ([]: anywhere)
+    ip_allowlist: Mapped[list[Any]] = mapped_column(
         JSONB, default=list, server_default="[]", nullable=False
     )
 
@@ -120,5 +145,6 @@ __all__ = [
     "ApiKeyAuditLog",
     "ApiKeyAuditAction",
     "ApiKeyEnvironment",
-    "ApiKeyPermission",
+    "ApiKeyScope",
+    "LEGACY_PERMISSION_SCOPES",
 ]
