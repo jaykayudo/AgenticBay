@@ -142,6 +142,20 @@ async def change_admin_role(
     return _list_item(target)
 
 
+@router.post("/admins/{admin_id}/reset-totp", response_model=AdminListItem)
+async def reset_admin_totp(
+    admin_id: UUID,
+    context: AdminContext = Depends(superadmin_only),
+    db: AsyncSession = Depends(get_session),
+) -> AdminListItem:
+    """Clear an OPS or FINANCE admin's TOTP and recovery codes and end their sessions;
+    they enrol again at their next sign-in (a superadmin's: CLI only)."""
+    target = await _manageable(db, context, admin_id)
+    await accounts.reset_totp(db, target, actor_id=context.admin.id, via="api")
+    await db.commit()
+    return _list_item(target)
+
+
 @router.delete(
     "/admins/{admin_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response
 )
