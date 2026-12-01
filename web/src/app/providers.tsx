@@ -9,8 +9,8 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/errors";
 import { ensureSession } from "@/lib/auth/session";
 
-/** Dashboards follow the user's theme; every other page is light only (D-76). */
-const THEMED = ["/user-dashboard", "/agent-dashboard", "/profile", "/settings", "/kit"];
+/** Dashboards and the admin console follow the theme; every other page is light only (D-76). */
+const THEMED = ["/user-dashboard", "/agent-dashboard", "/profile", "/settings", "/kit", "/admin"];
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -28,10 +28,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(makeQueryClient);
   const pathname = usePathname();
   const themed = THEMED.some((prefix) => pathname.startsWith(prefix));
+  const admin = pathname.startsWith("/admin");
 
   useEffect(() => {
-    void ensureSession();
-  }, []);
+    // The admin console has its own session (lib/admin/session); never the user's
+    if (!admin) void ensureSession();
+  }, [admin]);
 
   return (
     <ThemeProvider
