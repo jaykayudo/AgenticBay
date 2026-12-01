@@ -36,6 +36,7 @@ from app.api.routes import (
     wallet_router,
     webhooks_router,
 )
+from app.api.routes.admin_console import router as admin_console_router
 from app.api.routes.dev_sessions import router as dev_sessions_router
 from app.api.routes.external import router as external_router
 from app.core.config import settings
@@ -108,6 +109,7 @@ app.include_router(analytics_router, prefix="/api")
 app.include_router(owner_router, prefix="/api")
 app.include_router(newsletter_router, prefix="/api")
 app.include_router(external_router)
+app.include_router(admin_console_router, prefix="/api")
 
 
 def include_dev_routes(application: FastAPI) -> None:

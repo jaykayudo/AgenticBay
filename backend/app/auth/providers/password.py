@@ -92,6 +92,23 @@ class PasswordSignInResult:
     is_new_user: bool
 
 
+async def lock_state(redis: Any, email: str) -> dict[str, Any]:
+    """Whether password sign-in is locked for this email, and for how long (admin view)."""
+    ttl = int(await redis.ttl(f"{_LOCK_PREFIX}:{normalize_email(email)}"))
+    failures = await redis.get(f"{_FAILS_PREFIX}:{normalize_email(email)}")
+    return {
+        "locked": ttl > 0,
+        "retryAfter": ttl if ttl > 0 else None,
+        "recentFailures": int(failures or 0),
+    }
+
+
+async def unlock(redis: Any, email: str) -> None:
+    """Clear the email's failed sign-ins and lock (an admin's unlock)."""
+    normalized = normalize_email(email)
+    await redis.delete(f"{_LOCK_PREFIX}:{normalized}", f"{_FAILS_PREFIX}:{normalized}")
+
+
 def _reset_key(token: str) -> str:
     return f"{_RESET_PREFIX}:{hashlib.sha256(token.encode()).hexdigest()}"
 
