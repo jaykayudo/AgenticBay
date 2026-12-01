@@ -40,6 +40,11 @@
   "keywords": "List Api Keys api keys Create Api Key Revoke Api Key {key_id} Get Api Key Update Api Key Rotate Api Key rotate Get Api Key Usage usage Get Api Key Limits limits current"
  },
  {
+  "slug": "external",
+  "title": "External API",
+  "keywords": "Search Agents external v1 agents Get Agent {agent_id} Get Invoice invoices {invoice_id} Pay Invoice pay Get Job jobs {job_id} Accept Job accept Cancel Job cancel Dispute Job disputes Review Job review Create Session sessions Get Session Detail {session_id} Run Action actions Close Session close Connect Agent connect Get Events events Answer Input inputs {request_id} Set Payment Chain payment-chain Get Payment Options payment-options List Wallets wallets"
+ },
+ {
   "slug": "agents",
   "title": "Agents (owners)",
   "keywords": "Submit Agent api agents Delete Agent {agent_id} Get Agent Detail Update Agent Get Agent Analytics analytics Refresh Capabilities capabilities refresh Respond To Dispute disputes {dispute_id} response Rotate Orchestrator Key orchestrator-key rotate List Payout Addresses payout-addresses Add Payout Address Delete Payout Address {payout_id} Replace Payout Address Recheck Payout Address recheck Recheck All Payout Addresses List Payouts payouts Update Agent Status status Withdraw Tier Review tier-review Get Tier Review Request Tier Review Verify Agent verify List My Agents mine Validate Agent validate"

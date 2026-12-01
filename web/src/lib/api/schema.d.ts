@@ -1190,7 +1190,8 @@ export interface paths {
         };
         /**
          * Read Audit Log
-         * @description SUPERADMIN reads every entry (optionally one admin's); others read their own.
+         * @description Search the audit log. SUPERADMIN reads every entry (optionally one admin's);
+         *     others read their own.
          */
         get: operations["read_audit_log_api_admin_audit_log_get"];
         put?: never;
@@ -1871,8 +1872,6 @@ export interface paths {
         /**
          * Start Session
          * @description Create a session row, then open the returned socket (its token is valid 5 minutes).
-         *
-         *     Auth: Bearer <access_token> (web chat) or x-api-key (external user agent).
          */
         post: operations["start_session_api_sessions_post"];
         delete?: never;
@@ -2346,7 +2345,8 @@ export interface paths {
         };
         /**
          * Get Job Detail
-         * @description A job with its messages and any disputes.
+         * @description A job with its timeline, invoices (items, deposit target, deposits), transfers,
+         *     ledger transactions, every dispute and the full transcript (chat and protocol).
          */
         get: operations["get_job_detail_api_admin_jobs__job_id__get"];
         put?: never;
@@ -3601,6 +3601,694 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/external/v1/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Agents
+         * @description Search the marketplace (the same filters as the public marketplace).
+         */
+        get: operations["search_agents_external_v1_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/agents/{agent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent
+         * @description An agent with its actions, prices, chains and recent reviews.
+         */
+        get: operations["get_agent_external_v1_agents__agent_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Session
+         * @description Start a session; with `agentId`, connect it too (409 if the agent can't be reached).
+         */
+        post: operations["create_session_external_v1_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Detail
+         * @description The session's phase, agent, chain and jobs.
+         */
+        get: operations["get_session_detail_external_v1_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Agent
+         * @description Connect the session's one agent (checks its health and capabilities first).
+         */
+        post: operations["connect_agent_external_v1_sessions__session_id__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/payment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payment Options
+         * @description The chains this session can pay on, overall and per action, and the one chosen.
+         */
+        get: operations["get_payment_options_external_v1_sessions__session_id__payment_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/payment-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Payment Chain
+         * @description Choose the chain to pay on; only while no invoice of the session is open.
+         */
+        put: operations["set_payment_chain_external_v1_sessions__session_id__payment_chain_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Action
+         * @description Run one of the connected agent's actions: starts a job, or sends a follow-up
+         *     command to the open one. The arguments are checked against the action's schema.
+         */
+        post: operations["run_action_external_v1_sessions__session_id__actions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/inputs/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Input
+         * @description Answer the agent's form (an INPUT_REQUIRED event); 422 with `fields` when an
+         *     answer doesn't fit.
+         */
+        post: operations["answer_input_external_v1_sessions__session_id__inputs__request_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Events
+         * @description What happened in the session after `afterSeq`: messages, jobs, invoices, forms,
+         *     deliveries. Poll with the last `lastSeq`, or use the WebSocket.
+         */
+        get: operations["get_events_external_v1_sessions__session_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/sessions/{session_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Session
+         * @description Close the session (never moves money); 409 while a job is open.
+         */
+        post: operations["close_session_external_v1_sessions__session_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job
+         * @description The job's status and, once delivered, its result.
+         */
+        get: operations["get_job_external_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/jobs/{job_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Job
+         * @description Accept the delivered job now; the agent is paid.
+         */
+        post: operations["accept_job_external_v1_jobs__job_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Job
+         * @description Cancel a job not yet delivered; in progress, the agent is asked first.
+         */
+        post: operations["cancel_job_external_v1_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/jobs/{job_id}/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dispute Job
+         * @description Dispute a delivered job inside its acceptance window.
+         */
+        post: operations["dispute_job_external_v1_jobs__job_id__disputes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/jobs/{job_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Job
+         * @description Review the accepted job (or edit the review while it's editable).
+         */
+        post: operations["review_job_external_v1_jobs__job_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Invoice
+         * @description The invoice's status, items, deposit target and deposits.
+         */
+        get: operations["get_invoice_external_v1_invoices__invoice_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/invoices/{invoice_id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay Invoice
+         * @description Pay what's left from the key owner's platform wallet on the invoice's chain.
+         *
+         *     The user's limits and the key's (per job, per day, chains) apply. SUBMITTED means
+         *     the transfer is on its way; the invoice turns PAID when the deposit lands.
+         */
+        post: operations["pay_invoice_external_v1_invoices__invoice_id__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external/v1/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Wallets
+         * @description The key owner's platform wallets, their balances and spendable USDC.
+         */
+        get: operations["list_wallets_external_v1_wallets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard
+         * @description Volume per chain, fees and gas (cached 20 minutes), and what needs an operator now:
+         *     active jobs, open disputes, stuck invoices, held refunds, failed transfers, pending
+         *     reviews and approvals, indexer lag and task failures (live).
+         */
+        get: operations["get_dashboard_api_admin_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User
+         * @description A user: profile, limits, sign-in state and what they have.
+         */
+        get: operations["get_user_api_admin_users__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Invoices
+         * @description The user's invoices, newest first (as the user sees them).
+         */
+        get: operations["get_user_invoices_api_admin_users__user_id__invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Jobs
+         * @description The user's jobs, newest first.
+         */
+        get: operations["get_user_jobs_api_admin_users__user_id__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Sessions
+         * @description The user's agent sessions, newest first.
+         */
+        get: operations["get_user_sessions_api_admin_users__user_id__sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Transactions
+         * @description Ledger entries on the user's platform wallets, newest first.
+         */
+        get: operations["get_user_transactions_api_admin_users__user_id__transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Api Keys
+         * @description The user's API keys (never the key or its hash).
+         */
+        get: operations["get_user_api_keys_api_admin_users__user_id__api_keys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Notifications
+         * @description What the user was told, newest first.
+         */
+        get: operations["get_user_notifications_api_admin_users__user_id__notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlock User
+         * @description Clear a password lockout after too many failed sign-ins.
+         */
+        post: operations["unlock_user_api_admin_users__user_id__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/reset-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Sign In
+         * @description Sign the user out everywhere and clear any lockout (e.g. a lost device).
+         */
+        post: operations["reset_sign_in_api_admin_users__user_id__reset_sign_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agents/{agent_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Jobs
+         * @description The agent's jobs, newest first.
+         */
+        get: operations["get_agent_jobs_api_admin_agents__agent_id__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agents/{agent_id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Invoices
+         * @description The agent's invoices, newest first.
+         */
+        get: operations["get_agent_invoices_api_admin_agents__agent_id__invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agents/{agent_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Reviews
+         * @description Every review of the agent (hidden ones too), newest first.
+         */
+        get: operations["get_agent_reviews_api_admin_agents__agent_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agents/{agent_id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Health
+         * @description The last health check, the failure streak and the cached result.
+         */
+        get: operations["get_agent_health_api_admin_agents__agent_id__health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/task-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Runs
+         * @description Background task runs, newest first. SUPERADMIN also gets the Flower link.
+         */
+        get: operations["list_task_runs_api_admin_task_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dev/simulate/deposit": {
         parameters: {
             query?: never;
@@ -4357,11 +5045,18 @@ export interface components {
         };
         /** ApiKeyCreateRequest */
         ApiKeyCreateRequest: {
+            /** Spend Limit Per Job */
+            spend_limit_per_job?: number | string | null;
+            /** Spend Limit Per Day */
+            spend_limit_per_day?: number | string | null;
+            /** Allowed Chains */
+            allowed_chains?: string[] | null;
+            /** Ip Allowlist */
+            ip_allowlist?: string[] | null;
             /** Name */
             name: string;
-            environment: components["schemas"]["ApiKeyEnvironment"];
-            /** Permissions */
-            permissions?: (components["schemas"]["ApiKeyPermission"] | string)[];
+            /** Scopes */
+            scopes?: (components["schemas"]["ApiKeyScope"] | string)[];
             /** Expires In Days */
             expires_in_days?: number | null;
         };
@@ -4376,9 +5071,18 @@ export interface components {
             name: string;
             /** Key Prefix */
             key_prefix: string;
-            environment: components["schemas"]["ApiKeyEnvironment"];
-            /** Permissions */
-            permissions: unknown[];
+            /** Network Mode */
+            network_mode: string | null;
+            /** Scopes */
+            scopes: unknown[];
+            /** Spend Limit Per Job */
+            spend_limit_per_job: string | null;
+            /** Spend Limit Per Day */
+            spend_limit_per_day: string | null;
+            /** Allowed Chains */
+            allowed_chains: unknown[];
+            /** Ip Allowlist */
+            ip_allowlist: unknown[];
             /** Is Active */
             is_active: boolean;
             /** Expires At */
@@ -4409,23 +5113,21 @@ export interface components {
              */
             warning: string;
         };
-        /**
-         * ApiKeyEnvironment
-         * @enum {string}
-         */
-        ApiKeyEnvironment: "SANDBOX" | "PRODUCTION";
         /** ApiKeyLimitsRead */
         ApiKeyLimitsRead: {
             /** Max Active Keys */
             max_active_keys: number;
             /** Max Created Per Day */
             max_created_per_day: number;
+            /** Key Prefix */
+            key_prefix: string;
+            /** Scopes */
+            scopes: string[];
+            /** Scope Rate Limits */
+            scope_rate_limits: {
+                [key: string]: number;
+            };
         };
-        /**
-         * ApiKeyPermission
-         * @enum {string}
-         */
-        ApiKeyPermission: "search" | "hire" | "pay" | "check_balance" | "read_history";
         /** ApiKeyRead */
         ApiKeyRead: {
             /**
@@ -4437,9 +5139,18 @@ export interface components {
             name: string;
             /** Key Prefix */
             key_prefix: string;
-            environment: components["schemas"]["ApiKeyEnvironment"];
-            /** Permissions */
-            permissions: unknown[];
+            /** Network Mode */
+            network_mode: string | null;
+            /** Scopes */
+            scopes: unknown[];
+            /** Spend Limit Per Job */
+            spend_limit_per_job: string | null;
+            /** Spend Limit Per Day */
+            spend_limit_per_day: string | null;
+            /** Allowed Chains */
+            allowed_chains: unknown[];
+            /** Ip Allowlist */
+            ip_allowlist: unknown[];
             /** Is Active */
             is_active: boolean;
             /** Expires At */
@@ -4468,12 +5179,28 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /**
+         * ApiKeyScope
+         * @description What a key may do on the external API (Phase 17, D-31).
+         * @enum {string}
+         */
+        ApiKeyScope: "agents:read" | "sessions:write" | "payments:write" | "wallets:read";
         /** ApiKeyUpdateRequest */
         ApiKeyUpdateRequest: {
+            /** Spend Limit Per Job */
+            spend_limit_per_job?: number | string | null;
+            /** Spend Limit Per Day */
+            spend_limit_per_day?: number | string | null;
+            /** Allowed Chains */
+            allowed_chains?: string[] | null;
+            /** Ip Allowlist */
+            ip_allowlist?: string[] | null;
             /** Name */
             name?: string | null;
-            /** Permissions */
-            permissions?: (components["schemas"]["ApiKeyPermission"] | string)[] | null;
+            /** Scopes */
+            scopes?: (components["schemas"]["ApiKeyScope"] | string)[] | null;
+            /** Clear */
+            clear?: string[];
         };
         /** ApiKeyUsageResponse */
         ApiKeyUsageResponse: {
@@ -4666,6 +5393,11 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** CancelRequest */
+        CancelRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
         /** CapabilitiesChange */
         CapabilitiesChange: {
             /** Name */
@@ -4763,6 +5495,11 @@ export interface components {
             /** Rpcurl */
             rpcUrl?: string | null;
         };
+        /** ChainRequest */
+        ChainRequest: {
+            /** Chain */
+            chain: string;
+        };
         /** ChallengeRead */
         ChallengeRead: {
             /** Chain */
@@ -4811,6 +5548,14 @@ export interface components {
              */
             status: "confirmed" | "already";
         };
+        /** ConnectRequest */
+        ConnectRequest: {
+            /**
+             * Agentid
+             * Format: uuid
+             */
+            agentId: string;
+        };
         /** ConnectedAddressRead */
         ConnectedAddressRead: {
             /** Id */
@@ -4846,6 +5591,13 @@ export interface components {
              * @default
              */
             description: string;
+        };
+        /** CreateSessionRequest */
+        CreateSessionRequest: {
+            /** Initialprompt */
+            initialPrompt?: string | null;
+            /** Agentid */
+            agentId?: string | null;
         };
         /** CreateWalletRequest */
         CreateWalletRequest: {
@@ -5063,6 +5815,45 @@ export interface components {
              */
             kind: "error";
             data: components["schemas"]["ErrorData"];
+        };
+        /**
+         * ExternalSessionRead
+         * @description A session and its jobs.
+         */
+        ExternalSessionRead: {
+            /** Id */
+            id: string;
+            /** Agentid */
+            agentId: string | null;
+            /** Phase */
+            phase: string;
+            /** Paymentchain */
+            paymentChain: string | null;
+            /** Createdat */
+            createdAt: unknown;
+            /** Closedat */
+            closedAt?: unknown;
+            /** Jobs */
+            jobs?: components["schemas"]["JobRead"][];
+            /** Eventsurl */
+            eventsUrl: string;
+        };
+        /** ExternalWallet */
+        ExternalWallet: {
+            /** Id */
+            id: string;
+            /** Chain */
+            chain: string;
+            /** Address */
+            address: string;
+            /** Activationstatus */
+            activationStatus: string;
+            /** Balances */
+            balances: {
+                [key: string]: string;
+            };
+            /** Spendable */
+            spendable: string;
         };
         /** FeedPage */
         FeedPage: {
@@ -6166,6 +6957,11 @@ export interface components {
             /** Payablechains */
             payableChains?: string[];
             priceRange?: components["schemas"]["PriceRange"] | null;
+            /**
+             * Demo
+             * @default false
+             */
+            demo: boolean;
         };
         /** MarketplaceAgentDetail */
         MarketplaceAgentDetail: {
@@ -6211,6 +7007,11 @@ export interface components {
             /** Payablechains */
             payableChains?: string[];
             priceRange?: components["schemas"]["PriceRange"] | null;
+            /**
+             * Demo
+             * @default false
+             */
+            demo: boolean;
             /** Baseurl */
             baseUrl: string;
             /** Principalcap */
@@ -6229,6 +7030,7 @@ export interface components {
              * @default false
              */
             viewerIsOwner: boolean;
+            stats?: components["schemas"]["PublicAgentStats"] | null;
         };
         /** MarketplaceAgentListResponse */
         MarketplaceAgentListResponse: {
@@ -6304,6 +7106,11 @@ export interface components {
             totalVolume: number;
             /** Totaljobs */
             totalJobs: number;
+            /**
+             * Demo
+             * @default false
+             */
+            demo: boolean;
         };
         /** MeRead */
         MeRead: {
@@ -6868,6 +7675,19 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** PayRead */
+        PayRead: {
+            /** Status */
+            status: string;
+            /** Amount */
+            amount: string;
+            /** Token */
+            token: string;
+            /** Transferid */
+            transferId: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
         /** PaymentChainRequest */
         PaymentChainRequest: {
             /** Chain */
@@ -7193,6 +8013,23 @@ export interface components {
             /** At */
             at?: string | null;
         };
+        /**
+         * PublicAgentStats
+         * @description The agent's record from live jobs and reviews (GAP-AGT-07); no earnings (D-91).
+         */
+        PublicAgentStats: {
+            /** Completedjobs */
+            completedJobs: number;
+            /** Acceptancerate */
+            acceptanceRate?: number | null;
+            /** Disputerate */
+            disputeRate?: number | null;
+            /**
+             * Reviews
+             * @default 0
+             */
+            reviews: number;
+        };
         /** PushKeys */
         PushKeys: {
             /** P256Dh */
@@ -7429,6 +8266,15 @@ export interface components {
         RouteRequest: {
             /** Prompt */
             prompt: string;
+        };
+        /** RunActionRequest */
+        RunActionRequest: {
+            /** Action */
+            action: string;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            };
         };
         /** SearchResultsData */
         SearchResultsData: {
@@ -10474,6 +11320,15 @@ export interface operations {
         parameters: {
             query?: {
                 adminId?: string | null;
+                /** @description A prefix: agent. */
+                action?: string | null;
+                targetType?: string | null;
+                targetId?: string | null;
+                via?: ("api" | "cli") | null;
+                /** @description Action, target id or IP */
+                q?: string | null;
+                from?: string | null;
+                to?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -10770,6 +11625,8 @@ export interface operations {
     list_admin_users_api_admin_users_get: {
         parameters: {
             query?: {
+                /** @description Email, name or id */
+                q?: string | null;
                 role?: components["schemas"]["UserRole"] | null;
                 status?: components["schemas"]["UserStatus"] | null;
                 limit?: number;
@@ -11241,9 +12098,7 @@ export interface operations {
     list_wallets_api_wallets_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -11258,23 +12113,12 @@ export interface operations {
                     "application/json": components["schemas"]["WalletsRead"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_platform_wallet_api_wallets_platform_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -11307,9 +12151,7 @@ export interface operations {
     refresh_platform_wallet_api_wallets_platform__wallet_id__refresh_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 wallet_id: string;
             };
@@ -11340,9 +12182,7 @@ export interface operations {
     withdraw_from_wallet_api_wallets_platform__wallet_id__withdraw_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 wallet_id: string;
             };
@@ -11377,9 +12217,7 @@ export interface operations {
     check_withdrawal_api_wallets_platform__wallet_id__withdraw_check_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 wallet_id: string;
             };
@@ -11419,9 +12257,7 @@ export interface operations {
                 type?: ("deposit" | "withdrawal" | "payment" | "refund" | "activation") | null;
                 token?: string | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 wallet_id: string;
             };
@@ -11452,9 +12288,7 @@ export interface operations {
     list_wallet_transfers_api_wallets_platform__wallet_id__transfers_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 wallet_id: string;
             };
@@ -11485,9 +12319,7 @@ export interface operations {
     connect_challenge_api_wallets_connect_challenge_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -11520,9 +12352,7 @@ export interface operations {
     connect_verify_api_wallets_connect_verify_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -11555,9 +12385,7 @@ export interface operations {
     disconnect_api_wallets_connect__connected_id__delete: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 connected_id: string;
             };
@@ -11590,9 +12418,7 @@ export interface operations {
                 pageSize?: number;
                 phase?: components["schemas"]["SessionPhase"] | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -11621,9 +12447,7 @@ export interface operations {
     start_session_api_sessions_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -11656,9 +12480,7 @@ export interface operations {
     get_session_detail_api_sessions__session_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11693,9 +12515,7 @@ export interface operations {
                 jobId?: string | null;
                 limit?: number;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11726,9 +12546,7 @@ export interface operations {
     answer_input_api_sessions__session_id__inputs__request_id__post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
                 request_id: string;
@@ -11764,9 +12582,7 @@ export interface operations {
     get_session_messages_api_sessions__session_id__messages_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11799,9 +12615,7 @@ export interface operations {
     get_payment_options_api_sessions__session_id__payment_options_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11834,9 +12648,7 @@ export interface operations {
     put_payment_chain_api_sessions__session_id__payment_chain_put: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11873,9 +12685,7 @@ export interface operations {
     session_token_api_sessions__session_id__token_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11906,9 +12716,7 @@ export interface operations {
     route_prompt_api_sessions__session_id__route_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11945,9 +12753,7 @@ export interface operations {
     close_session_api_sessions__session_id__close_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -11990,9 +12796,7 @@ export interface operations {
                 status?: "all" | "active" | "completed" | "cancelled" | "disputed";
                 sort?: "created_desc";
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -12021,9 +12825,7 @@ export interface operations {
     get_job_api_jobs__job_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12054,9 +12856,7 @@ export interface operations {
     accept_job_api_jobs__job_id__accept_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12087,9 +12887,7 @@ export interface operations {
     cancel_job_api_jobs__job_id__cancel_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12124,9 +12922,7 @@ export interface operations {
     review_draft_api_jobs__job_id__review_draft_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12157,9 +12953,7 @@ export interface operations {
     open_dispute_api_jobs__job_id__disputes_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12194,9 +12988,7 @@ export interface operations {
     get_dispute_api_disputes__dispute_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 dispute_id: string;
             };
@@ -12227,9 +13019,7 @@ export interface operations {
     withdraw_dispute_api_disputes__dispute_id__withdraw_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 dispute_id: string;
             };
@@ -12291,9 +13081,7 @@ export interface operations {
     get_job_review_api_jobs__job_id__review_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12326,9 +13114,7 @@ export interface operations {
     review_job_api_jobs__job_id__review_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -12892,9 +13678,7 @@ export interface operations {
                 jobId?: string | null;
                 sessionId?: string | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -12923,9 +13707,7 @@ export interface operations {
     get_invoice_api_invoices__invoice_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 invoice_id: string;
             };
@@ -12956,9 +13738,7 @@ export interface operations {
     list_session_invoices_api_sessions__session_id__invoices_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };
@@ -12989,9 +13769,7 @@ export interface operations {
     payment_hint_api_invoices__invoice_id__payment_hint_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 invoice_id: string;
             };
@@ -13026,9 +13804,7 @@ export interface operations {
     pay_invoice_api_invoices__invoice_id__pay_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 invoice_id: string;
             };
@@ -13062,9 +13838,7 @@ export interface operations {
                 /** @description The connected wallet paying */
                 address?: string | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 invoice_id: string;
             };
@@ -13095,9 +13869,7 @@ export interface operations {
     confirm_refund_address_api_invoices__invoice_id__refund_address_put: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 invoice_id: string;
             };
@@ -14221,9 +14993,7 @@ export interface operations {
     get_limits_api_me_limits_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14238,23 +15008,12 @@ export interface operations {
                     "application/json": components["schemas"]["LimitsRead"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_limits_api_me_limits_patch: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14292,9 +15051,7 @@ export interface operations {
                 granularity?: "day" | "week" | "month";
                 chain?: components["schemas"]["Chain"] | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14323,9 +15080,7 @@ export interface operations {
     list_agent_cards_api_owner_agents_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14340,15 +15095,6 @@ export interface operations {
                     "application/json": components["schemas"]["OwnerAgentCard"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_overview_api_owner_overview_get: {
@@ -14359,9 +15105,7 @@ export interface operations {
                 granularity?: "day" | "week" | "month";
                 agentId?: string | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14400,9 +15144,7 @@ export interface operations {
                 from?: string | null;
                 to?: string | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14431,9 +15173,7 @@ export interface operations {
     get_owner_job_api_owner_jobs__job_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -14475,9 +15215,7 @@ export interface operations {
                 from?: string | null;
                 to?: string | null;
             };
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14506,9 +15244,7 @@ export interface operations {
     get_owner_invoice_api_owner_invoices__invoice_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 invoice_id: string;
             };
@@ -14631,12 +15367,1163 @@ export interface operations {
             };
         };
     };
+    search_agents_external_v1_agents_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                page?: number;
+                pageSize?: number;
+                /** @description Any of these (repeat the parameter or separate with commas) */
+                categories?: string[] | null;
+                /** @description USDC, FIXED prices only */
+                min_price?: number | string | null;
+                /** @description USDC, FIXED prices only */
+                max_price?: number | string | null;
+                min_rating?: number | string | null;
+                /** @description Only agents payable on this chain */
+                chain?: string | null;
+                /** @description Only agents with funded actions */
+                funded?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceAgentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_external_v1_agents__agent_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceAgentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_session_external_v1_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateSessionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_detail_external_v1_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_agent_external_v1_sessions__session_id__connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_payment_options_external_v1_sessions__session_id__payment_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_payment_chain_external_v1_sessions__session_id__payment_chain_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChainRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_action_external_v1_sessions__session_id__actions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_input_external_v1_sessions__session_id__inputs__request_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InputAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputAnswerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_events_external_v1_sessions__session_id__events_get: {
+        parameters: {
+            query?: {
+                afterSeq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_session_external_v1_sessions__session_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalSessionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_external_v1_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_job_external_v1_jobs__job_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_job_external_v1_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispute_job_external_v1_jobs__job_id__disputes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenDisputeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisputeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_job_external_v1_jobs__job_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_invoice_external_v1_invoices__invoice_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_invoice_external_v1_invoices__invoice_id__pay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_wallets_external_v1_wallets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalWallet"][];
+                };
+            };
+        };
+    };
+    get_dashboard_api_admin_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_user_api_admin_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_invoices_api_admin_users__user_id__invoices_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_jobs_api_admin_users__user_id__jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_sessions_api_admin_users__user_id__sessions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_transactions_api_admin_users__user_id__transactions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_api_keys_api_admin_users__user_id__api_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_notifications_api_admin_users__user_id__notifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_user_api_admin_users__user_id__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_sign_in_api_admin_users__user_id__reset_sign_in_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_jobs_api_admin_agents__agent_id__jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_invoices_api_admin_agents__agent_id__invoices_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_reviews_api_admin_agents__agent_id__reviews_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_health_api_admin_agents__agent_id__health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_task_runs_api_admin_task_runs_get: {
+        parameters: {
+            query?: {
+                task?: string | null;
+                status?: ("RUNNING" | "SUCCESS" | "FAILED") | null;
+                trigger?: ("BEAT" | "MANUAL" | "EVENT") | null;
+                from?: string | null;
+                to?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     simulate_deposit_api_dev_simulate_deposit_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14671,9 +16558,7 @@ export interface operations {
     simulate_fund_api_dev_simulate_fund_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14708,9 +16593,7 @@ export interface operations {
     simulate_trustline_api_dev_simulate_trustline_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14745,9 +16628,7 @@ export interface operations {
     start_dev_session_api_dev_sessions_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -14780,9 +16661,7 @@ export interface operations {
     play_service_agent_api_dev_sessions__session_id__agent_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
+            header?: never;
             path: {
                 session_id: string;
             };

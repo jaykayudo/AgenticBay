@@ -1723,6 +1723,12 @@
        "description": ""
       },
       {
+       "name": "demo",
+       "type": "boolean",
+       "required": false,
+       "description": "Demo"
+      },
+      {
        "name": "baseUrl",
        "type": "string",
        "required": true,
@@ -1757,6 +1763,12 @@
        "type": "boolean",
        "required": false,
        "description": "Viewerisowner"
+      },
+      {
+       "name": "stats",
+       "type": "PublicAgentStats | null",
+       "required": false,
+       "description": ""
       }
      ]
     }
@@ -1961,6 +1973,12 @@
        "type": "PriceRange | null",
        "required": false,
        "description": ""
+      },
+      {
+       "name": "demo",
+       "type": "boolean",
+       "required": false,
+       "description": "Demo"
       }
      ]
     }
@@ -2092,6 +2110,12 @@
        "type": "integer",
        "required": true,
        "description": "Totaljobs"
+      },
+      {
+       "name": "demo",
+       "type": "boolean",
+       "required": false,
+       "description": "Demo"
       }
      ]
     }
@@ -3249,7 +3273,7 @@
     "method": "POST",
     "path": "/api/sessions",
     "summary": "Start Session",
-    "description": "Create a session row, then open the returned socket (its token is valid 5 minutes).\n\nAuth: Bearer <access_token> (web chat) or x-api-key (external user agent).",
+    "description": "Create a session row, then open the returned socket (its token is valid 5 minutes).",
     "auth": true,
     "params": [],
     "body": {
@@ -6018,7 +6042,7 @@
  {
   "slug": "api-keys",
   "title": "API keys",
-  "intro": "Keys for your own agents and scripts.",
+  "intro": "Create and manage keys for the external API: scopes, spend limits, chains and IPs.",
   "operations": [
    {
     "id": "list_api_keys_api_keys_get",
@@ -6052,16 +6076,40 @@
        "description": "Key Prefix"
       },
       {
-       "name": "environment",
-       "type": "ApiKeyEnvironment",
+       "name": "network_mode",
+       "type": "string | null",
        "required": true,
-       "description": ""
+       "description": "Network Mode"
       },
       {
-       "name": "permissions",
+       "name": "scopes",
        "type": "object[]",
        "required": true,
-       "description": "Permissions"
+       "description": "Scopes"
+      },
+      {
+       "name": "spend_limit_per_job",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "object[]",
+       "required": true,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "object[]",
+       "required": true,
+       "description": "Ip Allowlist"
       },
       {
        "name": "is_active",
@@ -6126,22 +6174,40 @@
      "type": "ApiKeyCreateRequest",
      "fields": [
       {
+       "name": "spend_limit_per_job",
+       "type": "number | string | null",
+       "required": false,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "number | string | null",
+       "required": false,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "string[] | null",
+       "required": false,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "string[] | null",
+       "required": false,
+       "description": "Ip Allowlist"
+      },
+      {
        "name": "name",
        "type": "string",
        "required": true,
        "description": "Name"
       },
       {
-       "name": "environment",
-       "type": "ApiKeyEnvironment",
-       "required": true,
-       "description": ""
-      },
-      {
-       "name": "permissions",
-       "type": "ApiKeyPermission | string[]",
+       "name": "scopes",
+       "type": "ApiKeyScope | string[]",
        "required": false,
-       "description": "Permissions"
+       "description": "Scopes"
       },
       {
        "name": "expires_in_days",
@@ -6174,16 +6240,40 @@
        "description": "Key Prefix"
       },
       {
-       "name": "environment",
-       "type": "ApiKeyEnvironment",
+       "name": "network_mode",
+       "type": "string | null",
        "required": true,
-       "description": ""
+       "description": "Network Mode"
       },
       {
-       "name": "permissions",
+       "name": "scopes",
        "type": "object[]",
        "required": true,
-       "description": "Permissions"
+       "description": "Scopes"
+      },
+      {
+       "name": "spend_limit_per_job",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "object[]",
+       "required": true,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "object[]",
+       "required": true,
+       "description": "Ip Allowlist"
       },
       {
        "name": "is_active",
@@ -6311,16 +6401,40 @@
        "description": "Key Prefix"
       },
       {
-       "name": "environment",
-       "type": "ApiKeyEnvironment",
+       "name": "network_mode",
+       "type": "string | null",
        "required": true,
-       "description": ""
+       "description": "Network Mode"
       },
       {
-       "name": "permissions",
+       "name": "scopes",
        "type": "object[]",
        "required": true,
-       "description": "Permissions"
+       "description": "Scopes"
+      },
+      {
+       "name": "spend_limit_per_job",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "object[]",
+       "required": true,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "object[]",
+       "required": true,
+       "description": "Ip Allowlist"
       },
       {
        "name": "is_active",
@@ -6393,16 +6507,46 @@
      "type": "ApiKeyUpdateRequest",
      "fields": [
       {
+       "name": "spend_limit_per_job",
+       "type": "number | string | null",
+       "required": false,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "number | string | null",
+       "required": false,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "string[] | null",
+       "required": false,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "string[] | null",
+       "required": false,
+       "description": "Ip Allowlist"
+      },
+      {
        "name": "name",
        "type": "string | null",
        "required": false,
        "description": "Name"
       },
       {
-       "name": "permissions",
-       "type": "ApiKeyPermission | string[] | null",
+       "name": "scopes",
+       "type": "ApiKeyScope | string[] | null",
        "required": false,
-       "description": "Permissions"
+       "description": "Scopes"
+      },
+      {
+       "name": "clear",
+       "type": "string[]",
+       "required": false,
+       "description": "Clear"
       }
      ]
     },
@@ -6429,16 +6573,40 @@
        "description": "Key Prefix"
       },
       {
-       "name": "environment",
-       "type": "ApiKeyEnvironment",
+       "name": "network_mode",
+       "type": "string | null",
        "required": true,
-       "description": ""
+       "description": "Network Mode"
       },
       {
-       "name": "permissions",
+       "name": "scopes",
        "type": "object[]",
        "required": true,
-       "description": "Permissions"
+       "description": "Scopes"
+      },
+      {
+       "name": "spend_limit_per_job",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "object[]",
+       "required": true,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "object[]",
+       "required": true,
+       "description": "Ip Allowlist"
       },
       {
        "name": "is_active",
@@ -6531,16 +6699,40 @@
        "description": "Key Prefix"
       },
       {
-       "name": "environment",
-       "type": "ApiKeyEnvironment",
+       "name": "network_mode",
+       "type": "string | null",
        "required": true,
-       "description": ""
+       "description": "Network Mode"
       },
       {
-       "name": "permissions",
+       "name": "scopes",
        "type": "object[]",
        "required": true,
-       "description": "Permissions"
+       "description": "Scopes"
+      },
+      {
+       "name": "spend_limit_per_job",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Job"
+      },
+      {
+       "name": "spend_limit_per_day",
+       "type": "string | null",
+       "required": true,
+       "description": "Spend Limit Per Day"
+      },
+      {
+       "name": "allowed_chains",
+       "type": "object[]",
+       "required": true,
+       "description": "Allowed Chains"
+      },
+      {
+       "name": "ip_allowlist",
+       "type": "object[]",
+       "required": true,
+       "description": "Ip Allowlist"
       },
       {
        "name": "is_active",
@@ -6701,6 +6893,1901 @@
        "type": "integer",
        "required": true,
        "description": "Max Created Per Day"
+      },
+      {
+       "name": "key_prefix",
+       "type": "string",
+       "required": true,
+       "description": "Key Prefix"
+      },
+      {
+       "name": "scopes",
+       "type": "string[]",
+       "required": true,
+       "description": "Scopes"
+      },
+      {
+       "name": "scope_rate_limits",
+       "type": "object",
+       "required": true,
+       "description": "Scope Rate Limits"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "slug": "external",
+  "title": "External API",
+  "intro": "/external/v1, for your own user agent: search agents, run sessions and jobs, pay from your platform wallet and stream events. Authenticate with `Authorization: Bearer <API key>`; each endpoint needs a scope.",
+  "operations": [
+   {
+    "id": "search_agents_external_v1_agents_get",
+    "method": "GET",
+    "path": "/external/v1/agents",
+    "summary": "Search Agents",
+    "description": "Search the marketplace (the same filters as the public marketplace).",
+    "auth": false,
+    "params": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "categories",
+      "in": "query",
+      "required": false,
+      "type": "string[] | null",
+      "description": "Any of these (repeat the parameter or separate with commas)"
+     },
+     {
+      "name": "min_price",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": "USDC, FIXED prices only"
+     },
+     {
+      "name": "max_price",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": "USDC, FIXED prices only"
+     },
+     {
+      "name": "min_rating",
+      "in": "query",
+      "required": false,
+      "type": "number | string | null",
+      "description": ""
+     },
+     {
+      "name": "chain",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": "Only agents payable on this chain"
+     },
+     {
+      "name": "funded",
+      "in": "query",
+      "required": false,
+      "type": "boolean",
+      "description": "Only agents with funded actions"
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "MarketplaceAgentListResponse",
+     "fields": [
+      {
+       "name": "items",
+       "type": "MarketplaceAgentCard[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "meta",
+       "type": "PaginationMeta",
+       "required": true,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
+    "id": "get_agent_external_v1_agents__agent_id__get",
+    "method": "GET",
+    "path": "/external/v1/agents/{agent_id}",
+    "summary": "Get Agent",
+    "description": "An agent with its actions, prices, chains and recent reviews.",
+    "auth": false,
+    "params": [
+     {
+      "name": "agent_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "MarketplaceAgentDetail",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "name",
+       "type": "string",
+       "required": true,
+       "description": "Name"
+      },
+      {
+       "name": "slug",
+       "type": "string",
+       "required": true,
+       "description": "Slug"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "profileImageUrl",
+       "type": "string | null",
+       "required": true,
+       "description": "Profileimageurl"
+      },
+      {
+       "name": "categories",
+       "type": "object[]",
+       "required": true,
+       "description": "Categories"
+      },
+      {
+       "name": "tags",
+       "type": "object[]",
+       "required": true,
+       "description": "Tags"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "avgRating",
+       "type": "string",
+       "required": true,
+       "description": "Avgrating"
+      },
+      {
+       "name": "totalJobs",
+       "type": "integer",
+       "required": true,
+       "description": "Totaljobs"
+      },
+      {
+       "name": "successRate",
+       "type": "string",
+       "required": true,
+       "description": "Successrate"
+      },
+      {
+       "name": "startingPriceUsdc",
+       "type": "string | null",
+       "required": true,
+       "description": "Startingpriceusdc"
+      },
+      {
+       "name": "avgDurationSec",
+       "type": "string | null",
+       "required": true,
+       "description": "Avgdurationsec"
+      },
+      {
+       "name": "tier",
+       "type": "string",
+       "required": false,
+       "description": "Tier"
+      },
+      {
+       "name": "funded",
+       "type": "boolean",
+       "required": false,
+       "description": "Funded"
+      },
+      {
+       "name": "payableChains",
+       "type": "string[]",
+       "required": false,
+       "description": "Payablechains"
+      },
+      {
+       "name": "priceRange",
+       "type": "PriceRange | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "demo",
+       "type": "boolean",
+       "required": false,
+       "description": "Demo"
+      },
+      {
+       "name": "baseUrl",
+       "type": "string",
+       "required": true,
+       "description": "Baseurl"
+      },
+      {
+       "name": "principalCap",
+       "type": "string | null",
+       "required": false,
+       "description": "Principalcap"
+      },
+      {
+       "name": "actions",
+       "type": "MarketplaceActionRead[]",
+       "required": true,
+       "description": "Actions"
+      },
+      {
+       "name": "reviews",
+       "type": "MarketplaceReviewRead[]",
+       "required": true,
+       "description": "Reviews"
+      },
+      {
+       "name": "reviewCount",
+       "type": "integer",
+       "required": false,
+       "description": "Reviewcount"
+      },
+      {
+       "name": "viewerIsOwner",
+       "type": "boolean",
+       "required": false,
+       "description": "Viewerisowner"
+      },
+      {
+       "name": "stats",
+       "type": "PublicAgentStats | null",
+       "required": false,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
+    "id": "get_invoice_external_v1_invoices__invoice_id__get",
+    "method": "GET",
+    "path": "/external/v1/invoices/{invoice_id}",
+    "summary": "Get Invoice",
+    "description": "The invoice's status, items, deposit target and deposits.",
+    "auth": false,
+    "params": [
+     {
+      "name": "invoice_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "InvoiceDetailRead",
+     "fields": [
+      {
+       "name": "invoiceId",
+       "type": "string",
+       "required": true,
+       "description": "Invoiceid"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "description",
+       "type": "string | null",
+       "required": false,
+       "description": "Description"
+      },
+      {
+       "name": "breakdown",
+       "type": "object | null",
+       "required": false,
+       "description": "Breakdown"
+      },
+      {
+       "name": "total",
+       "type": "string",
+       "required": true,
+       "description": "Total"
+      },
+      {
+       "name": "totalBase",
+       "type": "string",
+       "required": true,
+       "description": "Totalbase"
+      },
+      {
+       "name": "received",
+       "type": "string",
+       "required": true,
+       "description": "Received"
+      },
+      {
+       "name": "receivedBase",
+       "type": "string",
+       "required": true,
+       "description": "Receivedbase"
+      },
+      {
+       "name": "networkFee",
+       "type": "string",
+       "required": true,
+       "description": "Networkfee"
+      },
+      {
+       "name": "platformFee",
+       "type": "string",
+       "required": true,
+       "description": "Platformfee"
+      },
+      {
+       "name": "principal",
+       "type": "string",
+       "required": true,
+       "description": "Principal"
+      },
+      {
+       "name": "items",
+       "type": "InvoiceItemRead[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "depositTarget",
+       "type": "DepositTargetRead | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "expiresAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiresat"
+      },
+      {
+       "name": "detectedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Detectedat"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "expiredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Expiredat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "refundAddress",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddress"
+      },
+      {
+       "name": "refundHoldUntil",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundholduntil"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      },
+      {
+       "name": "refundAddressSource",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssource"
+      },
+      {
+       "name": "payerKind",
+       "type": "string | null",
+       "required": false,
+       "description": "Payerkind"
+      },
+      {
+       "name": "refundAddressSuggestion",
+       "type": "string | null",
+       "required": false,
+       "description": "Refundaddresssuggestion"
+      },
+      {
+       "name": "deposits",
+       "type": "DepositRead[]",
+       "required": false,
+       "description": "Deposits"
+      },
+      {
+       "name": "refunds",
+       "type": "RefundRead[]",
+       "required": false,
+       "description": "Refunds"
+      },
+      {
+       "name": "agent",
+       "type": "SessionAgent | null",
+       "required": false,
+       "description": ""
+      },
+      {
+       "name": "job",
+       "type": "InvoiceJobRef | null",
+       "required": false,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
+    "id": "pay_invoice_external_v1_invoices__invoice_id__pay_post",
+    "method": "POST",
+    "path": "/external/v1/invoices/{invoice_id}/pay",
+    "summary": "Pay Invoice",
+    "description": "Pay what's left from the key owner's platform wallet on the invoice's chain.\n\nThe user's limits and the key's (per job, per day, chains) apply. SUBMITTED means\nthe transfer is on its way; the invoice turns PAID when the deposit lands.",
+    "auth": false,
+    "params": [
+     {
+      "name": "invoice_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 202,
+    "response": {
+     "type": "PayRead",
+     "fields": [
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "amount",
+       "type": "string",
+       "required": true,
+       "description": "Amount"
+      },
+      {
+       "name": "token",
+       "type": "string",
+       "required": true,
+       "description": "Token"
+      },
+      {
+       "name": "transferId",
+       "type": "string | null",
+       "required": true,
+       "description": "Transferid"
+      },
+      {
+       "name": "reason",
+       "type": "string | null",
+       "required": false,
+       "description": "Reason"
+      }
+     ]
+    }
+   },
+   {
+    "id": "get_job_external_v1_jobs__job_id__get",
+    "method": "GET",
+    "path": "/external/v1/jobs/{job_id}",
+    "summary": "Get Job",
+    "description": "The job's status and, once delivered, its result.",
+    "auth": false,
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "accept_job_external_v1_jobs__job_id__accept_post",
+    "method": "POST",
+    "path": "/external/v1/jobs/{job_id}/accept",
+    "summary": "Accept Job",
+    "description": "Accept the delivered job now; the agent is paid.",
+    "auth": false,
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "cancel_job_external_v1_jobs__job_id__cancel_post",
+    "method": "POST",
+    "path": "/external/v1/jobs/{job_id}/cancel",
+    "summary": "Cancel Job",
+    "description": "Cancel a job not yet delivered; in progress, the agent is asked first.",
+    "auth": false,
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "CancelRequest | null",
+     "fields": []
+    },
+    "status": 200,
+    "response": {
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "dispute_job_external_v1_jobs__job_id__disputes_post",
+    "method": "POST",
+    "path": "/external/v1/jobs/{job_id}/disputes",
+    "summary": "Dispute Job",
+    "description": "Dispute a delivered job inside its acceptance window.",
+    "auth": false,
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "OpenDisputeRequest",
+     "fields": [
+      {
+       "name": "reason",
+       "type": "DisputeReason",
+       "required": true,
+       "description": ""
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "evidence",
+       "type": "object",
+       "required": false,
+       "description": "Evidence"
+      }
+     ]
+    },
+    "status": 201,
+    "response": {
+     "type": "DisputeRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "openedByUserId",
+       "type": "string",
+       "required": true,
+       "description": "Openedbyuserid"
+      },
+      {
+       "name": "reason",
+       "type": "string",
+       "required": true,
+       "description": "Reason"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "required": true,
+       "description": "Description"
+      },
+      {
+       "name": "evidence",
+       "type": "object",
+       "required": false,
+       "description": "Evidence"
+      },
+      {
+       "name": "agentResponse",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentresponse"
+      },
+      {
+       "name": "agentRespondedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Agentrespondedat"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "outcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Outcome"
+      },
+      {
+       "name": "resolutionNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolutionnote"
+      },
+      {
+       "name": "openedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Openedat"
+      },
+      {
+       "name": "reviewStartedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Reviewstartedat"
+      },
+      {
+       "name": "resolvedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Resolvedat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "review_job_external_v1_jobs__job_id__review_post",
+    "method": "POST",
+    "path": "/external/v1/jobs/{job_id}/review",
+    "summary": "Review Job",
+    "description": "Review the accepted job (or edit the review while it's editable).",
+    "auth": false,
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "ReviewRequest",
+     "fields": [
+      {
+       "name": "rating",
+       "type": "integer",
+       "required": true,
+       "description": "Rating"
+      },
+      {
+       "name": "comment",
+       "type": "string | null",
+       "required": false,
+       "description": "Comment"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "object",
+     "fields": []
+    }
+   },
+   {
+    "id": "create_session_external_v1_sessions_post",
+    "method": "POST",
+    "path": "/external/v1/sessions",
+    "summary": "Create Session",
+    "description": "Start a session; with `agentId`, connect it too (409 if the agent can't be reached).",
+    "auth": false,
+    "params": [],
+    "body": {
+     "type": "CreateSessionRequest | null",
+     "fields": []
+    },
+    "status": 201,
+    "response": {
+     "type": "ExternalSessionRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "agentId",
+       "type": "string | null",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "phase",
+       "type": "string",
+       "required": true,
+       "description": "Phase"
+      },
+      {
+       "name": "paymentChain",
+       "type": "string | null",
+       "required": true,
+       "description": "Paymentchain"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": true,
+       "description": "Createdat"
+      },
+      {
+       "name": "closedAt",
+       "type": "object",
+       "required": false,
+       "description": "Closedat"
+      },
+      {
+       "name": "jobs",
+       "type": "JobRead[]",
+       "required": false,
+       "description": "Jobs"
+      },
+      {
+       "name": "eventsUrl",
+       "type": "string",
+       "required": true,
+       "description": "Eventsurl"
+      }
+     ]
+    }
+   },
+   {
+    "id": "get_session_detail_external_v1_sessions__session_id__get",
+    "method": "GET",
+    "path": "/external/v1/sessions/{session_id}",
+    "summary": "Get Session Detail",
+    "description": "The session's phase, agent, chain and jobs.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "ExternalSessionRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "agentId",
+       "type": "string | null",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "phase",
+       "type": "string",
+       "required": true,
+       "description": "Phase"
+      },
+      {
+       "name": "paymentChain",
+       "type": "string | null",
+       "required": true,
+       "description": "Paymentchain"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": true,
+       "description": "Createdat"
+      },
+      {
+       "name": "closedAt",
+       "type": "object",
+       "required": false,
+       "description": "Closedat"
+      },
+      {
+       "name": "jobs",
+       "type": "JobRead[]",
+       "required": false,
+       "description": "Jobs"
+      },
+      {
+       "name": "eventsUrl",
+       "type": "string",
+       "required": true,
+       "description": "Eventsurl"
+      }
+     ]
+    }
+   },
+   {
+    "id": "run_action_external_v1_sessions__session_id__actions_post",
+    "method": "POST",
+    "path": "/external/v1/sessions/{session_id}/actions",
+    "summary": "Run Action",
+    "description": "Run one of the connected agent's actions: starts a job, or sends a follow-up\ncommand to the open one. The arguments are checked against the action's schema.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "RunActionRequest",
+     "fields": [
+      {
+       "name": "action",
+       "type": "string",
+       "required": true,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object",
+       "required": false,
+       "description": "Arguments"
+      }
+     ]
+    },
+    "status": 202,
+    "response": {
+     "type": "JobRead",
+     "fields": [
+      {
+       "name": "jobId",
+       "type": "string",
+       "required": true,
+       "description": "Jobid"
+      },
+      {
+       "name": "sessionId",
+       "type": "string",
+       "required": true,
+       "description": "Sessionid"
+      },
+      {
+       "name": "seq",
+       "type": "integer",
+       "required": true,
+       "description": "Seq"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "action",
+       "type": "string | null",
+       "required": false,
+       "description": "Action"
+      },
+      {
+       "name": "arguments",
+       "type": "object | null",
+       "required": false,
+       "description": "Arguments"
+      },
+      {
+       "name": "deliverable",
+       "type": "object | null",
+       "required": false,
+       "description": "Deliverable"
+      },
+      {
+       "name": "spendReport",
+       "type": "object | null",
+       "required": false,
+       "description": "Spendreport"
+      },
+      {
+       "name": "paidAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Paidat"
+      },
+      {
+       "name": "deliverDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliverdeadline"
+      },
+      {
+       "name": "deliveredAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Deliveredat"
+      },
+      {
+       "name": "acceptDeadline",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptdeadline"
+      },
+      {
+       "name": "acceptedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Acceptedat"
+      },
+      {
+       "name": "acceptedAutomatically",
+       "type": "boolean",
+       "required": false,
+       "description": "Acceptedautomatically"
+      },
+      {
+       "name": "cancelRequestedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelrequestedat"
+      },
+      {
+       "name": "cancelledAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelledat"
+      },
+      {
+       "name": "cancelReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelreason"
+      },
+      {
+       "name": "cancelOutcome",
+       "type": "string | null",
+       "required": false,
+       "description": "Canceloutcome"
+      },
+      {
+       "name": "cancelNote",
+       "type": "string | null",
+       "required": false,
+       "description": "Cancelnote"
+      },
+      {
+       "name": "failedAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Failedat"
+      },
+      {
+       "name": "failureReason",
+       "type": "string | null",
+       "required": false,
+       "description": "Failurereason"
+      },
+      {
+       "name": "createdAt",
+       "type": "string | null",
+       "required": false,
+       "description": "Createdat"
+      }
+     ]
+    }
+   },
+   {
+    "id": "close_session_external_v1_sessions__session_id__close_post",
+    "method": "POST",
+    "path": "/external/v1/sessions/{session_id}/close",
+    "summary": "Close Session",
+    "description": "Close the session (never moves money); 409 while a job is open.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "ExternalSessionRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "agentId",
+       "type": "string | null",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "phase",
+       "type": "string",
+       "required": true,
+       "description": "Phase"
+      },
+      {
+       "name": "paymentChain",
+       "type": "string | null",
+       "required": true,
+       "description": "Paymentchain"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": true,
+       "description": "Createdat"
+      },
+      {
+       "name": "closedAt",
+       "type": "object",
+       "required": false,
+       "description": "Closedat"
+      },
+      {
+       "name": "jobs",
+       "type": "JobRead[]",
+       "required": false,
+       "description": "Jobs"
+      },
+      {
+       "name": "eventsUrl",
+       "type": "string",
+       "required": true,
+       "description": "Eventsurl"
+      }
+     ]
+    }
+   },
+   {
+    "id": "connect_agent_external_v1_sessions__session_id__connect_post",
+    "method": "POST",
+    "path": "/external/v1/sessions/{session_id}/connect",
+    "summary": "Connect Agent",
+    "description": "Connect the session's one agent (checks its health and capabilities first).",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "ConnectRequest",
+     "fields": [
+      {
+       "name": "agentId",
+       "type": "string",
+       "required": true,
+       "description": "Agentid"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "ExternalSessionRead",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "agentId",
+       "type": "string | null",
+       "required": true,
+       "description": "Agentid"
+      },
+      {
+       "name": "phase",
+       "type": "string",
+       "required": true,
+       "description": "Phase"
+      },
+      {
+       "name": "paymentChain",
+       "type": "string | null",
+       "required": true,
+       "description": "Paymentchain"
+      },
+      {
+       "name": "createdAt",
+       "type": "object",
+       "required": true,
+       "description": "Createdat"
+      },
+      {
+       "name": "closedAt",
+       "type": "object",
+       "required": false,
+       "description": "Closedat"
+      },
+      {
+       "name": "jobs",
+       "type": "JobRead[]",
+       "required": false,
+       "description": "Jobs"
+      },
+      {
+       "name": "eventsUrl",
+       "type": "string",
+       "required": true,
+       "description": "Eventsurl"
+      }
+     ]
+    }
+   },
+   {
+    "id": "get_events_external_v1_sessions__session_id__events_get",
+    "method": "GET",
+    "path": "/external/v1/sessions/{session_id}/events",
+    "summary": "Get Events",
+    "description": "What happened in the session after `afterSeq`: messages, jobs, invoices, forms,\ndeliveries. Poll with the last `lastSeq`, or use the WebSocket.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     },
+     {
+      "name": "afterSeq",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "type": "integer",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "FeedPage",
+     "fields": [
+      {
+       "name": "items",
+       "type": "object[]",
+       "required": true,
+       "description": "Items"
+      },
+      {
+       "name": "lastSeq",
+       "type": "integer",
+       "required": true,
+       "description": "Lastseq"
+      }
+     ]
+    }
+   },
+   {
+    "id": "answer_input_external_v1_sessions__session_id__inputs__request_id__post",
+    "method": "POST",
+    "path": "/external/v1/sessions/{session_id}/inputs/{request_id}",
+    "summary": "Answer Input",
+    "description": "Answer the agent's form (an INPUT_REQUIRED event); 422 with `fields` when an\nanswer doesn't fit.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     },
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "InputAnswerRequest",
+     "fields": [
+      {
+       "name": "values",
+       "type": "object",
+       "required": false,
+       "description": "Values"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "InputAnswerRead",
+     "fields": [
+      {
+       "name": "requestId",
+       "type": "string",
+       "required": true,
+       "description": "Requestid"
+      },
+      {
+       "name": "status",
+       "type": "string",
+       "required": true,
+       "description": "Status"
+      },
+      {
+       "name": "answeredBy",
+       "type": "string | null",
+       "required": false,
+       "description": "Answeredby"
+      }
+     ]
+    }
+   },
+   {
+    "id": "set_payment_chain_external_v1_sessions__session_id__payment_chain_put",
+    "method": "PUT",
+    "path": "/external/v1/sessions/{session_id}/payment-chain",
+    "summary": "Set Payment Chain",
+    "description": "Choose the chain to pay on; only while no invoice of the session is open.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "type": "ChainRequest",
+     "fields": [
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "object",
+     "fields": []
+    }
+   },
+   {
+    "id": "get_payment_options_external_v1_sessions__session_id__payment_options_get",
+    "method": "GET",
+    "path": "/external/v1/sessions/{session_id}/payment-options",
+    "summary": "Get Payment Options",
+    "description": "The chains this session can pay on, overall and per action, and the one chosen.",
+    "auth": false,
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "object",
+     "fields": []
+    }
+   },
+   {
+    "id": "list_wallets_external_v1_wallets_get",
+    "method": "GET",
+    "path": "/external/v1/wallets",
+    "summary": "List Wallets",
+    "description": "The key owner's platform wallets, their balances and spendable USDC.",
+    "auth": false,
+    "params": [],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "ExternalWallet[]",
+     "fields": [
+      {
+       "name": "id",
+       "type": "string",
+       "required": true,
+       "description": "Id"
+      },
+      {
+       "name": "chain",
+       "type": "string",
+       "required": true,
+       "description": "Chain"
+      },
+      {
+       "name": "address",
+       "type": "string",
+       "required": true,
+       "description": "Address"
+      },
+      {
+       "name": "activationStatus",
+       "type": "string",
+       "required": true,
+       "description": "Activationstatus"
+      },
+      {
+       "name": "balances",
+       "type": "object",
+       "required": true,
+       "description": "Balances"
+      },
+      {
+       "name": "spendable",
+       "type": "string",
+       "required": true,
+       "description": "Spendable"
       }
      ]
     }

@@ -64,7 +64,16 @@ const GROUPS = [
     slug: "api-keys",
     title: "API keys",
     tags: ["api-keys"],
-    intro: "Keys for your own agents and scripts.",
+    intro: "Create and manage keys for the external API: scopes, spend limits, chains and IPs.",
+  },
+  {
+    slug: "external",
+    title: "External API",
+    tags: ["external"],
+    intro:
+      "/external/v1, for your own user agent: search agents, run sessions and jobs, pay " +
+      "from your platform wallet and stream events. Authenticate with " +
+      "`Authorization: Bearer <API key>`; each endpoint needs a scope.",
   },
   {
     slug: "agents",
