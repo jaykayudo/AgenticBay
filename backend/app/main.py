@@ -37,6 +37,7 @@ from app.api.routes import (
     webhooks_router,
 )
 from app.api.routes.dev_sessions import router as dev_sessions_router
+from app.api.routes.external import router as external_router
 from app.core.config import settings
 from app.core.database import close_asyncpg_pool
 from app.core.redis import close_redis
@@ -106,6 +107,7 @@ app.include_router(me_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api")
 app.include_router(owner_router, prefix="/api")
 app.include_router(newsletter_router, prefix="/api")
+app.include_router(external_router)
 
 
 def include_dev_routes(application: FastAPI) -> None:
