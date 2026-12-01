@@ -46,6 +46,9 @@ async def review_job(
         raise HTTPException(
             status_code=exc.http_status, detail={"code": exc.code, "message": exc.message}
         ) from exc
+    # Committed before answering: the session dependency commits only after the response
+    # is sent, and the page reads the job (with its review) right away
+    await db.commit()
     return serialize_review(review)
 
 
