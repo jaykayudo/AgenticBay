@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -276,6 +276,7 @@ def _camel(key: str) -> str:
 
 @router.get("/users", response_model=list[UserRead])
 async def list_admin_users(
+    q: str | None = Query(default=None, max_length=200, description="Email, name or id"),
     role: UserRole | None = Query(default=None),
     status_filter: UserStatus | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=200),
@@ -289,6 +290,21 @@ async def list_admin_users(
         stmt = stmt.where(User.role == role)
     if status_filter is not None:
         stmt = stmt.where(User.status == status_filter)
+    if q and q.strip():
+        term = q.strip()
+        try:
+            stmt = stmt.where(User.id == UUID(term))
+        except ValueError:
+            like = f"%{term}%"
+            stmt = stmt.where(
+                or_(
+                    User.email.ilike(like),
+                    User.username.ilike(like),
+                    User.display_name.ilike(like),
+                    User.first_name.ilike(like),
+                    User.last_name.ilike(like),
+                )
+            )
     result = await db.execute(stmt)
     return [serialize_user(user) for user in result.scalars().all()]
 

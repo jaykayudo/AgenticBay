@@ -18,9 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin import accounts
 from app.admin.deps import AdminContext, require_admin
+from app.admin.queries import audit_query
 from app.api.deps import get_session
 from app.api.routes.admin_auth import AdminRead, admin_read
-from app.models.admin import AdminAuditLog, AdminRole, AdminUser
+from app.models.admin import AdminRole, AdminUser
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -158,17 +159,32 @@ async def deactivate_admin(
 @router.get("/audit-log", response_model=list[AuditEntryRead])
 async def read_audit_log(
     admin_id: UUID | None = Query(default=None, alias="adminId"),
+    action: str | None = Query(default=None, max_length=100, description="A prefix: agent."),
+    target_type: str | None = Query(default=None, alias="targetType", max_length=50),
+    target_id: str | None = Query(default=None, alias="targetId", max_length=100),
+    via: Literal["api", "cli"] | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=200, description="Action, target id or IP"),
+    start: datetime | None = Query(default=None, alias="from"),
+    end: datetime | None = Query(default=None, alias="to"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     context: AdminContext = Depends(require_admin()),
     db: AsyncSession = Depends(get_session),
 ) -> list[AuditEntryRead]:
-    """SUPERADMIN reads every entry (optionally one admin's); others read their own."""
-    statement = select(AdminAuditLog).order_by(AdminAuditLog.created_at.desc())
+    """Search the audit log. SUPERADMIN reads every entry (optionally one admin's);
+    others read their own."""
     if context.admin.role != AdminRole.SUPERADMIN:
-        statement = statement.where(AdminAuditLog.admin_id == context.admin.id)
-    elif admin_id is not None:
-        statement = statement.where(AdminAuditLog.admin_id == admin_id)
+        admin_id = context.admin.id
+    statement = audit_query(
+        admin_id=admin_id,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        via=via,
+        q=q,
+        start=start,
+        end=end,
+    )
     rows = await db.scalars(statement.offset(offset).limit(limit))
     return [
         AuditEntryRead(
