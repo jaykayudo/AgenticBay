@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
+from app.core.aggregate_cache import cached_aggregate
 from app.dashboard.analytics import AnalyticsRangeError, Granularity, user_analytics
 from app.models.users import User
 from app.payments.core.enums import Chain
@@ -32,13 +33,24 @@ async def get_analytics(
     last = end or datetime.now(UTC).date()
     first = start or last - timedelta(days=29)
     try:
-        return await user_analytics(
-            db,
-            user.id,
-            first=first,
-            last=last,
-            granularity=granularity,
-            chain=chain.value if chain else None,
+        params = {
+            "user": str(user.id),
+            "from": first.isoformat(),
+            "to": last.isoformat(),
+            "granularity": granularity,
+            "chain": chain.value if chain else None,
+        }
+        return await cached_aggregate(
+            "user_analytics",
+            params,
+            lambda: user_analytics(
+                db,
+                user.id,
+                first=first,
+                last=last,
+                granularity=granularity,
+                chain=chain.value if chain else None,
+            ),
         )
     except AnalyticsRangeError as exc:
         raise HTTPException(
