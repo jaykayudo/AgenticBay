@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.agents.orchestrator.vector_search import VectorSearch
+from app.core.aggregate_cache import cached_aggregate
 from app.core.config import settings
 from app.core.redis import RedisCache
 from app.models.agents import Agent, AgentAction, AgentStatus, AgentTier
@@ -24,6 +25,7 @@ from app.payments.invoices import paid_volume
 from app.payments.registry import enabled_chains
 from app.payments.tiers import FUNDED_FROM, FundingSummary, allows_funding, funding_summary
 from app.services.capabilities import price_range
+from app.services.demo_seed import DEMO_HOST_SUFFIX
 
 MarketplaceSort = Literal["relevance", "rating", "price_asc", "price_desc", "jobs"]
 
@@ -135,6 +137,15 @@ def parse_categories(values: list[str] | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys(out))
 
 
+def listed_clause() -> ColumnElement[bool]:
+    """Agents the marketplace shows: ACTIVE, and the demo seed's listings only while
+    USE_DEMO_DATA is on (D-34)."""
+    clause: ColumnElement[bool] = Agent.status == AgentStatus.ACTIVE
+    if not settings.USE_DEMO_DATA:
+        clause = and_(clause, ~Agent.base_url.like(f"%{DEMO_HOST_SUFFIX}%"))
+    return clause
+
+
 def payable_agent_clause(chain: str | None = None) -> ColumnElement[bool]:
     """Agents with an active READY payout address on an enabled chain (D-45), or on
     `chain` only when given."""
@@ -221,7 +232,7 @@ class SearchService:
         """Load one active agent with its actions, or None if it isn't active."""
         result = await self.db.execute(
             select(Agent)
-            .where(Agent.id == agent_id, Agent.status == AgentStatus.ACTIVE)
+            .where(Agent.id == agent_id, listed_clause())
             .options(selectinload(Agent.actions))
         )
         return result.scalar_one_or_none()
@@ -348,9 +359,7 @@ class SearchService:
         if cached is not None:
             return list(cached)
 
-        result = await self.db.execute(
-            select(Agent.categories).where(Agent.status == AgentStatus.ACTIVE)
-        )
+        result = await self.db.execute(select(Agent.categories).where(listed_clause()))
         counts: dict[str, int] = {}
         for categories in result.scalars().all():
             for category in categories or []:
@@ -375,7 +384,7 @@ class SearchService:
 
         result = await self.db.execute(
             select(Agent)
-            .where(Agent.status == AgentStatus.ACTIVE)
+            .where(listed_clause())
             .order_by(Agent.avg_rating.desc(), Agent.total_jobs.desc(), Agent.created_at.desc())
             .limit(limit)
             .options(selectinload(Agent.actions))
@@ -389,31 +398,32 @@ class SearchService:
             return []
         result = await self.db.execute(
             select(Agent)
-            .where(Agent.id.in_(agent_ids), Agent.status == AgentStatus.ACTIVE)
+            .where(Agent.id.in_(agent_ids), listed_clause())
             .options(selectinload(Agent.actions))
         )
         by_id = {agent.id: agent for agent in result.scalars().unique().all()}
         return [by_id[agent_id] for agent_id in agent_ids if agent_id in by_id]
 
     async def stats(self) -> dict[str, Any]:
-        """Marketplace totals: active agents, jobs and settled volume (cached in Redis)."""
-        cached = await self._cache_get("stats")
-        if cached is not None:
-            return dict(cached)
+        """Marketplace totals: listed agents, jobs and settled volume (aggregate cache);
+        `demo` says whether demo listings are included."""
 
-        total_agents = await self.db.scalar(
-            select(func.count()).select_from(Agent).where(Agent.status == AgentStatus.ACTIVE)
+        async def compute() -> dict[str, Any]:
+            total_agents = await self.db.scalar(
+                select(func.count()).select_from(Agent).where(listed_clause())
+            )
+            total_jobs = await self.db.scalar(select(func.count()).select_from(Job))
+            total_volume = await paid_volume(self.db)
+            return {
+                "totalAgents": int(total_agents or 0),
+                "totalVolume": float(total_volume or 0),
+                "totalJobs": int(total_jobs or 0),
+                "demo": settings.USE_DEMO_DATA,
+            }
+
+        return await cached_aggregate(
+            "marketplace_stats", {"demo": settings.USE_DEMO_DATA}, compute
         )
-        total_jobs = await self.db.scalar(select(func.count()).select_from(Job))
-        total_volume = await paid_volume(self.db)
-
-        payload = {
-            "totalAgents": int(total_agents or 0),
-            "totalVolume": float(total_volume or 0),
-            "totalJobs": int(total_jobs or 0),
-        }
-        await self._cache_set("stats", payload)
-        return payload
 
     async def enrich_query(self, query: str) -> str:
         # Deterministic enrichment placeholder for the LLM step. The return shape is stable for
@@ -448,7 +458,7 @@ class SearchService:
         )
 
     def _base_active_agent_query(self) -> Select[tuple[Agent]]:
-        return select(Agent).where(Agent.status == AgentStatus.ACTIVE)
+        return select(Agent).where(listed_clause())
 
     def _apply_filters(
         self,
@@ -537,7 +547,7 @@ class SearchService:
 
         result = await self.db.execute(
             select(Agent)
-            .where(Agent.id.in_(parsed_ids), Agent.status == AgentStatus.ACTIVE)
+            .where(Agent.id.in_(parsed_ids), listed_clause())
             .options(selectinload(Agent.actions))
         )
         agents_by_id = {agent.id: agent for agent in result.scalars().unique().all()}
@@ -548,7 +558,7 @@ class SearchService:
         result = await self.db.execute(
             select(Agent)
             .where(
-                Agent.status == AgentStatus.ACTIVE,
+                listed_clause(),
                 or_(Agent.name.ilike(pattern), Agent.description.ilike(pattern)),
                 payable_agent_clause(),
             )

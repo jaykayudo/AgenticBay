@@ -64,7 +64,8 @@ async def test_stats_and_categories_round_trip_through_the_cache(db_session: Asy
     stats = await service.stats()
     categories = await service.categories()
 
-    assert cache.values["stats"] == stats
+    # stats moved to the aggregate cache (Phase 17); categories stay in the search cache
+    assert stats["totalAgents"] == 1 and stats["demo"] is True
     assert cache.values["categories"] == categories == [{"category": "research", "agentCount": 1}]
 
 

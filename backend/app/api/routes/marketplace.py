@@ -15,6 +15,7 @@ from app.models.agents import Agent
 from app.models.reviews import Review
 from app.models.users import User
 from app.payments.tiers import funding_summary
+from app.services.demo_seed import is_demo_listing
 from app.services.search_service import (
     MarketplaceFilters,
     MarketplaceSearchError,
@@ -84,6 +85,8 @@ class MarketplaceAgentCard(APIModel):
     # Chains the agent can be paid on now, and its price range (FE-02)
     payable_chains: list[str] = Field(default_factory=list, alias="payableChains")
     price_range: PriceRange | None = Field(default=None, alias="priceRange")
+    # A demo seed listing (D-34): its numbers are made up; the page labels it
+    demo: bool = False
 
 
 class MarketplaceAgentListResponse(APIModel):
@@ -144,6 +147,8 @@ class MarketplaceStatsResponse(APIModel):
     total_agents: int = Field(alias="totalAgents")
     total_volume: float = Field(alias="totalVolume")
     total_jobs: int = Field(alias="totalJobs")
+    # Demo listings are included in these numbers
+    demo: bool = False
 
 
 def starting_price(agent: Agent) -> Decimal | None:
@@ -193,6 +198,7 @@ def serialize_agent_card(
         funded=is_funded(agent),
         payableChains=payable_chains or [],
         priceRange=PriceRange.model_validate(price_range) if price_range else None,
+        demo=is_demo_listing(agent.base_url),
     )
 
 

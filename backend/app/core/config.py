@@ -138,6 +138,9 @@ class Settings(BaseSettings):
     # Read-side aggregates (marketplace and agent stats, analytics, admin totals) are
     # cached in Redis this long (D-56); 0 turns the cache off.
     AGGREGATE_CACHE_TTL_SECONDS: int = 1200
+    # Show the demo seed's listings (the `.agents.example` agents) in the marketplace and
+    # stats, labelled `demo: true` (D-34). False: live listings only.
+    USE_DEMO_DATA: bool = True
 
     # Admin sign-in (D-30): its own JWT secret (required, at least 32 characters, different
     # from SECRET_KEY and JWT_SECRET), short sessions, TOTP and step-up.
