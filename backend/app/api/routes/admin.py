@@ -22,6 +22,7 @@ from app.owner import tier_reviews
 from app.payments.invoices import money
 from app.payments.tiers import TierPolicy, change_tier, funding_summary, serialize_tier_cap
 from app.schemas.owner import TierReviewRead
+from app.services.agent_index_service import AgentVectorIndexError
 from app.services.review_service import (
     AgentReviewNotFoundError,
     AgentReviewStateError,
@@ -177,6 +178,13 @@ async def approve_agent(
         agent = await ReviewService(db).approve_agent(agent_id, admin.admin)
         _audit_agent(db, admin, "agent.approve", agent, before)
         return serialize_agent(agent)
+    except AgentVectorIndexError as exc:
+        # Approval makes the agent searchable; without the embedding provider it can't
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The search index is unavailable, so the agent can't be listed yet. "
+            "Try again in a minute.",
+        ) from exc
     except AgentReviewNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except AgentReviewStateError as exc:
