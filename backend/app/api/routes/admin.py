@@ -316,10 +316,10 @@ async def update_user_status(
     admin: AdminContext = Depends(ops_or_superadmin),
     db: AsyncSession = Depends(get_session),
 ) -> UserRead:
-    if payload.status not in {UserStatus.SUSPENDED, UserStatus.BANNED}:
+    if payload.status not in {UserStatus.ACTIVE, UserStatus.SUSPENDED, UserStatus.BANNED}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Admin status control only supports SUSPENDED or BANNED.",
+            detail="Admins can set a user ACTIVE, SUSPENDED or BANNED.",
         )
     try:
         previous = await db.get(User, user_id)

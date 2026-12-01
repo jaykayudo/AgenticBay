@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,7 +25,7 @@ from app.api.routes.agents import serialize_agent
 from app.api.routes.sessions import serialize_session
 from app.dashboard.jobs import job_detail
 from app.models.admin import AdminRole
-from app.models.agents import Agent, AgentStatus
+from app.models.agents import Agent, AgentStatus, AgentTier
 from app.models.disputes import Dispute, DisputeStatus
 from app.models.jobs import Job
 from app.models.ledger import LedgerTransaction
@@ -198,6 +198,9 @@ async def get_job_detail(
 @router.get("/agents")
 async def list_agents(
     status: AgentStatus | None = None,
+    tier: AgentTier | None = None,
+    q: str | None = Query(default=None, max_length=200, description="Name, slug or URL"),
+    unhealthy: bool = Query(default=False, description="Only agents failing health checks"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     admin: AdminContext = Depends(any_admin),
@@ -208,6 +211,15 @@ async def list_agents(
     stmt = select(Agent).options(selectinload(Agent.actions)).order_by(Agent.created_at.desc())
     if status is not None:
         stmt = stmt.where(Agent.status == status)
+    if tier is not None:
+        stmt = stmt.where(Agent.tier == tier)
+    if unhealthy:
+        stmt = stmt.where(Agent.consecutive_health_failures > 0)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(Agent.name.ilike(like), Agent.slug.ilike(like), Agent.base_url.ilike(like))
+        )
     rows = await db.scalars(stmt.offset(offset).limit(limit))
     return [serialize_agent(a).model_dump(by_alias=True) for a in rows]
 
