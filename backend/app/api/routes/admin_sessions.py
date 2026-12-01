@@ -20,14 +20,19 @@ from sqlalchemy.orm import selectinload
 from app.admin import audit
 from app.admin.deps import AdminContext, require_admin
 from app.api.deps import get_session
+from app.api.routes.admin_payments import serialize_ledger_tx
 from app.api.routes.agents import serialize_agent
 from app.api.routes.sessions import serialize_session
+from app.dashboard.jobs import job_detail
 from app.models.admin import AdminRole
 from app.models.agents import Agent, AgentStatus
 from app.models.disputes import Dispute, DisputeStatus
 from app.models.jobs import Job
+from app.models.ledger import LedgerTransaction
 from app.models.sessions import CloseReason, Session, SessionPhase
+from app.models.transfers import Transfer
 from app.notifications.sender import NotificationSender
+from app.payments.transfer_engine import serialize_transfer
 from app.services.agent_index_service import AgentIndexService
 from app.sessions import messages
 from app.sessions.disputes import DisputeService, serialize_dispute
@@ -153,21 +158,35 @@ async def get_job_detail(
     admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """A job with its messages and any disputes."""
+    """A job with its timeline, invoices (items, deposit target, deposits), transfers,
+    ledger transactions, every dispute and the full transcript (chat and protocol)."""
     del admin
     job = await db.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    disputes = await db.scalars(select(Dispute).where(Dispute.job_id == job_id))
+    disputes = await db.scalars(
+        select(Dispute).where(Dispute.job_id == job_id).order_by(Dispute.opened_at)
+    )
+    transfers = await db.scalars(
+        select(Transfer).where(Transfer.job_id == job_id).order_by(Transfer.created_at)
+    )
+    ledger = await db.scalars(
+        select(LedgerTransaction)
+        .where(LedgerTransaction.job_id == job_id)
+        .options(selectinload(LedgerTransaction.entries))
+        .order_by(LedgerTransaction.created_at)
+    )
     return {
-        **serialize_job(job),
+        **await job_detail(db, job),
         "buyerId": str(job.buyer_id),
         "agentId": str(job.agent_id),
+        "transfers": [serialize_transfer(t) for t in transfers],
+        "ledger": [serialize_ledger_tx(tx) for tx in ledger],
+        "disputes": [serialize_dispute(d) for d in disputes],
         "messages": [
             messages.serialize(m)
             for m in await messages.transcript(db, job.session_id, job_id=job_id)
         ],
-        "disputes": [serialize_dispute(d) for d in disputes],
     }
 
 
