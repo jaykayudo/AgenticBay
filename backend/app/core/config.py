@@ -135,6 +135,9 @@ class Settings(BaseSettings):
     API_KEY_MAX_PER_DAY: int = 10
     # How long a validated key lookup stays cached in Redis
     API_KEY_CACHE_TTL_SECONDS: int = 60
+    # Read-side aggregates (marketplace and agent stats, analytics, admin totals) are
+    # cached in Redis this long (D-56); 0 turns the cache off.
+    AGGREGATE_CACHE_TTL_SECONDS: int = 1200
 
     # Admin sign-in (D-30): its own JWT secret (required, at least 32 characters, different
     # from SECRET_KEY and JWT_SECRET), short sessions, TOTP and step-up.
