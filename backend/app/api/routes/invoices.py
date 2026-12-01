@@ -69,9 +69,10 @@ class PaymentHintRequest(BaseModel):
     tx_hash: str | None = Field(default=None, alias="txHash", max_length=200)
 
 
-async def _own_invoice(db: AsyncSession, invoice_id: uuid.UUID, user: User) -> Invoice:
+async def _own_invoice(db: AsyncSession, invoice_id: uuid.UUID, user: User | uuid.UUID) -> Invoice:
+    user_id = user if isinstance(user, uuid.UUID) else user.id
     invoice = await db.get(Invoice, invoice_id, populate_existing=True)
-    if invoice is None or invoice.user_id != user.id:
+    if invoice is None or invoice.user_id != user_id:
         raise HTTPException(status_code=404, detail="Invoice not found.")
     return invoice
 
@@ -145,7 +146,8 @@ async def payment_hint(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     """ "I paid": sweep the chain and match now. Never proof of payment (GAP-ORC-02)."""
-    invoice = await _own_invoice(db, invoice_id, user)
+    user_id = user.id  # the rollback below expires `user`
+    invoice = await _own_invoice(db, invoice_id, user_id)
     chain = invoice.chain
     await db.rollback()  # no transaction held open while the sweep runs
     # The sweep and the matcher commit on their own sessions, on the same database.
@@ -162,7 +164,7 @@ async def payment_hint(
         payload.tx_hash if payload else None,
     )
     await match_for_invoice(invoice_id, factory=factory)
-    return await invoice_detail(db, await _own_invoice(db, invoice_id, user))
+    return await invoice_detail(db, await _own_invoice(db, invoice_id, user_id))
 
 
 class RefundAddressRequest(BaseModel):
