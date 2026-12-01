@@ -85,6 +85,7 @@ from app.sessions import messages
 from app.sessions.disputes import DisputeService
 from app.sessions.errors import (
     AgentUnavailableError,
+    CommandValidationError,
     InvalidPhaseError,
     NotFoundError,
     SessionError,
@@ -97,6 +98,11 @@ from app.sessions.service import SessionService, agent_for_connect
 from app.sessions.states import JOB_COMMAND_STATUSES, command_allowed
 
 logger = logging.getLogger(__name__)
+
+
+class _NoSessionError(NotFoundError):
+    """A message for a session that doesn't exist: dropped, nobody to tell."""
+
 
 _HTTP_TIMEOUT = httpx.Timeout(30.0)
 
@@ -162,43 +168,55 @@ class OrchestratorAgent:
     # ══════════════════════════════════════════════════════════════════════════
 
     async def handle_user_message(self, session_id: uuid.UUID, raw: str | dict[str, Any]) -> None:
-        """One message from the session's user agent. Never raises."""
-        payload = _as_dict(raw)
-        msg_type = str(payload.get("type") or "").upper() if payload else "INVALID"
+        """One message from the session's user agent. Never raises: a refusal goes back
+        to the user agent as ERROR."""
+        msg_type = "INVALID"
         try:
-            async with self._uow() as (db, out):
-                session = await db.get(Session, session_id)
-                if session is None:
-                    return
-                await messages.append(
-                    db,
-                    session_id,
-                    direction=MessageDirection.UA_TO_ORC,
-                    kind=MessageKind.PROTOCOL,
-                    type=msg_type or "UNKNOWN",
-                    payload=payload or {"raw": str(raw)[:2000]},
-                    delivered=True,
-                )
-                await SessionService(db, out).touch(session_id)
-                try:
-                    message = parse_user_agent_message(json.dumps(payload) if payload else "")
-                except (ValueError, ValidationError) as exc:
-                    await out.error(session_id, "validation_error", _short(exc))
-                    return
-                if not command_allowed(session.phase, message.type):
-                    await out.error(
-                        session_id,
-                        InvalidPhaseError.code,
-                        f"{message.type} is not allowed while the session is "
-                        f"{session.phase.value}.",
-                    )
-                    return
-            await self._dispatch_user(session_id, message)
+            msg_type = await self._handle_user(session_id, raw)
+        except _NoSessionError:
+            return
         except SessionError as exc:
             await self._error(session_id, exc.code, exc.message)
         except Exception:
             logger.exception("Orchestrator failed on %s for session %s", msg_type, session_id)
             await self._error(session_id, "internal_error", "Something went wrong; try again.")
+
+    async def run_user_command(self, session_id: uuid.UUID, payload: dict[str, Any]) -> None:
+        """The same command for a typed API call (`/external/v1`): logged and checked the
+        same way, but a refusal raises its SessionError for the caller instead."""
+        await self._handle_user(session_id, payload)
+
+    async def _handle_user(self, session_id: uuid.UUID, raw: str | dict[str, Any]) -> str:
+        payload = _as_dict(raw)
+        msg_type = str(payload.get("type") or "").upper() if payload else "INVALID"
+        refusal: SessionError | None = None
+        async with self._uow() as (db, out):
+            session = await db.get(Session, session_id)
+            if session is None:
+                raise _NoSessionError("Session not found.")
+            await messages.append(
+                db,
+                session_id,
+                direction=MessageDirection.UA_TO_ORC,
+                kind=MessageKind.PROTOCOL,
+                type=msg_type or "UNKNOWN",
+                payload=payload or {"raw": str(raw)[:2000]},
+                delivered=True,
+            )
+            await SessionService(db, out).touch(session_id)
+            try:
+                message = parse_user_agent_message(json.dumps(payload) if payload else "")
+            except (ValueError, ValidationError) as exc:
+                refusal = CommandValidationError(_short(exc))
+            else:
+                if not command_allowed(session.phase, message.type):
+                    refusal = InvalidPhaseError(
+                        f"{message.type} is not allowed while the session is {session.phase.value}."
+                    )
+        if refusal is not None:  # raised after the inbound message is logged (C-9)
+            raise refusal
+        await self._dispatch_user(session_id, message)
+        return msg_type
 
     async def _dispatch_user(self, session_id: uuid.UUID, message: UserAgentMessage) -> None:
         if isinstance(message, SearchAgentRequest):

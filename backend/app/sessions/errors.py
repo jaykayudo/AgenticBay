@@ -21,6 +21,13 @@ class InvalidPhaseError(SessionError):
     http_status = 409
 
 
+class CommandValidationError(SessionError):
+    """A protocol message that doesn't match its schema."""
+
+    code = "validation_error"
+    http_status = 422
+
+
 class NotFoundError(SessionError):
     """The session, job or agent doesn't exist (or isn't the caller's)."""
 
