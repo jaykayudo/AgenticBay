@@ -94,21 +94,24 @@ def ensure_role(admin: AdminUser, *roles: AdminRole) -> None:
         raise AdminForbiddenError(f"{admin.role.value} may not do this.")
 
 
+def _step_up_required(message: str) -> HTTPException:
+    """403 with `STEP_UP_REQUIRED`: the console asks for a TOTP code and retries."""
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN, {"code": "STEP_UP_REQUIRED", "message": message}
+    )
+
+
 async def require_step_up(
     context: AdminContext = Depends(get_admin_context),
     step_up: str | None = Header(default=None, alias="X-Admin-Step-Up"),
 ) -> AdminContext:
     """Dependency: a fresh TOTP check for this session (from POST /admin/auth/step-up)."""
     if not step_up:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "This action needs a fresh TOTP code.")
+        raise _step_up_required("This action needs a fresh TOTP code.")
     try:
         claims = decode_token(step_up, AUD_STEP_UP)
     except InvalidAdminTokenError as exc:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "The TOTP confirmation has expired."
-        ) from exc
+        raise _step_up_required("The TOTP confirmation has expired.") from exc
     if claims.admin_id != context.admin.id or claims.session_id != context.claims.session_id:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "The TOTP confirmation is for another session."
-        )
+        raise _step_up_required("The TOTP confirmation is for another session.")
     return context
