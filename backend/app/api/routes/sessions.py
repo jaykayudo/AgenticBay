@@ -1,9 +1,8 @@
 """Sessions and their jobs for the session's user (D-25).
 
 A session row exists before any socket connects. `POST /sessions` returns the
-socket to open: the web chat (`/ws/user-agent/…`, the platform's user agent) for
-callers with a user token, or the protocol socket (`/ws/user/…`) for external user
-agents calling with an API key.
+web chat socket to open (`/ws/user-agent/…`, the platform's user agent). External
+user agents start sessions through `/external/v1` with an API key.
 """
 
 from __future__ import annotations
@@ -118,13 +117,6 @@ def raise_http(exc: SessionError) -> None:
     )
 
 
-def _origin(request: Request) -> SessionOrigin:
-    """API-key callers are external user agents; bearer callers use the web app."""
-    if request.headers.get("x-api-key") and not request.headers.get("authorization"):
-        return SessionOrigin.EXTERNAL_API
-    return SessionOrigin.WEB
-
-
 def _ws_base(request: Request) -> str:
     base = str(request.base_url).rstrip("/")
     return (
@@ -187,13 +179,10 @@ async def start_session(
     user: User = Depends(get_caller_user),
     db: AsyncSession = Depends(get_session),
 ) -> StartSessionResponse:
-    """Create a session row, then open the returned socket (its token is valid 5 minutes).
-
-    Auth: Bearer <access_token> (web chat) or x-api-key (external user agent).
-    """
+    """Create a session row, then open the returned socket (its token is valid 5 minutes)."""
     session = await SessionService(db).create(
         user,
-        created_via=_origin(request),
+        created_via=SessionOrigin.WEB,
         initial_prompt=payload.initial_prompt if payload else None,
     )
     await db.commit()

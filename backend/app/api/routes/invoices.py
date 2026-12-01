@@ -169,12 +169,6 @@ class RefundAddressRequest(BaseModel):
     address: str = Field(min_length=1, max_length=128)
 
 
-def _actor(request: Request) -> PaymentActor:
-    if request.headers.get("x-api-key") and not request.headers.get("authorization"):
-        return PaymentActor.EXTERNAL_API_KEY
-    return PaymentActor.USER_UI
-
-
 @router.post("/invoices/{invoice_id}/pay", status_code=202, response_model=PayInvoiceRead)
 async def pay_invoice(
     invoice_id: uuid.UUID,
@@ -185,7 +179,7 @@ async def pay_invoice(
     """Pay what's left from the caller's platform wallet (limits apply; PAID follows)."""
     try:
         result = await PaymentAuthorizationService(db).pay_invoice(
-            user, invoice_id, _actor(request)
+            user, invoice_id, PaymentActor.USER_UI
         )
     except WalletError as exc:
         raise HTTPException(

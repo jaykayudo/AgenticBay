@@ -18,7 +18,6 @@ from app.agents.signing import signed_headers
 from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
 from app.api.routes.agents import get_active_user
-from app.auth.ws_tokens import verify_user_ws_token
 from app.main import app
 from app.models.admin import AdminRole
 from app.models.agents import Agent, AgentStatus
@@ -64,28 +63,23 @@ async def client(factory: Factory) -> AsyncIterator[tuple[httpx.AsyncClient, Cal
 # ── Sessions ──────────────────────────────────────────────────────────────────
 
 
-async def test_web_callers_get_the_chat_socket_and_api_key_callers_the_protocol_socket(
+async def test_web_callers_get_the_chat_socket(
     client: tuple[httpx.AsyncClient, Caller], factory: Factory, world: dict[str, Any]
 ) -> None:
     http, caller = client
     caller.user = world["buyer"]
 
-    web = await http.post("/api/sessions", headers={"Authorization": "Bearer x"})
-    external = await http.post(
-        "/api/sessions", headers={"x-api-key": "ab_live_x"}, json={"initialPrompt": "hi"}
+    web = await http.post(
+        "/api/sessions", headers={"Authorization": "Bearer x"}, json={"initialPrompt": "hi"}
     )
 
-    assert web.status_code == external.status_code == 201
-    assert web.json()["created_via"] == "WEB" and "/ws/user-agent/" in web.json()["ws_url"]
-    body = external.json()
-    assert (
-        body["created_via"] == "EXTERNAL_API" and f"/ws/user/{body['session_id']}" in body["ws_url"]
-    )
-    verify_user_ws_token(body["token"], body["session_id"])
+    assert web.status_code == 201
+    body = web.json()
+    assert body["created_via"] == "WEB" and "/ws/user-agent/" in body["ws_url"]
     row = await reload(factory, Session, uuid.UUID(body["session_id"]))
     assert (row.phase, row.created_via, row.initial_prompt) == (
         SessionPhase.STARTED,
-        SessionOrigin.EXTERNAL_API,
+        SessionOrigin.WEB,
         "hi",
     )
 
