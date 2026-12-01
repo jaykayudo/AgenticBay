@@ -43,6 +43,7 @@ MATRIX: list[tuple[str, str, dict[str, Any] | None, frozenset[AdminRole]]] = [
     ("POST", "/api/admin/admins", {"email": "n@x.io", "role": "OPS"}, SUPER_ONLY),
     ("PATCH", f"/api/admin/admins/{ID}", {"role": "OPS"}, SUPER_ONLY),
     ("DELETE", f"/api/admin/admins/{ID}", None, SUPER_ONLY),
+    ("POST", f"/api/admin/admins/{ID}/reset-totp", None, SUPER_ONLY),
     ("GET", "/api/admin/audit-log", None, ANY),
     # Settings: the scope decides who writes
     ("GET", "/api/admin/settings", None, ANY),
@@ -59,6 +60,9 @@ MATRIX: list[tuple[str, str, dict[str, Any] | None, frozenset[AdminRole]]] = [
     ("GET", "/api/admin/stats", None, ANY),
     ("GET", "/api/admin/task-runs", None, ANY),
     ("GET", "/api/admin/indexers", None, ANY),
+    ("GET", "/api/admin/search?q=x", None, ANY),
+    ("GET", "/api/admin/outbox", None, ANY),
+    ("POST", f"/api/admin/outbox/{ID}/retry", None, OPS_ONLY),
     # Users: OPS acts, everyone reads
     ("GET", "/api/admin/users", None, ANY),
     ("GET", f"/api/admin/users/{ID}", None, ANY),
@@ -71,6 +75,7 @@ MATRIX: list[tuple[str, str, dict[str, Any] | None, frozenset[AdminRole]]] = [
     ("GET", f"/api/admin/users/{ID}/wallets", None, ANY),
     ("PATCH", f"/api/admin/users/{ID}/status", {"status": "SUSPENDED"}, OPS_ONLY),
     ("POST", f"/api/admin/users/{ID}/unlock", {"reason": "t"}, OPS_ONLY),
+    ("POST", f"/api/admin/users/{ID}/message", {"title": "t", "body": "b"}, OPS_ONLY),
     ("POST", f"/api/admin/users/{ID}/reset-sign-in", {"reason": "t"}, OPS_ONLY),
     # Agents: OPS reviews and suspends, FINANCE sets tiers
     ("GET", "/api/admin/agents", None, ANY),
@@ -102,10 +107,17 @@ MATRIX: list[tuple[str, str, dict[str, Any] | None, frozenset[AdminRole]]] = [
     ("POST", f"/api/admin/disputes/{ID}/notes", {"body": "t"}, ANY),
     ("POST", f"/api/admin/disputes/{ID}/review", {}, MONEY),
     ("POST", f"/api/admin/disputes/{ID}/resolve", {"outcome": "FULL_TO_AGENT", "note": "t"}, MONEY),
+    (
+        "POST",
+        f"/api/admin/disputes/{ID}/resolve/preview",
+        {"outcome": "FULL_TO_AGENT", "agentAmount": "1", "userAmount": "0"},
+        MONEY,
+    ),
     # Money
     ("GET", "/api/admin/invoices", None, ANY),
     ("GET", f"/api/admin/invoices/{ID}", None, ANY),
     ("GET", "/api/admin/deposits", None, MONEY),
+    ("GET", f"/api/admin/deposits/{ID}/candidates", None, MONEY),
     ("POST", f"/api/admin/deposits/{ID}/attach", {"invoiceId": ID, "note": "t"}, MONEY),
     ("POST", f"/api/admin/deposits/{ID}/resolve", {"note": "t"}, MONEY),
     ("GET", "/api/admin/network-fees", None, MONEY),
@@ -143,7 +155,7 @@ def test_every_admin_route_is_in_the_matrix() -> None:
             continue
         pattern = re.compile("^" + re.sub(r"\\{[^}]+\\}", "[^/]+", re.escape(route.path)) + "$")
         for method in route.methods:
-            if not any(m == method and pattern.match(p) for m, p, _, _ in MATRIX):
+            if not any(m == method and pattern.match(p.split("?")[0]) for m, p, _, _ in MATRIX):
                 missing.append(f"{method} {route.path}")
     assert missing == [], f"admin routes missing from MATRIX: {missing}"
 

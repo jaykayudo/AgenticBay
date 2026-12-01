@@ -22,11 +22,18 @@ from app.api.deps import get_session
 from app.core import redis as redis_module
 from app.core.config import settings
 from app.main import app
-from app.models.admin import AdminAuditLog, AdminRole
+from app.models.admin import AdminAuditLog, AdminRole, AdminUser
 from app.models.api_keys import ApiKey, ApiKeyEnvironment
 from app.models.auth_session import AuthSession
-from app.models.invoices import Invoice, InvoiceStatus
+from app.models.deposits import (
+    ChainDeposit,
+    DepositConfirmation,
+    DepositMatchStatus,
+    DepositSource,
+)
+from app.models.invoices import Invoice, InvoiceDepositTarget, InvoiceStatus
 from app.models.jobs import Job, JobStatus
+from app.models.outbox import OutboxEvent
 from app.models.sessions import Session, SessionPhase
 from app.models.task_runs import TaskRun
 from app.payments.core.enums import Chain
@@ -270,3 +277,148 @@ async def test_task_runs_filter_and_the_flower_link_is_for_superadmins(
     ).json()
     assert [r["task"] for r in by_name["items"]] == ["agents.health"]
     assert by_name["meta"]["flowerUrl"] == "/admin/flower/"
+
+
+async def test_global_search_finds_ids_hashes_and_names(
+    client: tuple[httpx.AsyncClient, FakeRedis], db_session: AsyncSession
+) -> None:
+    http, fake = client
+    w = await world(db_session)
+    headers = await headers_for(db_session, fake, AdminRole.FINANCE)
+
+    async def find(q: str) -> list[tuple[str, str]]:
+        response = await http.get("/api/admin/search", params={"q": q}, headers=headers)
+        assert response.status_code == 200, response.text
+        return [(h["kind"], h["id"]) for h in response.json()]
+
+    assert await find(str(w["job"].id)) == [("job", str(w["job"].id))]
+    assert ("user", str(w["buyer"].id)) in await find("lovelace")
+    assert ("agent", str(w["agent"].id)) in await find(w["agent"].slug)
+    deposit = await orphan_deposit(db_session, "0xabc")
+    assert await find("0xabc") == [("deposit", str(deposit.id))]
+    assert await find("nothing-matches-this") == []
+
+
+async def orphan_deposit(db: AsyncSession, address: str, amount: int = 2_000_000) -> ChainDeposit:
+    deposit = ChainDeposit(
+        chain=Chain.ARC,
+        token="USDC",
+        tx_hash="0xabc",
+        to_address=address,
+        from_address="0xsender",
+        amount_base=Decimal(amount),
+        block_time=datetime.now(UTC),
+        source=list(DepositSource)[0],
+        confirmation=DepositConfirmation.FINAL,
+        match_status=DepositMatchStatus.ORPHAN,
+    )
+    db.add(deposit)
+    await db.commit()
+    return deposit
+
+
+async def test_deposit_candidates_put_the_matching_amount_first(
+    client: tuple[httpx.AsyncClient, FakeRedis], db_session: AsyncSession
+) -> None:
+    http, fake = client
+    w = await world(db_session)
+    escrow = "0xescrow"
+    invoices = []
+    for total in (5_000_000, 2_000_000):
+        invoice = Invoice(
+            job_id=w["job"].id,
+            session_id=w["job"].session_id,
+            user_id=w["buyer"].id,
+            agent_id=w["agent"].id,
+            chain=Chain.ARC,
+            token="USDC",
+            status=InvoiceStatus.PENDING,
+            total_base=Decimal(total),
+            received_base=Decimal(0),
+            expires_at=datetime.now(UTC) + timedelta(minutes=30),
+        )
+        db_session.add(invoice)
+        await db_session.flush()
+        db_session.add(
+            InvoiceDepositTarget(
+                invoice_id=invoice.id, escrow_wallet_id=uuid.uuid4(), address=escrow
+            )
+        )
+        invoices.append(invoice)
+    await db_session.commit()
+    deposit = await orphan_deposit(db_session, escrow)
+    headers = await headers_for(db_session, fake, AdminRole.FINANCE)
+
+    found = (await http.get(f"/api/admin/deposits/{deposit.id}/candidates", headers=headers)).json()
+
+    assert [c["invoiceId"] for c in found] == [str(invoices[1].id), str(invoices[0].id)]
+    assert (found[0]["exactAmount"], found[1]["exactAmount"]) == (True, False)
+
+
+async def test_outbox_failures_can_be_retried_by_ops(
+    client: tuple[httpx.AsyncClient, FakeRedis], db_session: AsyncSession
+) -> None:
+    http, fake = client
+    event = OutboxEvent(
+        event_type="invoice.paid",
+        aggregate_type="invoice",
+        aggregate_id=uuid.uuid4(),
+        payload={},
+        attempts=8,
+        failed_at=datetime.now(UTC),
+        last_error="boom",
+    )
+    db_session.add(event)
+    await db_session.commit()
+    ops = await headers_for(db_session, fake, AdminRole.OPS)
+
+    failed = (await http.get("/api/admin/outbox", headers=ops)).json()
+    assert [e["id"] for e in failed["items"]] == [str(event.id)]
+    retried = await http.post(f"/api/admin/outbox/{event.id}/retry", headers=ops)
+    assert retried.status_code == 200 and retried.json()["failedAt"] is None
+    again = await http.post(f"/api/admin/outbox/{event.id}/retry", headers=ops)
+    assert again.status_code == 409
+    assert (await http.get("/api/admin/outbox", headers=ops)).json()["meta"]["total"] == 0
+
+
+async def test_message_a_user_and_reset_an_admins_totp(
+    client: tuple[httpx.AsyncClient, FakeRedis], db_session: AsyncSession
+) -> None:
+    http, fake = client
+    w = await world(db_session)
+    root = await headers_for(db_session, fake, AdminRole.SUPERADMIN)
+    sent = await http.post(
+        f"/api/admin/users/{w['buyer'].id}/message",
+        json={"title": "About your dispute", "body": "We're looking into it."},
+        headers=root,
+    )
+    assert sent.status_code == 202
+    queued = [str(e.payload) for e in await db_session.scalars(select(OutboxEvent))]
+    assert any("About your dispute" in p for p in queued), "the message is queued for delivery"
+
+    await headers_for(db_session, fake, AdminRole.OPS)
+    ops = await db_session.scalar(select(AdminUser).where(AdminUser.role == AdminRole.OPS))
+    assert ops is not None
+    reset = await http.post(f"/api/admin/admins/{ops.id}/reset-totp", headers=root)
+    assert reset.status_code == 200, reset.text
+    superadmin = await db_session.scalar(
+        select(AdminUser).where(AdminUser.role == AdminRole.SUPERADMIN)
+    )
+    assert superadmin is not None
+    own = await http.post(f"/api/admin/admins/{superadmin.id}/reset-totp", headers=root)
+    assert own.status_code == 403, "a superadmin's TOTP is reset from the CLI only"
+
+
+async def test_the_dashboard_counts_the_queues(
+    client: tuple[httpx.AsyncClient, FakeRedis], db_session: AsyncSession
+) -> None:
+    http, fake = client
+    await world(db_session)
+    await orphan_deposit(db_session, "0xnowhere")
+    headers = await headers_for(db_session, fake, AdminRole.FINANCE)
+
+    body = (await http.get("/api/admin/dashboard", headers=headers)).json()
+
+    ops = body["operations"]
+    assert (ops["orphanDeposits"], ops["approvalsAwaiting"], ops["outboxFailures"]) == (1, 0, 0)
+    assert body["escrow"] == [{"chain": "ARC", "token": "USDC", "amount": "2", "invoices": 1}]
