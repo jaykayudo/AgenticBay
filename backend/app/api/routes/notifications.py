@@ -19,14 +19,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.admin import audit
-from app.admin.deps import AdminContext, require_admin
 from app.api.dependencies.auth import get_current_access_token
 from app.api.deps import get_session
 from app.api.routes.agents import get_active_user
 from app.auth.jwt import AccessTokenPayload
 from app.core.config import settings
-from app.models.admin import AdminRole
 from app.models.notifications import Notification, NotificationType
 from app.models.push_subscriptions import PushSubscription
 from app.models.users import User
@@ -34,7 +31,6 @@ from app.notifications.events import Category, Channel
 from app.notifications.preferences import ChannelSwitches, merge, resolve
 from app.notifications.push import push_enabled
 from app.notifications.realtime import notification_hub
-from app.notifications.sender import NotificationSender
 from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -66,17 +62,6 @@ class NotificationListResponse(APIModel):
     items: list[NotificationRead]
     unread_count: int = Field(alias="unreadCount")
     meta: PaginationMeta
-
-
-class SendNotificationRequest(APIModel):
-    user_id: UUID = Field(alias="userId")
-    title: str = Field(min_length=1, max_length=255)
-    body: str = Field(min_length=1)
-    data: dict[str, Any] = Field(default_factory=dict)
-
-
-class QueuedResponse(APIModel):
-    queued: bool
 
 
 class ReadAllResponse(APIModel):
@@ -265,28 +250,6 @@ async def delete_notification(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-
-
-@router.post("/send", status_code=status.HTTP_202_ACCEPTED, response_model=QueuedResponse)
-async def send_internal_notification(
-    payload: SendNotificationRequest,
-    admin: AdminContext = Depends(require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)),
-    db: AsyncSession = Depends(get_session),
-) -> QueuedResponse:
-    """Queue a free-text in-app message to one user (OPS or SUPERADMIN)."""
-    NotificationSender(db).admin_message(
-        payload.user_id, title=payload.title, body=payload.body, data=payload.data
-    )
-    audit.record(
-        db,
-        actor_id=admin.admin.id,
-        action="notification.send",
-        target_type="user",
-        target_id=payload.user_id,
-        after={"title": payload.title},
-        ip=admin.ip,
-    )
-    return QueuedResponse(queued=True)
 
 
 @router.websocket("/ws")

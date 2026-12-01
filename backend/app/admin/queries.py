@@ -26,17 +26,35 @@ from app.indexers.registry import build_indexers
 from app.models.admin import AdminAuditLog
 from app.models.agents import Agent, AgentStatus, AgentTierReview, TierReviewStatus
 from app.models.approvals import ApprovalRequest, ApprovalStatus
+from app.models.deposits import ChainDeposit, DepositMatchStatus
+from app.models.disputes import ACTIVE_DISPUTE_STATUSES, Dispute
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.jobs import Job
 from app.models.ledger import LedgerAccount, LedgerEntry, LedgerTransaction
+from app.models.outbox import OutboxEvent
+from app.models.sessions import Session
 from app.models.task_runs import TaskRun
-from app.models.transfers import HOLD_REFUND_ADDRESS, Transfer, TransferStatus
+from app.models.transfers import (
+    HOLD_PAYOUT_ADDRESS,
+    HOLD_REFUND_ADDRESS,
+    Transfer,
+    TransferStatus,
+)
+from app.models.users import User
 from app.payments.alerts import fee_report
+from app.payments.balances import find_drift
+from app.payments.invoices import money
 from app.sessions.disputes import count_active
 
 # An invoice RELEASING for longer than this is stuck (its payout legs should be quick)
 STUCK_RELEASING = timedelta(minutes=30)
 VOLUME_WINDOWS = {"24h": timedelta(days=1), "7d": timedelta(days=7), "30d": timedelta(days=30)}
+_IN_ESCROW = (
+    InvoiceStatus.PARTIALLY_PAID,
+    InvoiceStatus.PAID,
+    InvoiceStatus.RELEASING,
+    InvoiceStatus.REFUNDING,
+)
 _VOLUME_STATUSES = (
     InvoiceStatus.PAID,
     InvoiceStatus.RELEASING,
@@ -62,12 +80,44 @@ async def paged(
 # ── Dashboard ─────────────────────────────────────────────────────────────────
 
 
-async def dashboard(db: AsyncSession, *, now: datetime | None = None) -> dict[str, Any]:
-    """Money (cached 20 minutes) and operations (live)."""
+async def dashboard(
+    db: AsyncSession, *, admin_id: uuid.UUID | None = None, now: datetime | None = None
+) -> dict[str, Any]:
+    """Money (cached 20 minutes) and operations (live). `admin_id` leaves the admin's own
+    approval requests out of "awaiting another admin"."""
     money = await cached_aggregate(
         "admin_dashboard", {"mode": settings.NETWORK_MODE.value}, lambda: _money(db)
     )
-    return {"money": money, "operations": await operations(db, now=now)}
+    return {
+        "money": money,
+        "escrow": await escrow_held(db),
+        "operations": await operations(db, admin_id=admin_id, now=now),
+    }
+
+
+async def escrow_held(db: AsyncSession) -> list[dict[str, Any]]:
+    """Money in escrow now, per chain: received on invoices not yet released or refunded."""
+    rows = (
+        await db.execute(
+            select(
+                Invoice.chain,
+                Invoice.token,
+                func.sum(Invoice.received_base),
+                func.count(Invoice.id),
+            )
+            .where(Invoice.status.in_(_IN_ESCROW), Invoice.received_base > 0)
+            .group_by(Invoice.chain, Invoice.token)
+        )
+    ).all()
+    return [
+        {
+            "chain": chain.value,
+            "token": token,
+            "amount": fmt_decimal(to_units(chain, token, int(total or 0))),
+            "invoices": int(n),
+        }
+        for chain, token, total, n in sorted(rows, key=lambda r: r[0].value)
+    ]
 
 
 async def _money(db: AsyncSession) -> dict[str, Any]:
@@ -95,9 +145,19 @@ async def _money(db: AsyncSession) -> dict[str, Any]:
     }
 
 
-async def operations(db: AsyncSession, *, now: datetime | None = None) -> dict[str, Any]:
+async def operations(
+    db: AsyncSession, *, admin_id: uuid.UUID | None = None, now: datetime | None = None
+) -> dict[str, Any]:
     """What needs an operator now (never cached)."""
     now = now or datetime.now(UTC)
+    awaiting = select(func.count(ApprovalRequest.id)).where(
+        ApprovalRequest.status == ApprovalStatus.PENDING_APPROVAL
+    )
+    if admin_id is not None:
+        awaiting = awaiting.where(ApprovalRequest.requested_by != admin_id)
+    oldest_dispute = await db.scalar(
+        select(func.min(Dispute.opened_at)).where(Dispute.status.in_(ACTIVE_DISPUTE_STATUSES))
+    )
 
     async def count(stmt: Select[Any]) -> int:
         return int(await db.scalar(stmt) or 0)
@@ -130,6 +190,35 @@ async def operations(db: AsyncSession, *, now: datetime | None = None) -> dict[s
                 Invoice.updated_at < now - STUCK_RELEASING,
             )
         ),
+        "oldestDisputeOpenedAt": oldest_dispute,
+        "orphanDeposits": await count(
+            select(func.count(ChainDeposit.id)).where(
+                ChainDeposit.match_status.in_((DepositMatchStatus.ORPHAN, DepositMatchStatus.LATE)),
+                ChainDeposit.resolved_at.is_(None),
+            )
+        ),
+        "approvalsAwaiting": await count(awaiting),
+        "heldPayouts": await count(
+            select(func.count(Transfer.id)).where(
+                Transfer.status == TransferStatus.HELD,
+                Transfer.hold_reason == HOLD_PAYOUT_ADDRESS,
+            )
+        ),
+        "refundsDueSoon": await count(
+            select(func.count(Invoice.id)).where(
+                Invoice.status == InvoiceStatus.REFUND_HELD,
+                Invoice.refund_hold_until < now + timedelta(days=1),
+            )
+        ),
+        "outboxFailures": await count(
+            select(func.count(OutboxEvent.id)).where(OutboxEvent.failed_at.is_not(None))
+        ),
+        "unhealthyAgents": await count(
+            select(func.count(Agent.id)).where(
+                Agent.status == AgentStatus.ACTIVE, Agent.consecutive_health_failures > 0
+            )
+        ),
+        "drift": len(await find_drift(db)),
         "heldRefunds": await count(
             select(func.count(Transfer.id)).where(
                 Transfer.status == TransferStatus.HELD,
@@ -274,12 +363,122 @@ def audit_query(
     return stmt
 
 
+# ── Global search ─────────────────────────────────────────────────────────────
+
+
+def _hit(kind: str, row_id: Any, label: str, sublabel: str | None = None) -> dict[str, Any]:
+    return {"kind": kind, "id": str(row_id), "label": label, "sublabel": sublabel}
+
+
+async def search(db: AsyncSession, q: str, *, limit: int = 20) -> list[dict[str, Any]]:
+    """Records matching `q`: an exact id of any kind, a tx hash, or a user's email or
+    name, or an agent's name or slug."""
+    term = q.strip()
+    if not term:
+        return []
+    hits: list[dict[str, Any]] = []
+    try:
+        row_id = uuid.UUID(term)
+    except ValueError:
+        row_id = None
+    if row_id is not None:
+        if user := await db.get(User, row_id):
+            hits.append(_hit("user", user.id, user.email, user.display_name))
+        if agent := await db.get(Agent, row_id):
+            hits.append(_hit("agent", agent.id, agent.name, agent.status.value))
+        if session := await db.get(Session, row_id):
+            hits.append(_hit("session", session.id, "Session", session.phase.value))
+        if job := await db.get(Job, row_id):
+            hits.append(_hit("job", job.id, f"Job #{job.seq} · {job.action}", job.status.value))
+        if invoice := await db.get(Invoice, row_id):
+            hits.append(
+                _hit(
+                    "invoice",
+                    invoice.id,
+                    f"Invoice {money(invoice, invoice.total_base)} {invoice.token}",
+                    f"{invoice.chain.value} · {invoice.status.value}",
+                )
+            )
+        if transfer := await db.get(Transfer, row_id):
+            hits.append(
+                _hit(
+                    "transfer",
+                    transfer.id,
+                    f"Transfer {transfer.kind.value}",
+                    transfer.status.value,
+                )
+            )
+        if deposit := await db.get(ChainDeposit, row_id):
+            hits.append(
+                _hit(
+                    "deposit",
+                    deposit.id,
+                    f"Deposit on {deposit.chain.value}",
+                    deposit.match_status.value,
+                )
+            )
+        if dispute := await db.get(Dispute, row_id):
+            hits.append(_hit("dispute", dispute.id, "Dispute", dispute.status.value))
+        if approval := await db.get(ApprovalRequest, row_id):
+            hits.append(
+                _hit(
+                    "approval",
+                    approval.id,
+                    f"Approval {approval.kind.value}",
+                    approval.status.value,
+                )
+            )
+        return hits
+    for deposit in await db.scalars(
+        select(ChainDeposit).where(ChainDeposit.tx_hash == term).limit(5)
+    ):
+        hits.append(
+            _hit(
+                "deposit",
+                deposit.id,
+                f"Deposit on {deposit.chain.value}",
+                deposit.match_status.value,
+            )
+        )
+    for transfer in await db.scalars(select(Transfer).where(Transfer.tx_hash == term).limit(5)):
+        hits.append(
+            _hit("transfer", transfer.id, f"Transfer {transfer.kind.value}", transfer.status.value)
+        )
+    if hits or len(term) < 2:
+        return hits
+    like = f"%{term}%"
+    for user in await db.scalars(
+        select(User)
+        .where(
+            or_(
+                User.email.ilike(like),
+                User.display_name.ilike(like),
+                User.first_name.ilike(like),
+                User.last_name.ilike(like),
+            )
+        )
+        .order_by(User.email)
+        .limit(limit // 2)
+    ):
+        hits.append(_hit("user", user.id, user.email, user.display_name))
+    for agent in await db.scalars(
+        select(Agent)
+        .where(or_(Agent.name.ilike(like), Agent.slug.ilike(like)))
+        .order_by(Agent.name)
+        .limit(limit // 2)
+    ):
+        hits.append(_hit("agent", agent.id, agent.name, agent.status.value))
+    return hits[:limit]
+
+
 __all__ = [
     "STUCK_RELEASING",
     "audit_query",
     "dashboard",
     "operations",
+    "escrow_held",
     "paged",
+    "search",
     "serialize_entry",
     "serialize_task_run",
     "task_runs_query",

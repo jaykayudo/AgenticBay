@@ -8,7 +8,7 @@ it. Every write is audited. Money actions stay where they are (FINANCE).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,6 +22,7 @@ from app.admin.deps import AdminContext, require_admin
 from app.admin.queries import (
     dashboard,
     paged,
+    search,
     serialize_entry,
     serialize_task_run,
     task_runs_query,
@@ -46,10 +47,12 @@ from app.models.invoices import Invoice
 from app.models.jobs import Job
 from app.models.ledger import LedgerEntry
 from app.models.notifications import Notification
+from app.models.outbox import OutboxEvent
 from app.models.reviews import Review
 from app.models.sessions import Session
 from app.models.user_wallets import UserPlatformWallet
 from app.models.users import User
+from app.notifications.sender import NotificationSender
 from app.payments.invoices import serialize_invoice
 from app.services.health_client import AgentHealthClient
 from app.sessions.jobs import serialize_job
@@ -96,8 +99,22 @@ async def get_dashboard(
     """Volume per chain, fees and gas (cached 20 minutes), and what needs an operator now:
     active jobs, open disputes, stuck invoices, held refunds, failed transfers, pending
     reviews and approvals, indexer lag and task failures (live)."""
+    return await dashboard(db, admin_id=admin.admin.id)
+
+
+# ── Global search ─────────────────────────────────────────────────────────────
+
+
+@router.get("/search")
+async def global_search(
+    q: str = Query(min_length=1, max_length=200),
+    admin: AdminContext = Depends(any_admin),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """Jump to a record: an exact id of any kind or a tx hash, or a user's email or name, or
+    an agent's name or slug. `[{kind, id, label, sublabel}]`, at most 20."""
     del admin
-    return await dashboard(db)
+    return await search(db, q)
 
 
 # ── Users ─────────────────────────────────────────────────────────────────────
@@ -277,6 +294,34 @@ async def get_user_notifications(
     }
 
 
+class MessageRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    body: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/users/{user_id}/message", status_code=202)
+async def message_user(
+    user_id: uuid.UUID,
+    payload: MessageRequest,
+    admin: AdminContext = Depends(ops_or_superadmin),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Send the user an in-app message (and email, by their preferences), audited."""
+    user = await _user(db, user_id)
+    NotificationSender(db).admin_message(user.id, title=payload.title, body=payload.body, data={})
+    audit.record(
+        db,
+        actor_id=admin.admin.id,
+        action="user.message",
+        target_type="user",
+        target_id=user.id,
+        after={"title": payload.title},
+        ip=admin.ip,
+    )
+    await db.commit()
+    return {"queued": True}
+
+
 @router.post("/users/{user_id}/unlock")
 async def unlock_user(
     user_id: uuid.UUID,
@@ -443,3 +488,81 @@ async def list_task_runs(
     if admin.admin.role == AdminRole.SUPERADMIN:
         meta["flowerUrl"] = FLOWER_PATH
     return {"items": [serialize_task_run(r) for r in rows], "meta": meta}
+
+
+# ── Outbox ────────────────────────────────────────────────────────────────────
+
+
+def _serialize_event(event: OutboxEvent) -> dict[str, Any]:
+    return {
+        "id": str(event.id),
+        "eventType": event.event_type,
+        "aggregateType": event.aggregate_type,
+        "aggregateId": str(event.aggregate_id),
+        "payload": event.payload,
+        "attempts": event.attempts,
+        "createdAt": event.created_at,
+        "availableAt": event.available_at,
+        "processedAt": event.processed_at,
+        "failedAt": event.failed_at,
+        "lastError": event.last_error,
+    }
+
+
+@router.get("/outbox")
+async def list_outbox(
+    state: Literal["failed", "pending"] = Query(default="failed"),
+    event_type: str | None = Query(default=None, alias="eventType", max_length=100),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    admin: AdminContext = Depends(any_admin),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Outbox events that were given up (newest first), or still waiting (oldest first)."""
+    del admin
+    if state == "failed":
+        stmt = (
+            select(OutboxEvent)
+            .where(OutboxEvent.failed_at.is_not(None))
+            .order_by(OutboxEvent.failed_at.desc())
+        )
+    else:
+        stmt = (
+            select(OutboxEvent)
+            .where(OutboxEvent.processed_at.is_(None), OutboxEvent.failed_at.is_(None))
+            .order_by(OutboxEvent.available_at)
+        )
+    if event_type:
+        stmt = stmt.where(OutboxEvent.event_type == event_type)
+    rows, meta = await paged(db, stmt, limit=limit, offset=offset)
+    return {"items": [_serialize_event(e) for e in rows], "meta": meta}
+
+
+@router.post("/outbox/{event_id}/retry")
+async def retry_outbox_event(
+    event_id: uuid.UUID,
+    admin: AdminContext = Depends(ops_or_superadmin),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Put a failed event back in the queue, due now, with its attempts reset."""
+    event = await db.get(OutboxEvent, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    if event.failed_at is None:
+        raise HTTPException(status_code=409, detail="Only a failed event can be retried.")
+    before = {"failedAt": event.failed_at.isoformat(), "attempts": event.attempts}
+    event.failed_at = None
+    event.attempts = 0
+    event.available_at = datetime.now(UTC)
+    audit.record(
+        db,
+        actor_id=admin.admin.id,
+        action="outbox.retry",
+        target_type="outbox_event",
+        target_id=event.id,
+        before=before,
+        after={"eventType": event.event_type},
+        ip=admin.ip,
+    )
+    await db.commit()
+    return _serialize_event(event)

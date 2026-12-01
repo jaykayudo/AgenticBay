@@ -57,8 +57,8 @@ async def test_finance_cannot_review_agents_or_suspend_users(db_session: AsyncSe
             f"/api/admin/users/{owner.id}/status", json={"status": "SUSPENDED"}, headers=headers
         )
         message = await client.post(
-            "/api/notifications/send",
-            json={"userId": str(owner.id), "title": "t", "body": "b"},
+            f"/api/admin/users/{owner.id}/message",
+            json={"title": "t", "body": "b"},
             headers=headers,
         )
     assert reject.status_code == suspend.status_code == message.status_code == 403
@@ -78,8 +78,8 @@ async def test_ops_writes_are_audited_with_before_and_after(
             f"/api/admin/users/{owner.id}/status", json={"status": "SUSPENDED"}, headers=headers
         )
         message = await client.post(
-            "/api/notifications/send",
-            json={"userId": str(owner.id), "title": "Heads up", "body": "b"},
+            f"/api/admin/users/{owner.id}/message",
+            json={"title": "Heads up", "body": "b"},
             headers=headers,
         )
 
@@ -93,7 +93,7 @@ async def test_ops_writes_are_audited_with_before_and_after(
             select(AdminAuditLog).where(AdminAuditLog.admin_id == ops.id)
         )
     }
-    assert set(entries) == {"agent.reject", "user.set_status", "notification.send"}
+    assert set(entries) == {"agent.reject", "user.set_status", "user.message"}
     assert entries["agent.reject"].before == {"status": "PENDING"}
     assert entries["agent.reject"].after["status"] == "REJECTED"
     assert entries["user.set_status"].before == {"status": "ACTIVE"}
