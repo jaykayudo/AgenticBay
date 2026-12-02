@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .agentic_protocol import FundingGate
+
 
 @dataclass
 class SessionState:
@@ -11,6 +13,9 @@ class SessionState:
     paid: bool = False
     paid_invoice_ids: list[str] = field(default_factory=list)
     pending_research: dict[str, Any] | None = None
+    # A funded purchase waiting for its principal (buy_dataset)
+    pending_purchase: dict[str, Any] | None = None
+    funding: FundingGate = field(default_factory=FundingGate)
 
 
 class SessionManager:
@@ -35,6 +40,13 @@ class SessionManager:
         if state:
             state.paid = True
             state.paid_invoice_ids.append(invoice_id)
+
+    def clear_pending(self, session_id: str) -> None:
+        """Forget queued work (the job was cancelled)."""
+        state = self.get(session_id)
+        if state:
+            state.pending_research = None
+            state.pending_purchase = None
 
     @property
     def active_count(self) -> int:

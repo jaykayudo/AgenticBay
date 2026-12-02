@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Start the backend without Docker: migrate, then run the API, the Celery worker,
+# Celery beat and the chain indexers together. Ctrl-C stops all of them.
+#
+# The console shows the API and every email (console delivery prints them in the
+# worker). Full worker, beat and indexer output goes to backend/logs/<name>.log:
+#   tail -f backend/logs/worker.log
+#
+# Needs Postgres and Redis reachable at the URLs in backend/.env.
+# Usage: ./start            LOCAL (backend/.env)
+#        ./start demo       DEMO  (backend/.env + backend/.env.demo on top)
+#        ./start testnet    TESTNET
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+# The mode file (.env.<mode>) is layered on .env by app/core/config.py.
+if [ -n "${1:-}" ]; then
+  export ENV_MODE="$1"
+fi
+if [ -n "${ENV_MODE:-}" ] && [ ! -f ".env.${ENV_MODE}" ]; then
+  echo "backend/.env.${ENV_MODE} is missing: copy .env.${ENV_MODE}.example and fill it in." >&2
+  exit 1
+fi
+echo "Mode: ${ENV_MODE:-local (backend/.env)}"
+
+LOGS=logs
+mkdir -p "$LOGS"
+
+# Output on the console, each line prefixed with the process name.
+run() {
+  local name=$1
+  shift
+  "$@" 2>&1 | awk -v p="[$name] " '{ print p $0; fflush() }' &
+}
+
+# Output to logs/<name>.log only (truncated on each start).
+run_quiet() {
+  local name=$1
+  shift
+  "$@" > "$LOGS/$name.log" 2>&1 &
+}
+
+# Stop every child when this script stops.
+trap 'trap - INT TERM EXIT; kill 0 2>/dev/null; wait 2>/dev/null' INT TERM EXIT
+
+echo "Migrating the database…"
+uv run alembic upgrade head
+
+run       api      uv run uvicorn app.main:app --reload --port 8000
+run_quiet worker   uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO
+run_quiet beat     uv run celery -A app.worker beat --loglevel=INFO
+run_quiet indexers uv run python -m app.indexers
+
+# Show each console-delivered email from the worker log as it arrives: from the
+# "EMAIL (console delivery" line to the closing rule of "=" characters.
+tail -n 0 -F "$LOGS/worker.log" 2>/dev/null | awk '
+  /EMAIL \(console delivery, not sent\)/ { on = 1 }
+  on { print "[email] " $0; fflush() }
+  on && /^={72}$/ { on = 0; print ""; fflush() }
+' &
+
+echo "Started api (http://localhost:8000), worker, beat and indexers. Ctrl-C to stop."
+echo "Worker, beat and indexer logs: backend/$LOGS/{worker,beat,indexers}.log"
+wait

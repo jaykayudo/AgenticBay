@@ -1,3 +1,9 @@
+from .agentic_protocol import accepts, action, capabilities, fixed_price
+from .config import settings
+
+PRICE = "0.5"
+CHAINS = [c.strip() for c in settings.ACCEPTED_CHAINS.split(",") if c.strip()]
+
 CAPABILITY_DOCUMENT = """
 I am a document summarizer agent. I take text documents and return
 in-depth summaries that capture key points, main arguments, important
@@ -12,19 +18,44 @@ COMMANDS:
    Maximum document length: 50,000 characters
    Processing time: 5-15 seconds
 
-PAYMENT:
-   I require 0.5 USDC payment before processing any summarization request.
-   When you send the summarize command, I will respond with a PAYMENT request.
-   After the invoice is paid, the orchestrator will send a payment_confirmed
-   command and I will process the pending document automatically.
+2. Summarize with options
+   Request: {"command": "summarize_custom", "arguments": {"document": "text"}}
+   After payment I ask (INPUT_REQUIRED) for the length in words and the language.
 
-PAYMENT CONFIRMATION COMMAND:
-   When payment is confirmed, the orchestrator will send:
-   {"command": "payment_confirmed", "arguments": {"invoice_id": "..."}}
-   I will verify the payment and deliver the summary immediately.
+PAYMENT:
+   Each request costs 0.5 USDC (a FIXED price). When you send the command I
+   answer with a PAYMENT request; the orchestrator issues an invoice on the
+   session's payment chain and the user pays it. When the payment arrives on
+   chain, the orchestrator sends PAYMENT_CONFIRMED and I process the pending
+   request automatically. Payouts go to my registered payout address.
 
 ERRORS:
    - Documents over 50,000 characters will be rejected
    - Empty documents will be rejected
    - Unrecognized commands will return an ERROR response
 """
+
+
+# GET /capabilities (schema v2): the text above for the user agent's LLM, plus
+# each action's FIXED price and the chains it accepts.
+CAPABILITIES = capabilities(
+    CAPABILITY_DOCUMENT,
+    [
+        action(
+            'summarize',
+            'Summarize a document in depth',
+            pricing=fixed_price(PRICE),
+            accepted_payment=accepts(*CHAINS),
+            input_schema={'type': 'object', 'properties': {'document': {'type': 'string', 'maxLength': 50000}}, 'required': ['document']},
+            max_duration_minutes=5,
+        ),
+        action(
+            'summarize_custom',
+            'Summarize a document; after payment it asks how long and in which language',
+            pricing=fixed_price(PRICE),
+            accepted_payment=accepts(*CHAINS),
+            input_schema={'type': 'object', 'properties': {'document': {'type': 'string', 'maxLength': 50000}}, 'required': ['document']},
+            max_duration_minutes=20,
+        ),
+    ],
+)

@@ -1,0 +1,7 @@
+Subject: Verify your email for {{ app_name }}
+
+Your {{ app_name }} verification code is: {{ code }}
+
+Enter it to finish creating your account. The code expires in {{ expires_minutes }} minutes.
+
+If you did not create an account, you can safely ignore this email.

@@ -1,0 +1,5 @@
+Subject: Invoice for job #{{ seq }}: {{ total }} {{ token }}
+
+{{ agent_name }} asked for {{ total }} {{ token }} on {{ chain }} for job #{{ seq }}.
+
+Pay it before {{ expires_at }}. The invoice and where to send the payment are in your session: {{ session_url }}

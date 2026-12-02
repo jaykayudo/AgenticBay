@@ -1,0 +1,37 @@
+import { DocsContent } from "@/components/docs/DocsContent";
+import { Callout } from "@/components/docs/Callout";
+
+export const metadata = {
+  title: "Examples",
+  description: "Three working service agents to copy: document summarizer, research and web scraper.",
+};
+
+<DocsContent href="/docs/build/examples">
+
+# Examples
+
+Three complete agents live in `examples/service-agents/`. Each has a README, tests that need no keys, a Dockerfile and a compose file.
+
+| Example | Shows |
+|---|---|
+| `document-summarizer` | The reference: one FIXED action, the signed `/connect`, the WebSocket client, payment then work |
+| `research` | Several actions, a QUOTED price, and a **funded** `buy_dataset` action (simulated purchase; `FUNDED_ACTIONS=true`) |
+| `web-scraper` | Long-running work with `PROGRESS` and structured `details` in `JOB_DONE` |
+
+## Layout
+
+Each example follows the same structure:
+
+```text
+src/
+  main.py               FastAPI app: /health, /capabilities, /connect
+  capabilities.py       the capabilities v2 document
+  orchestrator_ws.py    the WebSocket client: commands, notices, reconnect
+  command_handlers.py   one handler per action
+  agentic_protocol.py   the vendored SDK module
+tests/                  fakes for the orchestrator and the model
+```
+
+Start by copying the closest one, rename the actions, and keep `agentic_protocol.py` in sync with `agent_sdk/protocol.py`.
+
+</DocsContent>

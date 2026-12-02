@@ -8,10 +8,13 @@ if TYPE_CHECKING:
 
 
 class ServiceHandler:
+    """Handles SERVICE_AGENT replies relayed from the service agent."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the service agent's reply so it can continue the job."""
         data = message.get("data")
         msg = message.get("message")
 

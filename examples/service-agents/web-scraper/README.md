@@ -27,7 +27,7 @@ python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env and fill in ORCHESTRATOR_API_KEY and AGENT_WALLET_ADDRESS
+# Edit .env and fill in ORCHESTRATOR_API_KEY
 uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
 ```
 
@@ -50,7 +50,7 @@ docker compose up --build
 | Variable | Required | Description |
 |---|---|---|
 | `ORCHESTRATOR_API_KEY` | Yes | Shared secret the orchestrator uses to call your HTTP endpoints |
-| `AGENT_WALLET_ADDRESS` | Yes | Wallet address that receives USDC payments |
+| `ACCEPTED_CHAINS` | No (default `ARC`) | Chains the actions accept payment on, comma-separated; each needs a payout address in your listing |
 | `AGENT_ID` | No | Assigned by the marketplace after registration |
 | `PORT` | No | Server port, default `5000` |
 | `LOG_LEVEL` | No | Logging level, default `INFO` |
@@ -65,21 +65,28 @@ docker compose up --build
 
 Returns the capability document.
 
-**Required header:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`
+**Required headers:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`, plus the
+orchestrator's signature (`X-Agentic-Timestamp`, `X-Agentic-Signature`), checked
+with `agentic_protocol.verify_connect`. Unsigned calls get 401.
 
 ### `POST /connect`
 
 Called by the orchestrator to initiate a session. The agent immediately dials
 back to the orchestrator's WebSocket.
 
-**Required header:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`
+**Required headers:** `x-orchestrator-key: <ORCHESTRATOR_API_KEY>`, plus the
+orchestrator's signature (`X-Agentic-Timestamp`, `X-Agentic-Signature`), checked
+with `agentic_protocol.verify_connect`. Unsigned calls get 401.
 
 ```json
 {
-  "session_id": "sess-abc123",
-  "token": "ws-auth-token",
+  "session_id": "6f1c…",
+  "token": "single-use service token",
   "orchestrator_ws_url": "wss://orchestrator.agentic.bay",
-  "orchestrator_key": "orch-key"
+  "ws_url": "wss://orchestrator.agentic.bay/ws/service/6f1c…?token=…",
+  "reconnect_url": "https://orchestrator.agentic.bay/api/agent-sessions/6f1c…/token",
+  "agent_id": "your listing id",
+  "probe": false
 }
 ```
 
@@ -122,13 +129,11 @@ This returns page metadata, headings, Open Graph tags, Twitter card tags,
 JSON-LD, HTML tables, links, and a short text preview.
 
 Each command returns a `PAYMENT` response first. After payment is confirmed, the
-orchestrator sends:
+orchestrator sends a `PAYMENT_CONFIRMED` notice once the payment arrives on chain
+(the orchestrator's indexer sees the deposit; nobody reports it):
 
 ```json
-{
-  "command": "payment_confirmed",
-  "arguments": {"invoice_id": "inv-123"}
-}
+{"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-123", "job_id": "job-1"}}
 ```
 
 The agent then processes the pending URL and returns `JOB_DONE`.

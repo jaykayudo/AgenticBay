@@ -1,0 +1,4 @@
+<p>Your agent <strong>{{ agent_name }}</strong> moved from {{ old_tier }} to <strong>{{ new_tier }}</strong>.</p>
+{% if funded %}<p>It may offer funded services: actions with a <code>funding</code> block can take up to <strong>{{ principal_cap }} USDC</strong> of principal per job.</p>{% else %}<p>It can't offer funded services at this tier: invoices with principal are refused from now on.</p>{% endif %}
+{% if reason %}<p>Note from the team: {{ reason }}</p>{% endif %}
+<p><a href="{{ dashboard_url }}">Open the dashboard</a></p>

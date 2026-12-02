@@ -3,8 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .config import settings
-from .payment_verifier import verify_invoice_payment
+from .agentic_protocol import payment
 from .scraper import (
     MAX_TEXT_CHARS,
     ScraperError,
@@ -55,14 +54,7 @@ async def _handle_scrape_url(
 
     if not state.paid:
         state.pending_scrape = request_or_error
-        return {
-            "type": "PAYMENT",
-            "data": {
-                "amount": SCRAPE_PRICE,
-                "address": settings.AGENT_WALLET_ADDRESS,
-                "description": "Payment for web page scraping (0.2 USDC)",
-            },
-        }
+        return payment(SCRAPE_PRICE, "Payment for web page scraping (0.2 USDC)")
 
     result = await _execute_request(request_or_error)
     if "error" in result:
@@ -96,14 +88,7 @@ async def _handle_extract_structured_data(
 
     if not state.paid:
         state.pending_scrape = request_or_error
-        return {
-            "type": "PAYMENT",
-            "data": {
-                "amount": SCRAPE_PRICE,
-                "address": settings.AGENT_WALLET_ADDRESS,
-                "description": "Payment for structured web data extraction (0.2 USDC)",
-            },
-        }
+        return payment(SCRAPE_PRICE, "Payment for structured web data extraction (0.2 USDC)")
 
     result = await _execute_request(request_or_error)
     if "error" in result:
@@ -134,12 +119,6 @@ async def _handle_payment_confirmed(
     if state is None:
         return {"type": "ERROR", "data": {"message": "Session not found"}}
 
-    verified = await verify_invoice_payment(
-        wallet_address=settings.AGENT_WALLET_ADDRESS,
-        expected_amount=float(SCRAPE_PRICE),
-    )
-    if not verified:
-        return {"type": "ERROR", "data": {"message": "Payment verification failed"}}
 
     session_manager.mark_paid(session_id, invoice_id)
 

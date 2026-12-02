@@ -4,3 +4,6 @@ build
 node_modules
 public
 *.min.js
+src/lib/api/schema.d.ts
+src/lib/docs/api-reference.json
+src/lib/docs/api-groups.json

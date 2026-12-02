@@ -1,78 +1,47 @@
+"""Invoice and payment timers (Phase 7); logic in `app.payments.matcher` and the ledger."""
+
 from __future__ import annotations
 
-import asyncio
 import logging
 
-from app.services.circle_client import CircleClient
-from app.services.escrow_wallet_service import EscrowWalletService
-from app.services.invoice_service import InvoiceService
+from app.core.database import AsyncSessionLocal
+from app.indexers import heartbeat
+from app.indexers.registry import build_indexers
+from app.payments.ledger import recompute_balances
+from app.payments.matcher import expire_due, match_pending
+from app.tasks.tracking import tracked_task
 
 logger = logging.getLogger(__name__)
 
-_invoice_svc = InvoiceService()
-_escrow_svc = EscrowWalletService(CircleClient())
+
+@tracked_task("invoices.expire")
+async def expire_unpaid_invoices() -> dict[str, int]:
+    """Open invoices past expiry → EXPIRED (their jobs too); partial payments are refunded."""
+    count = await expire_due()
+    if count:
+        logger.info("Expired %d invoice(s)", count)
+    return {"expired": count}
 
 
-async def expire_unpaid_invoices_task() -> None:
-    """Run every 5 minutes — mark unpaid invoices past expiry as EXPIRED."""
-    while True:
-        try:
-            count = await _invoice_svc.expire_unpaid_invoices()
-            if count:
-                logger.info("Expired %d unpaid invoice(s)", count)
-        except Exception:
-            logger.exception("expire_unpaid_invoices_task error")
-        await asyncio.sleep(300)  # 5 minutes
+@tracked_task("payments.match_pending")
+async def match_pending_deposits() -> dict[str, int]:
+    """Match FINAL deposits the outbox path hasn't (the safety net)."""
+    return {"matched": await match_pending()}
 
 
-async def sync_wallet_balances_task() -> None:
-    """Run every 10 minutes — refresh current_balance on all escrow wallets."""
-    while True:
-        try:
-            await _escrow_svc.sync_all_balances()
-        except Exception:
-            logger.exception("sync_wallet_balances_task error")
-        await asyncio.sleep(600)  # 10 minutes
+@tracked_task("ledger.recompute_balances")
+async def recompute_ledger_balances() -> dict[str, int]:
+    """Check cached ledger balances against their entries; fix and log drift."""
+    async with AsyncSessionLocal() as db:
+        mismatches = await recompute_balances(db)
+        await db.commit()
+    return {"mismatches": len(mismatches)}
 
 
-async def reconcile_locked_wallets_task() -> None:
-    """
-    Run every 30 minutes — verify that LOCKED wallets still have an active
-    PENDING/PENDING_RELEASE invoice.  Orphaned locks are released.
-    """
-    while True:
-        await asyncio.sleep(1800)  # 30 minutes
-        try:
-            from app.core.database import AsyncSessionLocal
-            from app.models.invoices import InvoiceStatus
-            from app.repositories.wallet_repo import EscrowWalletRepository
-
-            async with AsyncSessionLocal() as session:
-                repo = EscrowWalletRepository(session)
-                locked = await repo.get_all_locked()
-
-            for wallet in locked:
-                if not wallet.locked_invoice_id:
-                    await _escrow_svc.release_wallet(str(wallet.id))
-                    continue
-                async with AsyncSessionLocal() as session:
-                    from app.repositories.invoice_repo import InvoiceRepository
-
-                    invoice = await InvoiceRepository(session).get_by_id(wallet.locked_invoice_id)
-                if invoice and invoice.status in (
-                    InvoiceStatus.PENDING,
-                    InvoiceStatus.PAYMENT_CHECKING,
-                    InvoiceStatus.PENDING_RELEASE,
-                    InvoiceStatus.DISBURSING,
-                ):
-                    continue  # legitimately locked
-                logger.warning(
-                    "Releasing orphaned wallet %s (invoice %s status=%s)",
-                    wallet.id,
-                    wallet.locked_invoice_id,
-                    invoice.status if invoice else "missing",
-                )
-                await _escrow_svc.release_wallet(str(wallet.id))
-
-        except Exception:
-            logger.exception("reconcile_locked_wallets_task error")
+@tracked_task("indexers.heartbeat_check")
+async def check_indexer_heartbeats() -> dict[str, int]:
+    """Alert OPS and SUPERADMIN when an indexer stopped beating."""
+    async with AsyncSessionLocal() as db:
+        alerted = await heartbeat.check(db, build_indexers())
+        await db.commit()
+    return {"alerted": len(alerted)}

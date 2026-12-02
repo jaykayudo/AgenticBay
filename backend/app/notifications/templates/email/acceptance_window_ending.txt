@@ -1,0 +1,5 @@
+Subject: Job #{{ seq }} is accepted automatically at {{ accept_deadline }}
+
+{{ agent_name }}'s delivery for job #{{ seq }} is accepted automatically at {{ accept_deadline }}. If something is wrong with it, open a dispute before then.
+
+{{ session_url }}

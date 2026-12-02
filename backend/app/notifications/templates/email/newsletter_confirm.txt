@@ -1,0 +1,10 @@
+Subject: Confirm your {{ app_name }} newsletter sign-up
+
+Thanks for signing up for {{ app_name }} news.
+
+Confirm your address to start getting updates:
+{{ confirm_url }}
+
+If you didn't sign up, ignore this email and you won't hear from us.
+
+Unsubscribe: {{ unsubscribe_url }}

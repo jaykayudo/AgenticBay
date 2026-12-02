@@ -2,21 +2,43 @@ from __future__ import annotations
 
 import re
 import uuid
-from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-import aiohttp
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
+from app.models.jobs import Job
 from app.models.users import User
-from app.services.agent_validator import AgentValidationResult, AgentValidator, normalize_base_url
-from app.services.circle_client import CircleClient
-from app.services.vector_service import VectorService
+from app.payments.payout import (
+    PayoutAddressError,
+    active_addresses,
+    add_address,
+    check_readiness,
+    payable_chains,
+)
+from app.payments.registry import enabled_chains
+from app.payments.tiers import TierPolicy
+from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
+from app.services.agent_index_service import AgentIndexService
+from app.services.agent_validator import (
+    AgentPrecheckResult,
+    AgentValidationError,
+    AgentValidator,
+    normalize_base_url,
+)
+from app.services.capabilities import (
+    CapabilitiesError,
+    check_accepted_payment,
+    check_funding,
+    parse_capabilities,
+    sync_actions,
+)
+from app.sessions.states import JOB_OPEN
 
 
 class AgentServiceError(Exception):
@@ -35,18 +57,16 @@ class AgentConflictError(AgentServiceError):
     """Raised when an agent slug or base URL conflicts with another listing."""
 
 
-class AgentWalletProvisionError(AgentServiceError):
-    """Raised when Circle wallet provisioning fails."""
+class AgentPayoutAddressError(AgentServiceError):
+    """A payout address is invalid, or none can receive payments (C-2)."""
 
 
 class AgentImageUploadError(AgentServiceError):
     """Raised when profile image upload fails."""
 
 
-@dataclass(frozen=True)
-class AgentWallet:
-    circle_wallet_id: str
-    wallet_address: str
+class AgentStateError(AgentServiceError):
+    """Raised when an operation is not allowed in the agent's current status."""
 
 
 class ProfileImageStorage:
@@ -59,89 +79,74 @@ class ProfileImageStorage:
     async def upload(
         self, *, agent_slug: str, image_url: str | None, image_data: str | None
     ) -> str | None:
+        """Resolve the agent's profile image: keep a given URL, or turn a data:image upload into its
+        CDN URL. None when neither is given.
+        """
         if image_url:
             return str(image_url)
         if not image_data:
             return None
         if not image_data.startswith("data:image/"):
             raise AgentImageUploadError("Profile image data must be a data:image/* payload.")
-        cdn_base_url = "https://cdn.agenticbay.local/agents"
+        cdn_base_url = settings.AGENT_PROFILE_IMAGE_BASE_URL.rstrip("/")
         return f"{cdn_base_url}/{agent_slug}/profile-image"
 
 
-class AgentWalletService:
-    def __init__(self, circle: CircleClient | None = None) -> None:
-        self.circle = circle or CircleClient()
-
-    async def create_wallet(self, *, agent_name: str) -> AgentWallet:
-        try:
-            wallet = await self.circle.create_developer_wallet(
-                wallet_set_id=settings.CIRCLE_WALLET_SET_ID,
-                blockchain=settings.BLOCKCHAIN,
-                name=f"{agent_name} payout wallet",
-            )
-        except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as exc:
-            raise AgentWalletProvisionError("Circle wallet could not be created.") from exc
-
-        wallet_id = str(wallet.get("id") or "")
-        wallet_address = str(wallet.get("address") or "")
-        if not wallet_id or not wallet_address:
-            raise AgentWalletProvisionError(
-                "Circle wallet response did not include id and address."
-            )
-
-        return AgentWallet(circle_wallet_id=wallet_id, wallet_address=wallet_address)
-
-
 def build_slug(name: str) -> str:
+    """A URL slug from the agent's name, or a random one if the name has no usable characters."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or f"agent-{uuid.uuid4().hex[:8]}"
 
 
 class AgentService:
+    """Owner-facing agent listing: register, verify, update, pause and delete."""
+
     def __init__(
         self,
         db: AsyncSession,
         *,
         validator: AgentValidator | None = None,
-        wallet_service: AgentWalletService | None = None,
-        vector_service: VectorService | None = None,
+        index_service: AgentIndexService | None = None,
         image_storage: ProfileImageStorage | None = None,
     ) -> None:
         self.db = db
         self.validator = validator or AgentValidator()
-        self.wallet_service = wallet_service or AgentWalletService()
-        self.vector_service = vector_service or VectorService()
+        self.index_service = index_service or AgentIndexService(db)
         self.image_storage = image_storage or ProfileImageStorage()
 
     async def list_owner_agents(self, owner: User) -> list[Agent]:
+        """The owner's agents (not deleted), newest first, with their actions."""
         result = await self.db.execute(
             select(Agent)
-            .where(Agent.owner_id == owner.id)
+            .where(Agent.owner_id == owner.id, Agent.deleted_at.is_(None))
             .options(selectinload(Agent.actions))
             .order_by(Agent.created_at.desc())
         )
         return list(result.scalars().all())
 
     async def get_agent(self, agent_id: uuid.UUID) -> Agent:
+        """Load an agent with its actions, or raise AgentNotFoundError."""
         agent = await self._get_agent_with_actions(agent_id)
         if agent is None:
             raise AgentNotFoundError("Agent not found.")
         return agent
 
-    async def validate_base_url(self, base_url: str) -> AgentValidationResult:
-        return await self.validator.validate(base_url)
+    async def validate_base_url(self, base_url: str) -> AgentPrecheckResult:
+        """Key-less pre-submission check (GET /health only)."""
+        return await self.validator.precheck(base_url)
 
-    async def submit_agent(self, owner: User, payload: Any) -> Agent:
+    async def submit_agent(self, owner: User, payload: AgentSubmitRequest) -> Agent:
+        """Register a listing as DRAFT. Its orchestrator key is issued here.
+
+        The owner sets the key in the agent, then calls `verify_agent`.
+        """
         base_url = normalize_base_url(str(payload.base_url))
         slug = payload.slug or build_slug(payload.name)
         await self._ensure_unique_listing(slug=slug, base_url=base_url)
 
-        validation = await self.validator.validate(base_url)
-        wallet = await self.wallet_service.create_wallet(agent_name=payload.name)
         profile_image_url = await self.image_storage.upload(
             agent_slug=slug,
-            image_url=payload.profile_image_url,
+            image_url=str(payload.profile_image_url) if payload.profile_image_url else None,
             image_data=payload.profile_image_data,
         )
 
@@ -154,12 +159,10 @@ class AgentService:
             hosting_type=AgentHostingType.EXTERNALLY_HOSTED,
             base_url=base_url,
             source_code_url=str(payload.source_code_url) if payload.source_code_url else None,
-            status=AgentStatus.PENDING,
+            status=AgentStatus.DRAFT,
             categories=payload.categories,
             tags=payload.tags,
-            circle_wallet_id=wallet.circle_wallet_id,
-            wallet_address=wallet.wallet_address,
-            capabilities_cache=validation.capabilities,
+            capabilities_cache=None,
             pricing_summary=payload.pricing_summary,
         )
 
@@ -183,23 +186,47 @@ class AgentService:
                 )
             )
 
-        embedding_id = await self.vector_service.index_agent(self._vector_payload(agent))
-        agent.embedding_id = embedding_id
+        # Payout addresses can come now or later; verify needs one READY (C-2).
+        for entry in payload.payout_addresses:
+            try:
+                await add_address(
+                    self.db,
+                    agent.id,
+                    chain=entry.chain,
+                    token=entry.token,
+                    address=entry.address,
+                    generated_in_browser=entry.generated_in_browser,
+                    user_id=owner.id,
+                )
+            except PayoutAddressError as exc:
+                raise AgentPayoutAddressError(str(exc)) from exc
+
+        # Indexed with its real status (DRAFT); search only returns ACTIVE rows.
+        agent.embedding_id = await self.index_service.index(agent)
         await self.db.flush()
         created_agent = await self._get_agent_with_actions(agent.id)
         if created_agent is None:
             raise AgentNotFoundError("Agent was created but could not be reloaded.")
         return created_agent
 
-    async def update_agent(self, owner: User, agent_id: uuid.UUID, payload: Any) -> Agent:
+    async def update_agent(
+        self, owner: User, agent_id: uuid.UUID, payload: AgentUpdateRequest
+    ) -> Agent:
+        """Apply the owner's changes. A new base URL on a verified agent must pass the full check
+        first; text changes re-index the agent.
+        """
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
 
         updates = payload.model_dump(exclude_unset=True)
         if "base_url" in updates:
-            agent.base_url = normalize_base_url(str(updates["base_url"]))
-            validation = await self.validator.validate(agent.base_url)
-            agent.capabilities_cache = validation.capabilities
+            new_base_url = normalize_base_url(str(updates["base_url"]))
+            if agent.status != AgentStatus.DRAFT:
+                # A verified agent must pass the full check at its new address first.
+                verification = await self.validator.verify(new_base_url, agent.orchestrator_api_key)
+                await self.apply_capabilities(agent, verification.capabilities)
+                agent.agent_version = verification.health.agent_version
+            agent.base_url = new_base_url
         if "name" in updates:
             agent.name = updates["name"]
         if "description" in updates:
@@ -222,7 +249,7 @@ class AgentService:
             )
 
         if {"name", "description", "categories", "tags", "pricing_summary"} & updates.keys():
-            agent.embedding_id = await self.vector_service.index_agent(self._vector_payload(agent))
+            agent.embedding_id = await self.index_service.index(agent)
 
         await self.db.flush()
         updated_agent = await self._get_agent_with_actions(agent.id)
@@ -231,33 +258,134 @@ class AgentService:
         return updated_agent
 
     async def delete_agent(self, owner: User, agent_id: uuid.UUID) -> None:
+        """Soft-delete the owner's agent (Phase 16): it leaves search and the owner's
+        lists, its payout addresses are retired, and its jobs and payouts stay as history.
+        Refused while any of its jobs is still open."""
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
-        await self.vector_service.remove_agent(str(agent.id))
-        await self.db.delete(agent)
+        open_job = await self.db.scalar(
+            select(Job.id).where(Job.agent_id == agent.id, Job.status.in_(JOB_OPEN)).limit(1)
+        )
+        if open_job is not None:
+            raise AgentStateError(
+                "This agent has jobs in progress: finish or cancel them before deleting it."
+            )
+        now = datetime.now(UTC)
+        agent.deleted_at = now
+        agent.status = AgentStatus.PAUSED
+        for payout in await active_addresses(self.db, agent.id):
+            payout.replaced_at = now
+        await self.index_service.remove(agent.id)
         await self.db.flush()
 
-    async def set_status(self, owner: User, agent_id: uuid.UUID, status: AgentStatus) -> Agent:
+    async def refresh_capabilities(self, owner: User, agent_id: uuid.UUID) -> dict[str, Any]:
+        """Fetch GET /capabilities again, check it as at verify (accepted chains, funding
+        against the tier) and sync the actions (FE-22, D-63). The status doesn't change.
+        Returns what changed: `{added, changed: [{name, fields}], removed}`."""
         agent = await self.get_agent(agent_id)
         self._ensure_owner(agent, owner)
-        if status not in {AgentStatus.ACTIVE, AgentStatus.PAUSED}:
-            raise AgentServiceError("Only ACTIVE or PAUSED status updates are allowed.")
+        before = {a.name: _action_snapshot(a) for a in agent.actions if a.is_active}
+        document = await self.validator.fetch_capabilities(
+            agent.base_url, agent.orchestrator_api_key
+        )
+        await self.apply_capabilities(agent, document)
+        if agent.status == AgentStatus.ACTIVE:
+            await self.index_service.sync_status(agent)
+        refreshed = await self._get_agent_with_actions(agent.id)
+        assert refreshed is not None
+        await self.db.refresh(refreshed, ["actions"])
+        after = {a.name: _action_snapshot(a) for a in refreshed.actions if a.is_active}
+        changed = [
+            {
+                "name": name,
+                "fields": sorted(k for k in after[name] if after[name][k] != before[name].get(k)),
+            }
+            for name in sorted(before.keys() & after.keys())
+            if after[name] != before[name]
+        ]
+        return {
+            "added": sorted(after.keys() - before.keys()),
+            "changed": changed,
+            "removed": sorted(before.keys() - after.keys()),
+        }
+
+    async def verify_agent(self, owner: User, agent_id: uuid.UUID) -> Agent:
+        """Run the full onboarding check with the listing's key; DRAFT → PENDING on success."""
+        agent = await self.get_agent(agent_id)
+        self._ensure_owner(agent, owner)
+        if agent.status != AgentStatus.DRAFT:
+            raise AgentStateError("Only DRAFT agents can be verified.")
+
+        await self.ensure_payable(agent.id)
+        verification = await self.validator.verify(agent.base_url, agent.orchestrator_api_key)
+        await self.apply_capabilities(agent, verification.capabilities)
+        agent.agent_version = verification.health.agent_version
+        agent.status = AgentStatus.PENDING
+        await self.index_service.sync_status(agent)
+        await self.db.flush()
+        verified_agent = await self._get_agent_with_actions(agent.id)
+        if verified_agent is None:
+            raise AgentNotFoundError("Agent was verified but could not be reloaded.")
+        return verified_agent
+
+    async def set_status(self, owner: User, agent_id: uuid.UUID, status: AgentStatus) -> Agent:
+        """Owners may only pause a live agent and resume a paused one."""
+        agent = await self.get_agent(agent_id)
+        self._ensure_owner(agent, owner)
+        allowed = {
+            (AgentStatus.ACTIVE, AgentStatus.PAUSED),
+            (AgentStatus.PAUSED, AgentStatus.ACTIVE),
+        }
+        if (agent.status, status) not in allowed:
+            raise AgentStateError(
+                f"Owners can only pause an ACTIVE agent or resume a PAUSED one "
+                f"(agent is {agent.status.value})."
+            )
         agent.status = status
+        await self.index_service.sync_status(agent)
         await self.db.flush()
         updated_agent = await self._get_agent_with_actions(agent.id)
         if updated_agent is None:
             raise AgentNotFoundError("Agent was updated but could not be reloaded.")
         return updated_agent
 
-    async def get_wallet(self, agent_id: uuid.UUID) -> AgentWallet:
-        agent = await self.get_agent(agent_id)
-        if not agent.circle_wallet_id or not agent.wallet_address:
-            raise AgentNotFoundError("Agent wallet is not available.")
-        return AgentWallet(
-            circle_wallet_id=agent.circle_wallet_id, wallet_address=agent.wallet_address
+    async def apply_capabilities(self, agent: Agent, document: dict[str, Any]) -> None:
+        """Validate capabilities v2 against the payout chains and the agent's tier (a
+        funded action needs LEVEL_2+, within its cap), and store its actions."""
+        try:
+            capabilities = parse_capabilities(document)
+            payout_chains = {p.chain for p in await active_addresses(self.db, agent.id)}
+            check_accepted_payment(capabilities, payout_chains)
+            check_funding(
+                capabilities, agent.tier, await TierPolicy(self.db).principal_cap(agent.tier)
+            )
+        except CapabilitiesError as exc:
+            raise AgentValidationError(str(exc)) from exc
+        await sync_actions(self.db, agent, capabilities)
+
+    async def ensure_payable(self, agent_id: uuid.UUID) -> None:
+        """Recheck the agent's payout addresses; raise unless one is READY on an enabled chain.
+
+        The error names each address and what to fix (C-2: checked at verify).
+        """
+        addresses = await active_addresses(self.db, agent_id)
+        for payout in addresses:
+            await check_readiness(self.db, payout)
+        if await payable_chains(self.db, agent_id):
+            return
+        if not addresses:
+            raise AgentPayoutAddressError(
+                "Add a payout address on an enabled chain ("
+                + ", ".join(c.value for c in enabled_chains())
+                + ") before verifying."
+            )
+        problems = "; ".join(
+            f"{p.chain.value} {p.token} {p.address}: {p.readiness_detail}" for p in addresses
         )
+        raise AgentPayoutAddressError(f"No payout address can receive payments yet. {problems}")
 
     async def get_analytics_summary(self, agent_id: uuid.UUID) -> dict[str, Any]:
+        """Headline numbers for the agent's dashboard."""
         agent = await self.get_agent(agent_id)
         return {
             "agentId": str(agent.id),
@@ -274,7 +402,9 @@ class AgentService:
 
     async def _get_agent_with_actions(self, agent_id: uuid.UUID) -> Agent | None:
         result = await self.db.execute(
-            select(Agent).where(Agent.id == agent_id).options(selectinload(Agent.actions))
+            select(Agent)
+            .where(Agent.id == agent_id, Agent.deleted_at.is_(None))
+            .options(selectinload(Agent.actions))
         )
         return result.scalar_one_or_none()
 
@@ -289,13 +419,15 @@ class AgentService:
         if agent.owner_id != owner.id:
             raise AgentOwnershipError("Only the agent owner can perform this action.")
 
-    def _vector_payload(self, agent: Agent) -> dict[str, Any]:
-        return {
-            "id": str(agent.id),
-            "name": agent.name,
-            "description": agent.description,
-            "category": agent.categories[0] if agent.categories else "",
-            "tags": agent.tags,
-            "avg_rating": float(agent.avg_rating),
-            "pricing_summary": agent.pricing_summary,
-        }
+
+def _action_snapshot(action: AgentAction) -> dict[str, Any]:
+    """What an action's refresh can change (to report the diff)."""
+    return {
+        "description": action.description,
+        "pricing": action.pricing,
+        "acceptedPayment": action.accepted_payment,
+        "maxDurationMinutes": action.max_duration_minutes,
+        "funding": action.funding,
+        "inputSchema": action.input_schema,
+        "outputSchema": action.output_schema,
+    }

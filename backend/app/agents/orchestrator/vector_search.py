@@ -4,22 +4,29 @@ import asyncio
 import json
 from typing import Any
 
-import voyageai
 from loguru import logger
 
 from app.core.database import asyncpg_connection
+from app.llm.embeddings import BaseEmbeddingProvider, get_embedding_provider
+from app.payments.registry import enabled_chains
 from app.services.health_client import AgentHealthClient
 
 
 class VectorSearch:
-    def __init__(self) -> None:
-        self._vo: Any | None = None
+    """Embeddings (the configured `EMBEDDING_PROVIDER`) and semantic search over
+    `agent_embeddings`, filtered by cached health.
+    """
+
+    def __init__(self, embeddings: BaseEmbeddingProvider | None = None) -> None:
+        self._embeddings = embeddings
         self._health_client = AgentHealthClient()
 
-    def _client(self) -> Any:
-        if self._vo is None:
-            self._vo = getattr(voyageai, "AsyncClient")()
-        return self._vo
+    @property
+    def embeddings(self) -> BaseEmbeddingProvider:
+        """The embedding provider, built from settings on first use."""
+        if self._embeddings is None:
+            self._embeddings = get_embedding_provider()
+        return self._embeddings
 
     # ──────────────────────────────────────────
     # PUBLIC: Main search method
@@ -42,30 +49,20 @@ class VectorSearch:
             return []
 
     # ──────────────────────────────────────────
-    # PUBLIC: Index a new agent when listed
+    # PUBLIC: Document embedding (used by AgentIndexService)
     # ──────────────────────────────────────────
-    async def index_agent(self, agent: dict[str, Any]) -> str | None:
-        """Generate a document embedding and store it in the agent_embeddings table."""
-        try:
-            text_to_embed = f"{agent['name']}. {agent['description']}"
-            embedding = await self._embed_document(text_to_embed)
-            return await self._upsert_pgvector(
-                agent_id=agent["id"],
-                embedding=embedding,
-                metadata={
-                    "agent_id": agent["id"],
-                    "name": agent["name"],
-                    "description": agent["description"],
-                    "category": agent.get("category", ""),
-                    "tags": agent.get("tags", []),
-                    "rating": agent.get("avg_rating", 0.0),
-                    "pricing": agent.get("pricing_summary", {}),
-                    "status": "ACTIVE",
-                },
-            )
-        except Exception as e:
-            logger.error(f"Failed to index agent {agent['id']}: {e}")
-            return None
+    async def embed_document(self, text: str) -> list[float]:
+        """Embed an agent's text for indexing."""
+        return await self._embed_document(text)
+
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """Embed many agents' texts for indexing, batched by the provider."""
+        return await self.embeddings.embed_documents(texts)
+
+    @property
+    def embedding_model(self) -> str:
+        """The model current vectors are made with; search only compares these."""
+        return self.embeddings.model
 
     # ──────────────────────────────────────────
     # PRIVATE: Health filter
@@ -93,32 +90,16 @@ class VectorSearch:
         return [a for a, ok in zip(agents, results) if ok]
 
     # ──────────────────────────────────────────
-    # PUBLIC: Remove agent from index
-    # ──────────────────────────────────────────
-    async def remove_agent(self, agent_id: str) -> bool:
-        try:
-            async with asyncpg_connection() as conn:
-                await conn.execute(
-                    "DELETE FROM agent_embeddings WHERE agent_id = $1",
-                    agent_id,
-                )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to remove agent {agent_id} from index: {e}")
-            return False
-
-    # ──────────────────────────────────────────
-    # PRIVATE: Embeddings via Voyage AI
+    # PRIVATE: Embeddings
     # ──────────────────────────────────────────
     async def _embed(self, text: str) -> list[float]:
-        """Embed a search query (input_type='query')."""
-        result = await self._client().embed(texts=[text], model="voyage-3", input_type="query")
-        return [float(x) for x in result.embeddings[0]]
+        """Embed a search query."""
+        return await self.embeddings.embed_query(text)
 
     async def _embed_document(self, text: str) -> list[float]:
-        """Embed a document for indexing (input_type='document')."""
-        result = await self._client().embed(texts=[text], model="voyage-3", input_type="document")
-        return [float(x) for x in result.embeddings[0]]
+        """Embed a document for indexing."""
+        (vector,) = await self.embeddings.embed_documents([text])
+        return vector
 
     # ──────────────────────────────────────────
     # PRIVATE: pgvector search
@@ -129,10 +110,22 @@ class VectorSearch:
         top_k: int,
         filters: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        # $1 = embedding, $2 = top_k; extra filter params start at $3
-        filter_clause = "WHERE ae.status = 'ACTIVE'"
-        params: list[Any] = [str(embedding), top_k]
-        param_idx = 3
+        # $1 = embedding, $2 = top_k, $3 = embedding model, $4 = enabled chains; extra
+        # filter params start at $5. Only vectors from the current model are comparable
+        # (D-28), and only agents payable on an enabled chain are listed (D-45).
+        filter_clause = (
+            "WHERE ae.status = 'ACTIVE' AND ae.embedding_model = $3 "
+            "AND EXISTS (SELECT 1 FROM agent_payout_addresses p WHERE p.agent_id = ae.agent_id "
+            "AND p.replaced_at IS NULL AND p.readiness_status = 'READY' "
+            "AND p.chain::text = ANY($4::text[]))"
+        )
+        params: list[Any] = [
+            str(embedding),
+            top_k,
+            self.embedding_model,
+            [c.value for c in enabled_chains()],
+        ]
+        param_idx = 5
 
         if filters:
             if filters.get("category"):
@@ -153,7 +146,13 @@ class VectorSearch:
                 ae.tags,
                 ae.rating,
                 ae.pricing,
-                1 - (ae.embedding <=> $1::vector) AS similarity_score
+                1 - (ae.embedding <=> $1::vector) AS similarity_score,
+                ARRAY(
+                    SELECT DISTINCT p.chain::text FROM agent_payout_addresses p
+                    WHERE p.agent_id = ae.agent_id AND p.replaced_at IS NULL
+                      AND p.readiness_status = 'READY' AND p.chain::text = ANY($4::text[])
+                    ORDER BY 1
+                ) AS payable_chains
             FROM agent_embeddings ae
             {filter_clause}
             ORDER BY ae.embedding <=> $1::vector
@@ -176,46 +175,7 @@ class VectorSearch:
                 if isinstance(row["pricing"], str)
                 else row["pricing"],
                 "similarity_score": float(row["similarity_score"]),
+                "payable_chains": list(row["payable_chains"] or []),
             }
             for row in rows
         ]
-
-    # ──────────────────────────────────────────
-    # PRIVATE: pgvector upsert
-    # ──────────────────────────────────────────
-    async def _upsert_pgvector(
-        self,
-        agent_id: str,
-        embedding: list[float],
-        metadata: dict[str, Any],
-    ) -> str:
-        async with asyncpg_connection() as conn:
-            await conn.execute(
-                """
-                INSERT INTO agent_embeddings (
-                    agent_id, name, description, category,
-                    tags, rating, pricing, status, embedding
-                )
-                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::vector)
-                ON CONFLICT (agent_id) DO UPDATE SET
-                    name        = EXCLUDED.name,
-                    description = EXCLUDED.description,
-                    category    = EXCLUDED.category,
-                    tags        = EXCLUDED.tags,
-                    rating      = EXCLUDED.rating,
-                    pricing     = EXCLUDED.pricing,
-                    status      = EXCLUDED.status,
-                    embedding   = EXCLUDED.embedding,
-                    updated_at  = NOW()
-                """,
-                agent_id,
-                metadata["name"],
-                metadata["description"],
-                metadata["category"],
-                metadata["tags"],
-                metadata["rating"],
-                json.dumps(metadata["pricing"]),
-                metadata["status"],
-                str(embedding),
-            )
-        return agent_id

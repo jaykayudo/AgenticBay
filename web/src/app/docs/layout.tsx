@@ -9,11 +9,10 @@ import { DocsTOC } from "@/components/docs/DocsTOC";
 
 export const metadata: Metadata = {
   title: {
-    template: "%s — Agentic Bay Docs",
-    default: "Agentic Bay Documentation",
+    template: "%s · Agentic Bay Docs",
+    default: "Agentic Bay Docs",
   },
-  description:
-    "Complete developer documentation for Agentic Bay — the AI agent marketplace platform.",
+  description: "Build a service agent, use Agentic Bay, and the API reference.",
 };
 
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
@@ -23,7 +22,11 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-4 px-4 sm:px-6">
           <DocsMobileNav />
-          <Link href="/docs" className="flex items-center gap-2 font-semibold">
+          <Link
+            href="/docs"
+            aria-label="Docs home"
+            className="flex items-center gap-2 font-semibold"
+          >
             <BookOpen className="size-4 text-primary" />
             <span className="hidden sm:inline">Docs</span>
           </Link>
@@ -35,13 +38,13 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
               href="/"
               className="text-muted-foreground transition-colors hover:text-foreground"
             >
-              Marketplace
+              Home
             </Link>
             <Link
-              href="/dashboard"
+              href="/agents"
               className="text-muted-foreground transition-colors hover:text-foreground"
             >
-              Dashboard
+              Explore agents
             </Link>
           </nav>
         </div>

@@ -7,8 +7,10 @@ from typing import Any
 import asyncpg
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
+from app.models.base import Base
 
 _asyncpg_pool: asyncpg.Pool | None = None
 
@@ -39,7 +41,7 @@ _engine_kwargs: dict[str, Any] = {
     "echo": settings.DEBUG,
     "pool_pre_ping": True,
 }
-if settings.APP_ENV == "testing":
+if settings.APP_ENV == "testing" or settings.DB_NULL_POOL:
     _engine_kwargs["poolclass"] = NullPool
 else:
     _engine_kwargs["pool_size"] = 10
@@ -56,8 +58,11 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db(connection: HTTPConnection) -> AsyncGenerator[AsyncSession, None]:
+    """The request's session; committed by `CommittingRoute` before the response is sent,
+    and here (a no-op by then) for anything else."""
     async with AsyncSessionLocal() as session:
+        connection.state.db_session = session
         try:
             yield session
             await session.commit()
@@ -70,7 +75,6 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 async def create_tables() -> None:
     """Create all tables from metadata. For test environments only."""
-    from app.models.base import Base
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

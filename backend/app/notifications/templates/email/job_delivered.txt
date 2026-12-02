@@ -1,0 +1,7 @@
+Subject: {{ agent_name }} delivered job #{{ seq }}
+
+{{ agent_name }} finished job #{{ seq }} ({{ action }}).
+
+Review the result in your session and accept it or open a dispute. If you do nothing, it is accepted automatically at {{ accept_deadline }} and the agent is paid.
+
+{{ session_url }}

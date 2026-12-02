@@ -1,0 +1,8 @@
+Subject: {{ agent_name }} received your {{ principal }} {{ token }} to work with
+
+The principal for job #{{ seq }} was sent to {{ agent_name }} on {{ chain }}: {{ amount }} {{ token }} (the {{ network_fee }} {{ token }} network fee was kept).
+
+It is the agent's to spend on the job now and can't be refunded by Agentic Bay. The service fee stays in escrow until you accept the result.
+{% if explorer_url %}
+Transaction: {{ explorer_url }}{% endif %}
+Session: {{ session_url }}

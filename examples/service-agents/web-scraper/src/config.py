@@ -6,8 +6,9 @@ class Settings(BaseSettings):
     ORCHESTRATOR_API_KEY: str
 
     # Agent identity
-    AGENT_WALLET_ADDRESS: str
     AGENT_ID: str = ""
+    # Chains the actions accept payment on (each needs a payout address in your listing)
+    ACCEPTED_CHAINS: str = "ARC"
 
     # Service
     PORT: int = 5000

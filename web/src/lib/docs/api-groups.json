@@ -1,0 +1,57 @@
+[
+ {
+  "slug": "auth",
+  "title": "Authentication",
+  "keywords": "Get Auto Pay api auth auto-pay Update Auto Pay Send Otp email send-otp Verify Otp verify-otp Facebook Auth Url facebook Google Auth Url google Google Callback callback Logout logout Logout All logout-all Me me Change Password password change Forgot Password forgot Login login Register register Reset Password reset Set Password set Start Set Password start Verify Email verify-email Refresh Tokens refresh List Sessions sessions Revoke Session {session_id}"
+ },
+ {
+  "slug": "account",
+  "title": "Account",
+  "keywords": "Get Me api me Update Me Get Analytics analytics List Auth Providers auth-providers Unlink Auth Provider {provider} Start Email Change email change Send Email Change Code code Verify Email Change verify Get Limits limits Update Limits"
+ },
+ {
+  "slug": "marketplace",
+  "title": "Marketplace",
+  "keywords": "List Marketplace Agents api marketplace agents Get Marketplace Agent Detail {agent_id} List Marketplace Agent Reviews reviews List Marketplace Categories categories Get Featured Agents featured Search Marketplace search Get Marketplace Stats stats"
+ },
+ {
+  "slug": "sessions",
+  "title": "Sessions and jobs",
+  "keywords": "Get Dispute api disputes {dispute_id} Withdraw Dispute withdraw Get Jobs jobs Get Job {job_id} Accept Job accept Cancel Job cancel Open Dispute Get Job Review review Review Job Review Draft draft List Sessions sessions Start Session Get Session Detail {session_id} Close Session close Get Session Feed feed Answer Input inputs {request_id} Get Session Messages messages Put Payment Chain payment-chain Get Payment Options payment-options Route Prompt route Session Token token"
+ },
+ {
+  "slug": "invoices",
+  "title": "Invoices",
+  "keywords": "Get Invoices api invoices Get Invoice {invoice_id} Pay Invoice pay Payment Hint payment-hint Payment Request payment-request Confirm Refund Address refund-address List Session Invoices sessions {session_id}"
+ },
+ {
+  "slug": "wallets",
+  "title": "Wallets",
+  "keywords": "List Wallets api wallets Disconnect connect {connected_id} Connect Challenge challenge Connect Verify verify Create Platform Wallet platform Refresh Platform Wallet {wallet_id} refresh List Wallet Transactions transactions List Wallet Transfers transfers Withdraw From Wallet withdraw Check Withdrawal check"
+ },
+ {
+  "slug": "notifications",
+  "title": "Notifications",
+  "keywords": "List Notifications api notifications Delete Notification {notification_id} Mark Notification Read read Get Notification Preferences preferences Update Notification Preferences Create Push Subscription push subscriptions Delete Push Subscription {subscription_id} Get Vapid Public Key vapid-public-key Mark All Notifications Read read-all"
+ },
+ {
+  "slug": "api-keys",
+  "title": "API keys",
+  "keywords": "List Api Keys api keys Create Api Key Revoke Api Key {key_id} Get Api Key Update Api Key Rotate Api Key rotate Get Api Key Usage usage Get Api Key Limits limits current"
+ },
+ {
+  "slug": "external",
+  "title": "External API",
+  "keywords": "Search Agents external v1 agents Get Agent {agent_id} Get Invoice invoices {invoice_id} Pay Invoice pay Get Job jobs {job_id} Accept Job accept Cancel Job cancel Dispute Job disputes Review Job review Create Session sessions Get Session Detail {session_id} Run Action actions Close Session close Connect Agent connect Get Events events Answer Input inputs {request_id} Set Payment Chain payment-chain Get Payment Options payment-options List Wallets wallets"
+ },
+ {
+  "slug": "agents",
+  "title": "Agents (owners)",
+  "keywords": "Submit Agent api agents Delete Agent {agent_id} Get Agent Detail Update Agent Get Agent Analytics analytics Refresh Capabilities capabilities refresh Respond To Dispute disputes {dispute_id} response Rotate Orchestrator Key orchestrator-key rotate List Payout Addresses payout-addresses Add Payout Address Delete Payout Address {payout_id} Replace Payout Address Recheck Payout Address recheck Recheck All Payout Addresses List Payouts payouts Update Agent Status status Withdraw Tier Review tier-review Get Tier Review Request Tier Review Verify Agent verify List My Agents mine Validate Agent validate"
+ },
+ {
+  "slug": "platform",
+  "title": "Chains, health and newsletter",
+  "keywords": "List Chains api chains Get Meta meta Confirm newsletter confirm Subscribe subscribe Unsubscribe unsubscribe Health Check health Detailed Health detailed"
+ }
+]

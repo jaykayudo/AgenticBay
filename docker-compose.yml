@@ -10,11 +10,13 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: agentic_bay
+      POSTGRES_DB: agentic_bay_local
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Creates the other per-mode databases on first start (D-59)
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
@@ -36,6 +38,26 @@ services:
       timeout: 5s
       retries: 5
 
+  stellar:
+    # A private Stellar network (Horizon + friendbot) for LOCAL with real Stellar
+    # (Phase 11a): `docker compose --profile stellar up -d stellar`, then set
+    # STELLAR_LOCAL_HORIZON=true and run `uv run python -m app.cli stellar bootstrap-local`.
+    # From the host Horizon is http://localhost:8000; from other containers set
+    # STELLAR_HORIZON_URL=http://stellar:8000. The network starts empty on every restart.
+    profiles:
+      - stellar
+    image: stellar/quickstart:latest
+    container_name: agentic_bay_stellar
+    restart: unless-stopped
+    command: --local --enable core,horizon
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/ | grep -q core_latest_ledger"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
   # ── Application ───────────────────────────────────────────────────────────────
 
   backend:
@@ -46,11 +68,15 @@ services:
     restart: unless-stopped
     env_file:
       - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
     environment:
-      # These override whatever is in backend/.env for docker-internal networking
-      REDIS_URL: redis://redis:6379/0
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay}
-      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay}
+      # MODE (local | demo | testnet) picks the database and Redis index; `make up MODE=demo`.
+      # These override backend/.env for docker-internal networking.
+      ENV_MODE: ${MODE:-local}
+      REDIS_URL: redis://redis:6379/${REDIS_DB:-0}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
+      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
     ports:
       - "8000:8000"
     depends_on:
@@ -59,11 +85,117 @@ services:
     volumes:
       - ./backend:/app
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 15s
+
+  # ── Background work (D-27): worker, beat (exactly one), Flower (internal only) ──
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentic_bay_worker
+    restart: unless-stopped
+    command: celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO
+    env_file:
+      - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
+    environment: &backend-runtime-env
+      ENV_MODE: ${MODE:-local}
+      REDIS_URL: redis://redis:6379/${REDIS_DB:-0}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
+      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  beat:
+    # Run exactly one beat per deployment: a second one would enqueue every task twice.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentic_bay_beat
+    restart: unless-stopped
+    command: celery -A app.worker beat --loglevel=INFO -s /tmp/celerybeat-schedule
+    env_file:
+      - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
+    environment: *backend-runtime-env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  indexers:
+    # Watches our escrow addresses on every enabled chain and stores each deposit once
+    # (D-51). Must run wherever invoices are created; a stale heartbeat alerts admins.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentic_bay_indexers
+    restart: unless-stopped
+    command: python -m app.indexers
+    stop_signal: SIGTERM
+    env_file:
+      - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
+    environment: *backend-runtime-env
+    depends_on:
+      postgres:
+        # Only when the local-db profile runs it; otherwise DATABASE_URL points elsewhere.
+        condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  flower:
+    # Internal network only: no published port. Admin access goes through the reverse
+    # proxy with admin auth from Phase 3 (D-55). Basic auth is required meanwhile.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentic_bay_flower
+    restart: unless-stopped
+    command: >-
+      sh -c 'test -n "$$FLOWER_BASIC_AUTH" || { echo "FLOWER_BASIC_AUTH (user:password) is required"; exit 1; };
+      exec celery -A app.worker flower --port=5555 --url_prefix=admin/flower --basic_auth="$$FLOWER_BASIC_AUTH"'
+    env_file:
+      - ./backend/.env
+      - path: ./backend/.env.${MODE:-local}
+        required: false
+    environment:
+      <<: *backend-runtime-env
+      FLOWER_BASIC_AUTH: ${FLOWER_BASIC_AUTH:-}
+    expose:
+      - "5555"
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -u \"$$FLOWER_BASIC_AUTH\" http://localhost:5555/admin/flower/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   web:
     build:
@@ -112,13 +244,13 @@ services:
       retries: 3
       start_period: 10s
 
-  research-agent:
+  research:
     profiles:
       - agents
     build:
       context: ./examples/service-agents/research
       dockerfile: Dockerfile
-    container_name: agentic_bay_research_agent
+    container_name: agentic_bay_research
     restart: unless-stopped
     env_file:
       - path: ./examples/service-agents/research/.env

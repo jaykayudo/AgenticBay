@@ -7,9 +7,12 @@ from pydantic import BaseModel
 
 
 class AgentState(StrEnum):
+    """Where the user agent is in a job: idle, searching, connecting, active and so on."""
+
     IDLE = "IDLE"
     SEARCHING = "SEARCHING"
     CONNECTING = "CONNECTING"
+    CONNECTED = "CONNECTED"
     ACTIVE = "ACTIVE"
     AWAITING_PAYMENT = "AWAITING_PAYMENT"
     AWAITING_USER = "AWAITING_USER"
@@ -22,9 +25,3 @@ class FrontendMessage(BaseModel):
 
     type: str
     data: dict[str, Any] = {}
-
-
-class AutoPaySettings(BaseModel):
-    auto_pay_enabled: bool
-    auto_pay_max_per_job: float
-    auto_pay_max_per_day: float

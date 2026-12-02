@@ -1,0 +1,3 @@
+<p>A deposit no invoice claims arrived.</p>
+<ul><li>Chain: {{ chain }}</li><li>Amount: {{ amount }} {{ token }}</li><li>To: {{ to_address }}{% if to_ref %} (ref {{ to_ref }}){% endif %}</li><li>From: {{ from_address }}</li><li>Transaction: {{ tx_hash }}</li></ul>
+<p><a href="{{ admin_url }}">Attach it to an invoice or resolve it</a></p>

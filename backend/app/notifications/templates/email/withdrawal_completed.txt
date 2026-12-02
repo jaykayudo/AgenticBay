@@ -1,0 +1,5 @@
+Subject: Withdrawal of {{ amount }} {{ token }} confirmed
+
+{{ amount }} {{ token }} was sent to {{ to_address }} on {{ chain }}.
+
+{{ explorer_url }}

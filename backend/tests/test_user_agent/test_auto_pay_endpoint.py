@@ -21,7 +21,10 @@ os.environ.setdefault(
 )
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 
+from decimal import Decimal
+
 from app.api.dependencies.auth import get_current_user
+from app.api.deps import get_session
 from app.main import app
 from app.models.users import User, UserRole, UserStatus
 
@@ -76,8 +79,6 @@ def test_patch_auto_pay_updates_settings() -> None:
     async def fake_db():
         return FakeDB()
 
-    from app.api.deps import get_session
-
     app.dependency_overrides[get_current_user] = fake_user
     app.dependency_overrides[get_session] = fake_db
 
@@ -95,7 +96,6 @@ def test_patch_auto_pay_updates_settings() -> None:
 
 
 def test_get_auto_pay_returns_current_settings() -> None:
-    from decimal import Decimal
 
     user = _make_user(auto_pay_enabled=True)
     user.auto_pay_max_per_job = Decimal("3.5")  # type: ignore[attr-defined]

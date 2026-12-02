@@ -1,0 +1,5 @@
+Subject: {{ agent_name }} was paid {{ amount }} {{ token }}
+
+The payout for job #{{ seq }} was sent to {{ to_address }} on {{ chain }}.
+{% if explorer_url %}
+Transaction: {{ explorer_url }}{% endif %}

@@ -49,15 +49,19 @@ async def test_create_and_list_api_keys(db_session: AsyncSession) -> None:
             headers={"Authorization": f"Bearer {token}"},
             json={
                 "name": "Production Backend",
-                "environment": "PRODUCTION",
-                "permissions": ["search", "hire"],
+                "scopes": ["agents:read", "sessions:write"],
+                "spend_limit_per_job": "2.5",
+                "allowed_chains": ["STELLAR"],
             },
         )
         listed = await client.get("/api/keys", headers={"Authorization": f"Bearer {token}"})
 
     assert created.status_code == 201
     created_body = created.json()
-    assert created_body["key"].startswith("mk_live_")
+    assert created_body["key"].startswith("ab_local_")
+    assert created_body["scopes"] == ["agents:read", "sessions:write"]
+    assert created_body["spend_limit_per_job"] == "2.500000"
+    assert created_body["network_mode"] == "LOCAL"
     assert created_body["key_prefix"] == created_body["key"][:16]
     assert "key_hash" not in created_body
 

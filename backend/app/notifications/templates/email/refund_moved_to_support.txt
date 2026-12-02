@@ -1,0 +1,5 @@
+Subject: Your refund of {{ amount }} {{ token }} is with support
+
+No refund address was given in time, so your refund of {{ amount }} {{ token }} for job #{{ seq }} is kept safe for you by support. It is still yours.
+
+To receive it, contact support ({{ support_url }}) with invoice {{ invoice_id }} and a {{ chain }} address.

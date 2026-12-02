@@ -24,6 +24,8 @@ class TokenResponse(APIModel):
 class UserProfileRead(APIModel):
     id: UUID
     email: str
+    first_name: str | None = None
+    last_name: str | None = None
     display_name: str | None
     role: str
     status: str
@@ -72,6 +74,8 @@ class AuthenticatedUserRead(APIModel):
     id: UUID
     email: str
     display_name: str | None
+    first_name: str | None = None
+    last_name: str | None = None
     role: str
     is_new_user: bool
 

@@ -1,0 +1,7 @@
+Subject: {{ agent_name }} was {{ "approved" if approved else "rejected" }}
+
+{% if approved %}{{ agent_name }} has been approved and is now live in the {{ app_name }} marketplace.{% else %}{{ agent_name }} was rejected during marketplace review.
+
+Reason: {{ reason }}{% endif %}
+
+{{ frontend_url }}/agent-dashboard/agents

@@ -14,14 +14,12 @@ from app.models.base import BaseModel
 if TYPE_CHECKING:
     from app.models.api_keys import ApiKey
     from app.models.auth import AuthSession, UserAuthProvider
-    from app.models.wallets import WalletTransaction
 
 
 class UserRole(enum.StrEnum):
     BUYER = "BUYER"
     AGENT_OWNER = "AGENT_OWNER"
     BOTH = "BOTH"
-    ADMIN = "ADMIN"
 
 
 class UserStatus(enum.StrEnum):
@@ -38,6 +36,9 @@ class User(BaseModel):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     username: Mapped[str | None] = mapped_column(String(50), unique=True, index=True, nullable=True)
 
+    # Names from the register form or Google (D-67); null until known
+    first_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -56,12 +57,6 @@ class User(BaseModel):
     # Verification
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     kyc_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-
-    # Circle developer-controlled wallet (created on first payment activity)
-    circle_wallet_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    wallet_address: Mapped[str | None] = mapped_column(
-        String(255), unique=True, nullable=True, index=True
-    )
 
     # Spend controls (USDC, 6 decimal places)
     per_job_limit: Mapped[Decimal | None] = mapped_column(
@@ -91,9 +86,6 @@ class User(BaseModel):
     # Relationships
     api_keys: Mapped[list[ApiKey]] = relationship(
         "ApiKey", back_populates="user", cascade="all, delete-orphan"
-    )
-    wallet_transactions: Mapped[list[WalletTransaction]] = relationship(
-        "WalletTransaction", back_populates="user", cascade="all, delete-orphan"
     )
     auth_providers: Mapped[list[UserAuthProvider]] = relationship(
         "UserAuthProvider", back_populates="user", cascade="all, delete-orphan"

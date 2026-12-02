@@ -1,0 +1,5 @@
+Subject: Confirm a payment of {{ amount }} {{ token }}
+
+Your assistant wants to pay {{ amount }} {{ token }} to {{ agent_name }} for job #{{ seq }} from your {{ chain }} wallet. It's above your limits, so it needs your confirmation:
+
+{{ session_url }}

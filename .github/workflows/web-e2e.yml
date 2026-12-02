@@ -1,0 +1,121 @@
+name: Web E2E
+
+# Nightly, on demand, and on pull requests labelled `e2e`.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+
+jobs:
+  e2e:
+    name: Playwright (local backend)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: agentic_bay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NETWORK_MODE: LOCAL
+      APP_ENV: development
+      SECRET_KEY: e2e-secret
+      JWT_SECRET: e2e-jwt-secret
+      ADMIN_JWT_SECRET: e2e-admin-secret-at-least-32-characters-long
+      # 32 zero bytes: test-only master key for the agents' stored secrets
+      KEY_MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/agentic_bay
+      DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgres@localhost:5432/agentic_bay
+      REDIS_URL: redis://localhost:6379/0
+      USE_CONSOLE_DELIVERY: "true"
+      PASSWORD_BREACH_CHECK_ENABLED: "false"
+      FRONTEND_URL: http://localhost:3000
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Start the backend (API and worker, console email)
+        working-directory: backend
+        run: |
+          uv sync --dev --all-extras
+          uv run alembic upgrade head
+          uv run python -m app.cli demo seed-marketplace
+          # Simulated deposits confirm at once so the session spec doesn't wait.
+          uv run python -m app.cli settings set sim.confirm_delay_seconds 0 --reason e2e
+          # Platform FEES and GAS wallets (GAS funded from the simulated faucet) for payouts
+          for chain in ARC SOLANA STELLAR; do
+            uv run python -m app.cli wallets bootstrap-platform --chain "$chain"
+          done
+          nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          nohup uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO > "$RUNNER_TEMP/worker.log" 2>&1 &
+          # Beat: settlement, outbox retries and simulated confirmations on their schedule
+          nohup uv run celery -A app.worker beat --loglevel=INFO --schedule "$RUNNER_TEMP/celerybeat" > "$RUNNER_TEMP/beat.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 1; done
+
+      - name: Install the document-summarizer example (the owner spec runs it)
+        working-directory: examples/service-agents/document-summarizer
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python -r requirements.txt
+
+      - name: Install web dependencies and Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright
+        working-directory: web
+        env:
+          E2E_BACKEND: "1"
+          E2E_API_URL: http://localhost:8000
+          E2E_MAIL_LOG: ${{ runner.temp }}/api.log,${{ runner.temp }}/worker.log
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+        run: npm run test:e2e
+
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+            ${{ runner.temp }}/*.log

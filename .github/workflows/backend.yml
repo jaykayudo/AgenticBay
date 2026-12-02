@@ -39,6 +39,9 @@ jobs:
       - name: Run ruff lint
         run: uv run ruff check .
 
+      - name: Check import contracts
+        run: uv run lint-imports
+
   format:
     name: Format
     runs-on: ubuntu-latest
@@ -144,3 +147,57 @@ jobs:
         with:
           files: backend/coverage.xml
           flags: backend
+
+  integration:
+    name: Integration (Postgres + Redis)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: agentic_bay_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/agentic_bay_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+      SECRET_KEY: ci-integration-secret-key
+      JWT_SECRET: ci-integration-jwt-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: uv sync --dev --all-extras
+
+      # The suite migrates the test database to head itself, then runs down and up again.
+      - name: Run integration tests
+        run: uv run pytest tests_integration -v

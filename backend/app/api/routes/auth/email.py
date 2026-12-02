@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.otp_store import OTPError, OTPStore
-from app.auth.providers.email_otp import (
-    CircleWalletService,
-    EmailDelivery,
-    EmailOTPProvider,
-)
+from app.auth.providers.email_otp import EmailOTPProvider
 from app.auth.rate_limiter import OTPSendRateLimiter, OTPSendRateLimitError
-from app.core.config import settings
 from app.core.redis import get_redis
 from app.schemas.auth import (
     AuthenticatedUserRead,
@@ -22,9 +18,8 @@ from app.schemas.auth import (
     VerifyOTPRequest,
     VerifyOTPResponse,
 )
-from app.services.email_service import ResendEmailDelivery
 
-router = APIRouter(prefix="/auth/email", tags=["auth"])
+router = APIRouter(route_class=CommittingRoute, prefix="/auth/email", tags=["auth"])
 
 
 def _request_metadata(request: Request) -> tuple[str | None, str | None]:
@@ -38,28 +33,14 @@ def _request_metadata(request: Request) -> tuple[str | None, str | None]:
     return request.headers.get("user-agent"), ip_address
 
 
-def get_email_delivery() -> EmailDelivery:
-    if settings.RESEND_API_KEY:
-        return ResendEmailDelivery()
-    return EmailDelivery()
-
-
-def get_circle_wallet_service() -> CircleWalletService:
-    return CircleWalletService()
-
-
 async def get_email_otp_provider(
     db: AsyncSession = Depends(get_session),
-    email_delivery: EmailDelivery = Depends(get_email_delivery),
-    circle_wallet_service: CircleWalletService = Depends(get_circle_wallet_service),
 ) -> EmailOTPProvider:
     redis = await get_redis()
     return EmailOTPProvider(
         db=db,
         otp_store=OTPStore(redis),
         rate_limiter=OTPSendRateLimiter(redis),
-        email_delivery=email_delivery,
-        circle_wallet_service=circle_wallet_service,
     )
 
 
@@ -94,7 +75,6 @@ async def send_otp(
 @router.post("/verify-otp", response_model=VerifyOTPResponse)
 async def verify_otp(
     payload: VerifyOTPRequest,
-    background_tasks: BackgroundTasks,
     request: Request,
     provider: EmailOTPProvider = Depends(get_email_otp_provider),
 ) -> VerifyOTPResponse:
@@ -106,7 +86,6 @@ async def verify_otp(
             code=payload.code,
             device_info=device_info,
             ip_address=ip_address,
-            background_tasks=background_tasks,
         )
     except OTPError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
@@ -120,6 +99,8 @@ async def verify_otp(
             id=result.user.id,
             email=result.user.email,
             display_name=result.user.display_name,
+            first_name=result.user.first_name,
+            last_name=result.user.last_name,
             role=result.user.role,
             is_new_user=result.is_new_user,
         ),

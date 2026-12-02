@@ -1,179 +1,110 @@
+"""Payment messages in the platform user agent (protocol v2, Phase 7).
+
+The user pays from their own wallet; the orchestrator confirms the payment when
+the deposit arrives. The user agent shows each payment message to the user and
+tells the LLM; it never reports a payment itself.
 """
-Payment flow tests:
-  - Auto-pay enabled path (PAYMENT_SUCCESSFUL sent without user confirmation)
-  - Auto-pay disabled path (modal shown, user confirms)
-  - Auto-pay amount exceeds limit (falls back to confirmation)
-"""
+
+from typing import Any
 
 import pytest
 
-from app.agents.user_agent.types import AutoPaySettings
-from tests.test_user_agent.conftest import (
-    _llm_response,
-    _tool_use_block,
-    build_agent,
-)
+from app.agents.user_agent.types import AgentState
+from tests.test_user_agent.conftest import _llm_response, build_agent, user_texts
+from tests.test_user_agent.test_happy_path import PAYMENT_REQUIRED
 
-_PAYMENT_MSG = {
-    "type": "PAYMENT",
-    "data": {
-        "amount": 0.5,
-        "description": "Summarization",
-        "payment_info": {
-            "invoice_id": "inv-99",
-            "invoice_wallet": "0xESCROW",
-            "blockchain": "ARC-TESTNET",
-        },
-    },
-}
+_DONE = _llm_response(["Noted."], stop_reason="end_turn")
+
+
+async def _context_after(message: dict[str, Any]) -> tuple[str, list[dict[str, Any]], Any]:
+    agent, user_ws, orch = build_agent([_DONE])
+    await agent.handle_orchestrator_message(message)
+    text = " ".join(user_texts(await agent.memory.get_messages_for_llm()))
+    return text, user_ws.messages, (agent, orch)
 
 
 @pytest.mark.asyncio
-async def test_auto_pay_enabled_sends_payment_successful_directly() -> None:
-    """With auto_pay on and amount within limit, LLM should call send_orchestrator_message(PAYMENT_SUCCESSFUL)."""
-    auto_pay = AutoPaySettings(
-        auto_pay_enabled=True,
-        auto_pay_max_per_job=10.0,
-        auto_pay_max_per_day=100.0,
-    )
+async def test_payment_required_shows_the_invoice_and_explains_how_to_pay() -> None:
+    text, shown, (agent, orch) = await _context_after(PAYMENT_REQUIRED)
 
-    responses = [
-        _llm_response(
-            [
-                _tool_use_block(
-                    "send_orchestrator_message",
-                    {"message_type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": "inv-99"}},
-                    "tu_1",
-                ),
-            ]
-        ),
-    ]
-
-    agent, fake_user_ws, fake_orch_ws = build_agent(responses, auto_pay=auto_pay)
-    await agent.handle_orchestrator_message(_PAYMENT_MSG)
-
-    # Confirm the LLM received context saying auto_pay is enabled
-    memory_msgs = await agent.memory.get_messages_for_llm()
-    context_text = " ".join(m["content"] for m in memory_msgs if isinstance(m.get("content"), str))
-    assert "auto_pay enabled" in context_text
-
-    # No confirmation modal should have been shown
-    modals = fake_user_ws.of_type("PAYMENT_CONFIRMATION_MODAL")
-    assert len(modals) == 0
-
-
-@pytest.mark.asyncio
-async def test_auto_pay_disabled_shows_confirmation_modal() -> None:
-    """With auto_pay off, the LLM should call request_payment_confirmation."""
-    auto_pay = AutoPaySettings(
-        auto_pay_enabled=False,
-        auto_pay_max_per_job=0,
-        auto_pay_max_per_day=0,
-    )
-
-    responses = [
-        _llm_response(
-            [
-                _tool_use_block(
-                    "request_payment_confirmation",
-                    {
-                        "invoice_id": "inv-99",
-                        "amount": 0.5,
-                        "description": "Summarization",
-                        "escrow_wallet": "0xESCROW",
-                    },
-                    "tu_1",
-                ),
-            ]
-        ),
-    ]
-
-    agent, fake_user_ws, _ = build_agent(responses, auto_pay=auto_pay)
-    await agent.handle_orchestrator_message(_PAYMENT_MSG)
-
-    modals = fake_user_ws.of_type("PAYMENT_CONFIRMATION_MODAL")
-    assert len(modals) == 1
-    assert modals[0]["data"]["invoice_id"] == "inv-99"
-    assert modals[0]["data"]["amount"] == 0.5
-    assert modals[0]["data"]["requires_response"] is True
-
-    from app.agents.user_agent.types import AgentState
-
+    assert shown[0] == PAYMENT_REQUIRED, "the card goes to the user as is"
+    assert "0.5 USDC on ARC" in text and "0xABC" in text
+    assert "confirmed automatically" in text
     assert agent.state == AgentState.AWAITING_USER
+    assert orch.sent == [], "nothing is reported to the orchestrator"
 
 
 @pytest.mark.asyncio
-async def test_auto_pay_amount_exceeds_limit_shows_modal() -> None:
-    """Amount (5 USDC) above per-job limit (2 USDC) → context should say limit exceeded."""
-    auto_pay = AutoPaySettings(
-        auto_pay_enabled=True,
-        auto_pay_max_per_job=2.0,
-        auto_pay_max_per_day=100.0,
-    )
-    high_payment_msg = {
-        "type": "PAYMENT",
+async def test_a_reference_is_part_of_the_instructions() -> None:
+    message = {
+        "type": "PAYMENT_REQUIRED",
         "data": {
-            "amount": 5.0,
-            "description": "Expensive op",
-            "payment_info": {
-                "invoice_id": "inv-big",
-                "invoice_wallet": "0xESCROW",
-                "blockchain": "ARC-TESTNET",
-            },
+            **PAYMENT_REQUIRED["data"],
+            "chain": "STELLAR",
+            "deposit_target": {"address": "GA", "to_ref": "42"},
         },
     }
-
-    responses = [
-        _llm_response(
-            [
-                _tool_use_block(
-                    "request_payment_confirmation",
-                    {
-                        "invoice_id": "inv-big",
-                        "amount": 5.0,
-                        "description": "Expensive op",
-                        "escrow_wallet": "0xESCROW",
-                    },
-                    "tu_1",
-                ),
-            ]
-        ),
-    ]
-
-    agent, _, _ = build_agent(responses, auto_pay=auto_pay)
-    await agent.handle_orchestrator_message(high_payment_msg)
-
-    memory_msgs = await agent.memory.get_messages_for_llm()
-    context_text = " ".join(m["content"] for m in memory_msgs if isinstance(m.get("content"), str))
-    # Context should tell LLM the amount exceeds the limit
-    assert "exceeds" in context_text or "limit" in context_text
+    text, _, _ = await _context_after(message)
+    assert "memo/reference 42" in text
 
 
 @pytest.mark.asyncio
-async def test_user_modal_response_triggers_llm_turn() -> None:
-    """MODAL_RESPONSE from user restores ACTIVE state and triggers LLM."""
-    responses = [
-        _llm_response(
-            [
-                _tool_use_block(
-                    "send_orchestrator_message",
-                    {"message_type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": "inv-99"}},
-                    "tu_1",
-                ),
-                _tool_use_block("close_session", {"final_result": "paid", "success": True}, "tu_2"),
-            ]
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            {"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-1", "job_id": "job-1"}},
+            "arrived",
         ),
-    ]
+        (
+            {
+                "type": "INVOICE_PARTIALLY_PAID",
+                "data": {
+                    "invoice_id": "inv-1",
+                    "received": "0.2",
+                    "remaining": "0.3",
+                    "token": "USDC",
+                },
+            },
+            "0.3 USDC is still due",
+        ),
+        (
+            {"type": "INVOICE_EXPIRED", "data": {"invoice_id": "inv-1", "job_id": "job-1"}},
+            "expired",
+        ),
+        (
+            {"type": "PAYMENT_CHAIN_REQUIRED", "data": {"chains": ["ARC", "SOLANA"]}},
+            "choose_payment_chain",
+        ),
+    ],
+)
+async def test_payment_updates_reach_the_user_and_the_llm(
+    message: dict[str, Any], expected: str
+) -> None:
+    text, shown, _ = await _context_after(message)
+    assert shown[0]["type"] == message["type"]
+    assert expected in text
 
-    agent, fake_user_ws, fake_orch_ws = build_agent(responses)
-    from app.agents.user_agent.types import AgentState
 
-    agent.state = AgentState.AWAITING_USER
+def test_the_old_payment_tools_are_gone() -> None:
+    agent, _, _ = build_agent([])
+    assert "report_payment" not in agent.tools
+    assert "request_payment_confirmation" not in agent.tools
+    assert "choose_payment_chain" in agent.tools
 
-    await agent.handle_user_response(
-        {"type": "payment_confirmed", "value": True, "invoice_id": "inv-99"}
-    )
 
-    assert agent.state == AgentState.CLOSED
-    payment_sent = [m for m in fake_orch_ws.sent if m.get("type") == "PAYMENT_SUCCESSFUL"]
-    assert len(payment_sent) == 1
+@pytest.mark.asyncio
+async def test_an_invoice_update_is_shown_without_a_model_turn() -> None:
+    update = {
+        "type": "INVOICE_UPDATE",
+        "data": {
+            "invoice": {"invoiceId": "inv-1", "status": "PARTIALLY_PAID"},
+            "provisional": True,
+        },
+    }
+    agent, user_ws, _ = build_agent([])
+
+    await agent.handle_orchestrator_message(update)
+
+    assert user_ws.messages == [update]
+    assert user_texts(await agent.memory.get_messages_for_llm()) == []

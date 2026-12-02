@@ -1,0 +1,7 @@
+Subject: Your {{ chain }} wallet is ready to fund
+
+Your {{ chain }} platform wallet was created:
+
+{{ address }}
+
+Send {{ native_token }} for gas{% if needs_usdc_account %}, and USDC to open its USDC account{% endif %}, to activate it. Then fund it with USDC to pay invoices.

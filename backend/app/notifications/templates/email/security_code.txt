@@ -1,0 +1,7 @@
+Subject: Your {{ app_name }} code: {{ code }}
+
+Your {{ app_name }} code is: {{ code }}
+
+Enter it to {{ action }}. The code expires in {{ expires_minutes }} minutes.
+
+If you didn't ask for this, someone may be trying to use your account. Ignore this email and change your password.

@@ -6,16 +6,27 @@ import { useState, useEffect, useRef, useCallback } from "react";
 
 import { docsNav } from "@/lib/docs/nav";
 
-const allItems = docsNav.flatMap((g) => g.items);
+const allItems = docsNav.flatMap((g) =>
+  g.items.map((item) => ({
+    ...item,
+    group: g.title,
+    haystack: `${item.title} ${g.title} ${item.keywords ?? ""}`.toLowerCase(),
+  }))
+);
+
+/** Every word of the query must appear in the page's title, track or keywords. */
+export function searchDocs(query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return allItems.filter((item) => words.every((w) => item.haystack.includes(w))).slice(0, 12);
+}
 
 export function DocsSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const results = query
-    ? allItems.filter((item) => item.title.toLowerCase().includes(query.toLowerCase()))
-    : [];
+  const results = searchDocs(query);
 
   const openSearch = useCallback(() => {
     setOpen(true);
@@ -63,6 +74,7 @@ export function DocsSearch() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search documentation…"
+                aria-label="Search documentation"
                 className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               />
               {query && (
@@ -73,7 +85,7 @@ export function DocsSearch() {
             </div>
 
             {results.length > 0 && (
-              <ul className="max-h-64 overflow-y-auto py-2">
+              <ul aria-label="Search results" className="max-h-64 overflow-y-auto py-2">
                 {results.map((item) => (
                   <li key={item.href}>
                     <Link
@@ -82,7 +94,8 @@ export function DocsSearch() {
                       className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted/50"
                     >
                       <Search className="size-3.5 shrink-0 text-muted-foreground" />
-                      {item.title}
+                      <span className="flex-1">{item.title}</span>
+                      <span className="text-xs text-muted-foreground">{item.group}</span>
                     </Link>
                   </li>
                 ))}

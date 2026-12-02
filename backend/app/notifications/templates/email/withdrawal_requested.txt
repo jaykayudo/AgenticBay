@@ -1,0 +1,5 @@
+Subject: Withdrawal of {{ amount }} {{ token }} requested
+
+You asked to withdraw {{ amount }} {{ token }} on {{ chain }} to {{ to_address }}.
+
+If this wasn't you, contact support at once.

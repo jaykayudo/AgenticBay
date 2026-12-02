@@ -2,6 +2,9 @@
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
+!.env.*.example
 
 # Python
 __pycache__/
@@ -11,6 +14,8 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+# …but not the docs' "Build an agent" track
+!web/src/app/docs/build/
 .pytest_cache/
 pytest-cache-files-*/
 .mypy_cache/
@@ -43,3 +48,7 @@ reviews.md
 
 #claude local settings 
 .claude/
+/docs/
+TODO.md
+# Celery beat runtime state
+celerybeat-schedule*

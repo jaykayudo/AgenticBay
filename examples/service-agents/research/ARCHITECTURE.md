@@ -7,7 +7,7 @@ This agent follows the Agentic Bay service-agent pattern:
 3. The agent dials back to the orchestrator WebSocket.
 4. The orchestrator sends `research_topic`.
 5. The agent requests payment and stores the pending research request.
-6. After `payment_confirmed`, the agent fetches supplied sources, calls Claude,
+6. After the `PAYMENT_CONFIRMED` notice, the agent fetches supplied sources, calls Claude,
    and returns `JOB_DONE`.
 
 ## Command Contract
@@ -52,5 +52,4 @@ Outbound after payment:
 | `src/session_manager.py` | Per-session state, including pending research request |
 | `src/command_handlers.py` | Command routing, validation, payment gating |
 | `src/researcher.py` | Source fetching and Claude research synthesis |
-| `src/payment_verifier.py` | Payment verification abstraction |
 | `src/capabilities.py` | Capability document shown to user agents |

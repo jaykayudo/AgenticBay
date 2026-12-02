@@ -18,6 +18,8 @@ MAX_CONSECUTIVE_FAILURES_BEFORE_SUSPEND = 5
 
 @dataclass
 class HealthCheckResult:
+    """Outcome of GET /health, as used by onboarding, health tasks and search."""
+
     healthy: bool  # True if 200 + valid JSON + known status value
     ready: bool  # True if body["ready"] is True
     status: str  # "ok", "degraded", or "unreachable"
@@ -32,12 +34,22 @@ class AgentHealthClient:
 
     # ── Live check ────────────────────────────────────────────────────────────
 
-    async def check(self, base_url: str) -> HealthCheckResult:
+    async def check(
+        self, base_url: str, *, client: httpx.AsyncClient | None = None
+    ) -> HealthCheckResult:
+        """GET /health and classify the answer. Never raises for agent-side failures.
+
+        Pass `client` to reuse a connection pool (the onboarding probe does); the
+        3-second spec timeout applies either way.
+        """
         url = f"{base_url.rstrip('/')}/health"
         start = time.monotonic()
         try:
-            async with httpx.AsyncClient(timeout=HEALTH_CHECK_TIMEOUT) as client:
-                response = await client.get(url)
+            if client is None:
+                async with httpx.AsyncClient(timeout=HEALTH_CHECK_TIMEOUT) as own_client:
+                    response = await own_client.get(url)
+            else:
+                response = await client.get(url, timeout=HEALTH_CHECK_TIMEOUT)
             elapsed = (time.monotonic() - start) * 1000
         except httpx.TimeoutException:
             return HealthCheckResult(
@@ -114,6 +126,7 @@ class AgentHealthClient:
         return f"{HEALTH_CACHE_PREFIX}:{agent_id}"
 
     async def get_cached(self, agent_id: str) -> dict[str, Any] | None:
+        """The last cached health result for the agent, or None."""
         redis = await get_redis()
         raw = await redis.get(self._cache_key(agent_id))
         if raw is None:
@@ -129,6 +142,7 @@ class AgentHealthClient:
         result: HealthCheckResult,
         consecutive_failures: int,
     ) -> None:
+        """Cache the health result and the failure count for search filtering."""
         redis = await get_redis()
         payload = {
             "healthy": result.healthy,

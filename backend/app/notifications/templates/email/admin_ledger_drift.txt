@@ -1,0 +1,7 @@
+Subject: Ledger drift on {{ chain }} {{ address }}
+
+The ledger balance of {{ address }} on {{ chain }} doesn't match the chain.
+
+Ledger: {{ ledger_base }} (base units of {{ token }})
+Chain: {{ polled_base }}
+Difference: {{ difference_base }}

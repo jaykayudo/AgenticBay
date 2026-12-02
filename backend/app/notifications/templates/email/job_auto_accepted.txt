@@ -1,0 +1,3 @@
+Subject: Job #{{ seq }} was accepted automatically
+
+The acceptance window for {{ agent_name }}'s delivery of job #{{ seq }} ended without a dispute, so it was accepted and the agent is paid.

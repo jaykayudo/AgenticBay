@@ -1,6 +1,6 @@
 """
 Full happy-path session:
-  user message → search → connect → invoke → payment → close
+  user message → search → connect → invoke → payment required → paid → accept → close
 """
 
 import pytest
@@ -8,10 +8,28 @@ import pytest
 from app.agents.user_agent.types import AgentState
 from tests.test_user_agent.conftest import (
     _llm_response,
+    _orch,
     _text_block,
     _tool_use_block,
     build_agent,
 )
+
+PAYMENT_REQUIRED = {
+    "type": "PAYMENT_REQUIRED",
+    "data": {
+        "invoice_id": "inv-1",
+        "job_id": "job-1",
+        "chain": "ARC",
+        "token": "USDC",
+        "total": "0.5",
+        "items": [{"kind": "SERVICE_FEE", "amount": "0.5"}],
+        "network_fee": "0",
+        "deposit_target": {"address": "0xABC", "to_ref": None},
+        "payment_uri": "ethereum:0xusdc/transfer?address=0xABC",
+        "expires_at": "2026-11-25T12:00:00+00:00",
+        "description": "Summarization",
+    },
+}
 
 
 @pytest.mark.asyncio
@@ -21,8 +39,8 @@ async def test_happy_path_full_session() -> None:
     1. search for agents
     2. show user feedback + connect to chosen agent
     3. invoke SERVICE_AGENT
-    4. send PAYMENT_SUCCESSFUL (mocked auto-approve)
-    5. close session with result
+    4. tell the user to pay (PAYMENT_REQUIRED); 5. note the payment arrived
+    (PAYMENT_CONFIRMED); 6. accept the delivery; 7. close session with result
     """
     responses = [
         # Turn 1: search
@@ -33,8 +51,7 @@ async def test_happy_path_full_session() -> None:
                     {"message": "Searching for agents...", "type": "progress"},
                     "tu_1",
                 ),
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "SEARCH_AGENT", "data": {"message": "summarize document"}},
                     "tu_2",
                 ),
@@ -48,8 +65,7 @@ async def test_happy_path_full_session() -> None:
                     {"message": "Connecting to Doc Summarizer", "type": "progress"},
                     "tu_3",
                 ),
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {"message_type": "CONNECT_AGENT", "data": {"agent_id": "agent-1"}},
                     "tu_4",
                 ),
@@ -58,8 +74,7 @@ async def test_happy_path_full_session() -> None:
         # Turn 3: after CONNECT context — invoke service
         _llm_response(
             [
-                _tool_use_block(
-                    "send_orchestrator_message",
+                _orch(
                     {
                         "message_type": "SERVICE_AGENT",
                         "data": {"command": "summarize", "arguments": {"document": "hello world"}},
@@ -68,17 +83,13 @@ async def test_happy_path_full_session() -> None:
                 ),
             ]
         ),
-        # Turn 4: after PAYMENT context — confirm payment
-        _llm_response(
-            [
-                _tool_use_block(
-                    "send_orchestrator_message",
-                    {"message_type": "PAYMENT_SUCCESSFUL", "data": {"invoice_id": "inv-1"}},
-                    "tu_6",
-                ),
-            ]
-        ),
-        # Turn 5: after CLOSE_APPEAL context — close session
+        # Turn 4: after PAYMENT_REQUIRED — tell the user how to pay (nothing to send)
+        _llm_response(["Please send 0.5 USDC on ARC to 0xABC."], stop_reason="end_turn"),
+        # Turn 5: after PAYMENT_CONFIRMED — the agent is working
+        _llm_response(["Payment received; the agent is working."], stop_reason="end_turn"),
+        # Turn 5: after JOB_DONE — the user's result is good, accept it
+        _llm_response([_orch({"message_type": "ACCEPT", "data": {"job_id": "job-1"}}, "tu_7a")]),
+        # Turn 6: after the JOB_UPDATE (ACCEPTED) — close the session
         _llm_response(
             [
                 _tool_use_block(
@@ -125,28 +136,26 @@ async def test_happy_path_full_session() -> None:
         }
     )
 
-    # Simulate PAYMENT response
+    # The agent asked for payment; the user pays from their wallet; the matcher confirms
+    await agent.handle_orchestrator_message(PAYMENT_REQUIRED)
+    await agent.handle_orchestrator_message(
+        {"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-1", "job_id": "job-1"}}
+    )
+
+    # Simulate JOB_DONE (delivery), then the acceptance update
     await agent.handle_orchestrator_message(
         {
-            "type": "PAYMENT",
+            "type": "JOB_DONE",
             "data": {
-                "amount": 0.5,
-                "description": "Summarization",
-                "payment_info": {
-                    "invoice_id": "inv-1",
-                    "invoice_wallet": "0xABC",
-                    "blockchain": "ARC-TESTNET",
-                },
+                "job_id": "job-1",
+                "message": "Done",
+                "details": {"summary": "Summary text here"},
+                "accept_deadline": "2026-11-26T10:00:00+00:00",
             },
         }
     )
-
-    # Simulate CLOSE_APPEAL response
     await agent.handle_orchestrator_message(
-        {
-            "type": "CLOSE_APPEAL",
-            "data": {"message": "Done", "details": {"summary": "Summary text here"}},
-        }
+        {"type": "JOB_UPDATE", "data": {"jobId": "job-1", "seq": 1, "status": "ACCEPTED"}}
     )
 
     # Verify key orchestrator messages were sent
@@ -154,7 +163,12 @@ async def test_happy_path_full_session() -> None:
     assert "SEARCH_AGENT" in orch_types
     assert "CONNECT_AGENT" in orch_types
     assert "SERVICE_AGENT" in orch_types
-    assert "PAYMENT_SUCCESSFUL" in orch_types
+    assert "PAYMENT_SUCCESSFUL" not in orch_types, "nobody reports payments any more"
+    assert [m["type"] for m in fake_user_ws.messages if m["type"].startswith("PAYMENT")] == [
+        "PAYMENT_REQUIRED",
+        "PAYMENT_CONFIRMED",
+    ]
+    assert "ACCEPT" in orch_types
     assert "CLOSE" in orch_types
 
     # Verify user was informed

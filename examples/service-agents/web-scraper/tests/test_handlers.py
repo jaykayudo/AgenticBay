@@ -58,8 +58,9 @@ async def test_valid_url_without_payment_returns_payment_response(mgr):
     )
 
     assert result["type"] == "PAYMENT"
-    assert result["data"]["amount"] == SCRAPE_PRICE
-    assert "address" in result["data"]
+    assert result["data"]["items"][0]["amount"] == SCRAPE_PRICE
+    assert "address" not in result["data"], "payouts go to the registered address"
+    assert result["data"]["items"][0]["kind"] == "SERVICE_FEE"
 
 
 @pytest.mark.asyncio
@@ -88,7 +89,7 @@ async def test_extract_structured_data_without_payment_returns_payment_response(
     )
 
     assert result["type"] == "PAYMENT"
-    assert result["data"]["amount"] == SCRAPE_PRICE
+    assert result["data"]["items"][0]["amount"] == SCRAPE_PRICE
     assert mgr.get("sess-1").pending_scrape["operation"] == "extract_structured_data"
 
 
@@ -151,9 +152,6 @@ async def test_payment_confirmed_missing_invoice_id_returns_error(mgr):
 async def test_payment_confirmed_without_pending_scrape_returns_progress(
     mgr, monkeypatch
 ):
-    monkeypatch.setattr(
-        "src.command_handlers.verify_invoice_payment", lambda **_: _true()
-    )
     result = await handle_command(
         "sess-1", "payment_confirmed", {"invoice_id": "inv-001"}, mgr
     )
@@ -166,13 +164,10 @@ async def test_payment_confirmed_without_pending_scrape_returns_progress(
 async def test_payment_confirmed_with_pending_scrape_returns_job_done(
     mgr, monkeypatch
 ):
-    async def fake_verify(**_):
-        return True
 
     async def fake_scrape_url(**_):
         return {"url": "https://example.com", "text": "Fake scrape"}
 
-    monkeypatch.setattr("src.command_handlers.verify_invoice_payment", fake_verify)
     monkeypatch.setattr("src.command_handlers.scrape_url", fake_scrape_url)
 
     state = mgr.get("sess-1")
@@ -197,13 +192,10 @@ async def test_payment_confirmed_with_pending_scrape_returns_job_done(
 async def test_payment_confirmed_with_pending_structured_request_returns_job_done(
     mgr, monkeypatch
 ):
-    async def fake_verify(**_):
-        return True
 
     async def fake_extract_structured_data(**_):
         return {"url": "https://example.com", "json_ld": [{"name": "Thing"}]}
 
-    monkeypatch.setattr("src.command_handlers.verify_invoice_payment", fake_verify)
     monkeypatch.setattr(
         "src.command_handlers.extract_structured_data",
         fake_extract_structured_data,
@@ -228,9 +220,6 @@ async def test_payment_confirmed_with_pending_structured_request_returns_job_don
 
 @pytest.mark.asyncio
 async def test_payment_confirmed_marks_paid_invoice_id(mgr, monkeypatch):
-    monkeypatch.setattr(
-        "src.command_handlers.verify_invoice_payment", lambda **_: _true()
-    )
     await handle_command("sess-1", "payment_confirmed", {"invoice_id": "inv-xyz"}, mgr)
 
     state = mgr.get("sess-1")

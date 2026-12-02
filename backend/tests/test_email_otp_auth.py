@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -29,16 +30,14 @@ from app.auth.otp_store import (
     OTPTooManyAttemptsError,
     generate_otp_code,
 )
-from app.auth.providers.email_otp import (
-    CircleWalletService,
-    EmailDelivery,
-    EmailMessage,
-    EmailOTPProvider,
-)
+from app.auth.providers.email_otp import EmailOTPProvider
 from app.auth.rate_limiter import OTPSendRateLimiter
 from app.main import app
 from app.models.auth_session import AuthSession
+from app.models.outbox import OutboxEvent
 from app.models.users import User, UserRole, UserStatus
+from app.notifications.email_transports import EmailMessage
+from tests.fakes import RecordingEmailQueue
 
 
 class FakeScalarResult:
@@ -47,6 +46,14 @@ class FakeScalarResult:
 
     def __iter__(self):
         return iter(self._items)
+
+
+class _NoopAsyncContext:
+    async def __aenter__(self) -> None:
+        return None
+
+    async def __aexit__(self, *exc: object) -> bool:
+        return False
 
 
 class FakeAsyncSessionStore:
@@ -58,6 +65,8 @@ class FakeAsyncSessionStore:
     ):
         self.users = {user.id: user for user in users or []}
         self.sessions = {session.id: session for session in sessions or []}
+        self.outbox: list[OutboxEvent] = []
+        self.sync_session = SimpleNamespace(info={})  # OutboxWriter flags it for dispatch
 
     def add(self, obj: Any) -> None:
         now = datetime.now(UTC)
@@ -78,9 +87,15 @@ class FakeAsyncSessionStore:
             if obj.updated_at is None:
                 obj.updated_at = now
             self.users[obj.id] = obj
+        elif isinstance(obj, OutboxEvent):
+            self.outbox.append(obj)
 
     async def flush(self) -> None:
         return None
+
+    def begin_nested(self) -> Any:
+        """A savepoint (create_user uses one); nothing to roll back in this double."""
+        return _NoopAsyncContext()
 
     async def get(self, model: type[Any], key: Any) -> Any | None:
         if model is User:
@@ -205,20 +220,11 @@ class FakeRedis:
         return True
 
 
-class FakeEmailDelivery(EmailDelivery):
-    def __init__(self):
-        self.messages: list[EmailMessage] = []
+class NoWallets:
+    """Sign-up creates no wallet any more (D-38); `calls` stays empty."""
 
-    async def send(self, message: EmailMessage) -> None:
-        self.messages.append(message)
-
-
-class FakeCircleWalletService(CircleWalletService):
-    def __init__(self):
+    def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
-
-    async def create_wallet_for_user(self, user_id: str, email: str) -> None:
-        self.calls.append((user_id, email))
 
 
 def build_user(
@@ -250,25 +256,23 @@ def build_provider(
     EmailOTPProvider,
     FakeAsyncSessionStore,
     FakeRedis,
-    FakeEmailDelivery,
-    FakeCircleWalletService,
+    RecordingEmailQueue,
+    NoWallets,
 ]:
     db = FakeAsyncSessionStore(users=users)
     redis = FakeRedis()
-    email_delivery = FakeEmailDelivery()
-    wallet_service = FakeCircleWalletService()
+    email_delivery = RecordingEmailQueue().install()
+    wallet_service = NoWallets()
     provider = EmailOTPProvider(
         db=db,
         otp_store=OTPStore(redis),
         rate_limiter=OTPSendRateLimiter(redis),
-        email_delivery=email_delivery,
-        circle_wallet_service=wallet_service,
     )
     return provider, db, redis, email_delivery, wallet_service
 
 
 def extract_code(message: EmailMessage) -> str:
-    match = re.search(r"\b(\d{6})\b", message.body)
+    match = re.search(r"\b(\d{6})\b", message.text)
     assert match is not None
     return match.group(1)
 
@@ -356,7 +360,7 @@ def test_send_otp_endpoint_rate_limits_the_fourth_request_and_returns_retry_afte
     assert len(email_delivery.messages) == 3
 
 
-def test_verify_otp_endpoint_creates_new_user_and_triggers_circle_wallet() -> None:
+def test_verify_otp_endpoint_creates_new_user_without_a_wallet() -> None:
     provider, db, _, email_delivery, wallet_service = build_provider()
 
     async def fake_get_email_otp_provider() -> EmailOTPProvider:
@@ -391,7 +395,8 @@ def test_verify_otp_endpoint_creates_new_user_and_triggers_circle_wallet() -> No
 
     created_user = next(iter(db.users.values()))
     assert created_user.email_verified is True
-    assert wallet_service.calls == [(str(created_user.id), created_user.email)]
+    assert wallet_service.calls == []
+    assert [event.payload["event"] for event in db.outbox] == ["welcome"]
     assert len(db.sessions) == 1
     assert not asyncio.run(provider.otp_store.code_exists(created_user.email))
 
@@ -434,6 +439,7 @@ def test_verify_otp_logs_in_existing_user_regardless_of_provider() -> None:
     assert body["user"]["id"] == str(existing_user.id)
     assert body["user"]["is_new_user"] is False
     assert wallet_service.calls == []
+    assert db.outbox == [], "no welcome for an existing account"
     assert db.users[existing_user.id].email_verified is True
     assert len(db.sessions) == 1
 

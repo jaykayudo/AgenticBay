@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_access_token, get_current_user
 from app.api.deps import get_session
+from app.api.routing import CommittingRoute
 from app.auth.jwt import AccessTokenPayload
 from app.auth.session_manager import (
     InvalidRefreshTokenError,
@@ -23,7 +24,7 @@ from app.schemas.auth import (
     UserProfileRead,
 )
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(route_class=CommittingRoute, prefix="/auth", tags=["auth"])
 
 
 def _request_metadata(request: Request) -> tuple[str | None, str | None]:

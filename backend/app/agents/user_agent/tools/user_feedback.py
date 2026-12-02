@@ -7,6 +7,8 @@ from app.agents.user_agent.tools.base import Tool
 
 
 class UserFeedbackTool(Tool):
+    """LLM tool: post a message to the user's chat."""
+
     name = "user_feedback"
     description = (
         "Send a message to the user's chat interface. "
@@ -28,6 +30,7 @@ class UserFeedbackTool(Tool):
     }
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
+        """Send the message to the user's chat."""
         await self.agent.user_ws.send(
             {
                 "type": "AGENT_MESSAGE",

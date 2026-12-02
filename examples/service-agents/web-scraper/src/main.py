@@ -6,10 +6,11 @@ import time
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from .capabilities import CAPABILITY_DOCUMENT
+from .agentic_protocol import verify_connect
+from .capabilities import CAPABILITIES
 from .models import ServiceConnectRequest
 from .orchestrator_ws import OrchestratorWSClient
 from .session_manager import SessionManager
@@ -58,31 +59,37 @@ def _verify_orchestrator_key(key: str) -> None:
 @app.get("/capabilities")
 async def capabilities(x_orchestrator_key: str = Header(...)) -> dict:
     _verify_orchestrator_key(x_orchestrator_key)
-    return {"message": CAPABILITY_DOCUMENT}
+    return CAPABILITIES
 
 
 @app.post("/connect", status_code=status.HTTP_200_OK)
-async def connect(
-    request: ServiceConnectRequest,
-    x_orchestrator_key: str = Header(...),
-) -> dict:
+async def connect(request: Request, x_orchestrator_key: str = Header(...)) -> dict:
+    """The orchestrator hands us a session: verify its signature, then dial back."""
+    from .config import settings
+
     _verify_orchestrator_key(x_orchestrator_key)
+    body = await request.body()
+    if not verify_connect(settings.ORCHESTRATOR_API_KEY, body, request.headers):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid connect signature"
+        )
+    payload = ServiceConnectRequest.model_validate_json(body)
 
-    state = session_manager.create(request.session_id)
-
+    state = session_manager.create(payload.session_id)
     ws_client = OrchestratorWSClient(
-        session_id=request.session_id,
-        token=request.token,
-        orchestrator_ws_url=request.orchestrator_ws_url,
-        orchestrator_key=request.orchestrator_key,
+        session_id=payload.session_id,
+        ws_url=payload.ws_url
+        or f"{payload.orchestrator_ws_url}/ws/service/{payload.session_id}?token={payload.token}",
         session_manager=session_manager,
+        reconnect_url=payload.reconnect_url,
+        agent_id=payload.agent_id,
+        orchestrator_key=settings.ORCHESTRATOR_API_KEY,
     )
-
     state.orchestrator_ws = ws_client
 
     asyncio.create_task(ws_client.run())
 
-    logger.info("Session %s created, dialling back to orchestrator", request.session_id)
+    logger.info("Session %s created, dialling back to orchestrator", payload.session_id)
     return {"status": "connected"}
 
 

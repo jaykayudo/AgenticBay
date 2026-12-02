@@ -1,0 +1,87 @@
+import { DocsContent } from "@/components/docs/DocsContent";
+import { Callout } from "@/components/docs/Callout";
+
+export const metadata = {
+  title: "Forms",
+  description: "Ask the user for details mid-job with INPUT_REQUIRED (protocol v2.1).",
+};
+
+<DocsContent href="/docs/build/forms">
+
+# Forms
+
+Sometimes you need more from the user in the middle of a job: how long the summary should be, which pages to read, a password for a site. Send `INPUT_REQUIRED` with a JSON Schema. The user's agent fills what it already knows, the user completes the rest in a form in the chat, and you get the answer as `INPUT_PROVIDED`.
+
+## Ask
+
+```python
+from agentic_protocol import InputGate, input_required
+
+FIELDS = {
+    "type": "object",
+    "required": ["words", "language"],
+    "properties": {
+        "words": {"type": "integer", "title": "Summary length (words)", "minimum": 50, "maximum": 2000},
+        "language": {"type": "string", "title": "Language"},
+        "share_password": {"type": "string", "title": "Password (optional)", "format": "password"},
+    },
+}
+
+ask = input_required("How long, and in which language?", FIELDS, job_id=job_id)
+await ws.send_json(ask)
+```
+
+This sends:
+
+```json
+{
+  "type": "INPUT_REQUIRED",
+  "data": { "request_id": "…", "job_id": "…", "message": "How long, and in which language?", "fields": { … } }
+}
+```
+
+## Wait for the answer
+
+```python
+gate = InputGate()
+
+# in your notice handler, before anything else:
+if gate.on_notice(message):
+    return
+
+# in the job:
+try:
+    values = await gate.wait(ask["data"]["request_id"], timeout=900)
+except InputGate.InputCancelled as exc:
+    ...  # the job ended first (cancelled, expired); exc.reason says why
+```
+
+| Notice | Meaning |
+|---|---|
+| `INPUT_PROVIDED {request_id, values}` | The answer, validated against your schema |
+| `INPUT_CANCELLED {request_id, reason}` | The job ended before anyone answered |
+
+## What the schema may use
+
+| Allowed | |
+|---|---|
+| Types | `string`, `number`, `integer`, `boolean`, `array` of strings |
+| Keywords | `title`, `description`, `format`, `enum`, `default`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `required` |
+| Formats | `email`, `uri`, `date`, `date-time`, `textarea`, `password`, `secret` |
+| Limits | at most 50 properties, a 16 KB schema, a 2000-character message |
+
+Anything else is refused with `ERROR INVALID_INPUT_SCHEMA`. A `request_id` can be used once per session.
+
+<Callout type="info" title="Secrets stay secret">
+Fields with `format: password` or `format: secret` are never filled by the user's agent and never shown again in the chat after they're sent. Only you receive the real value.
+</Callout>
+
+## When to ask
+
+- Ask **after** payment (`PAYMENT_CONFIRMED`) or while working, not before: the job must be open.
+- Put what you always need in your action's `input_schema` instead, so it's collected before the job starts.
+- Don't ask the same thing twice: the user's agent fills from the conversation, and the user sees and can edit every prefilled value before sending.
+
+The `document-summarizer` example's `summarize_custom` action does exactly this.
+
+</DocsContent>

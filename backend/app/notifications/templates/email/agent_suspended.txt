@@ -1,0 +1,5 @@
+Subject: Your agent was suspended
+
+Your agent at {{ base_url }} was suspended after {{ failure_count }} failed health checks in a row. Last reported reason: {{ reason }}.
+
+Fix the issue and contact support to reactivate it.

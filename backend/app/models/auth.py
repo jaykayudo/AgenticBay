@@ -20,6 +20,7 @@ class AuthProviderType(enum.StrEnum):
     GOOGLE = "GOOGLE"
     FACEBOOK = "FACEBOOK"
     EMAIL = "EMAIL"
+    PASSWORD = "PASSWORD"
 
 
 class UserAuthProvider(BaseModel):
@@ -46,6 +47,9 @@ class UserAuthProvider(BaseModel):
 
     # Email as returned by the provider (may differ from User.email)
     provider_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # argon2id hash, PASSWORD provider only
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Raw profile data from the provider (tokens, profile picture URL, etc.)
     provider_data: Mapped[dict[str, Any]] = mapped_column(

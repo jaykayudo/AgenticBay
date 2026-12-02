@@ -1,79 +1,67 @@
-import axios, { type AxiosError } from "axios";
+/** One error shape for everything the backend can answer:
+ * `{detail: "text"}`, `{detail: {code, message}}`, or FastAPI's validation list. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+  readonly fields: Record<string, string>;
+  readonly retryAfter: number | null;
 
-import type { ApiErrorCode, ApiErrorShape } from "@/lib/api/types";
-
-function getResponseMessage(data: unknown): string | null {
-  if (!data || typeof data !== "object") {
-    return null;
+  constructor(
+    status: number,
+    message: string,
+    options: {
+      code?: string | null;
+      fields?: Record<string, string>;
+      retryAfter?: number | null;
+    } = {}
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = options.code ?? null;
+    this.fields = options.fields ?? {};
+    this.retryAfter = options.retryAfter ?? null;
   }
+}
 
-  const detail = "detail" in data ? data.detail : undefined;
+type ValidationItem = { loc?: (string | number)[]; msg?: string };
+
+/** Build an ApiError from a parsed error body. */
+export function toApiError(
+  status: number,
+  body: unknown,
+  retryAfterHeader?: string | null
+): ApiError {
+  const retryAfter = retryAfterHeader ? Number(retryAfterHeader) || null : null;
+  const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") {
-    return detail;
+    return new ApiError(status, detail, { retryAfter });
   }
-
-  const message = "message" in data ? data.message : undefined;
-  return typeof message === "string" ? message : null;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const { code, message } = detail as { code?: string; message?: string };
+    return new ApiError(status, message ?? "Something went wrong.", { code, retryAfter });
+  }
+  if (Array.isArray(detail)) {
+    const fields: Record<string, string> = {};
+    for (const item of detail as ValidationItem[]) {
+      const name = String(item.loc?.[item.loc.length - 1] ?? "form");
+      fields[name] = item.msg ?? "Invalid value.";
+    }
+    const first = Object.values(fields)[0] ?? "Check the form.";
+    return new ApiError(status, first, { code: "VALIDATION_ERROR", fields, retryAfter });
+  }
+  return new ApiError(
+    status,
+    status >= 500 ? "Something went wrong. Try again." : "Request failed.",
+    {
+      retryAfter,
+    }
+  );
 }
 
-function getErrorCode(status?: number): ApiErrorCode {
-  if (status === 401) {
-    return "AUTH_REQUIRED";
-  }
-
-  if (status && status >= 500) {
-    return "SERVER_ERROR";
-  }
-
-  if (status) {
-    return "REQUEST_ERROR";
-  }
-
-  return "NETWORK_ERROR";
-}
-
-export function normalizeApiError(error: unknown): ApiErrorShape {
-  if (axios.isCancel(error) || (axios.isAxiosError(error) && error.code === "ERR_CANCELED")) {
-    return {
-      message: "Request was cancelled.",
-      code: "CANCELLED",
-      isApiError: true,
-    };
-  }
-
-  if (axios.isAxiosError(error)) {
-    const axiosError = error as AxiosError;
-    const status = axiosError.response?.status;
-    const details = axiosError.response?.data;
-
-    return {
-      message:
-        getResponseMessage(details) ??
-        axiosError.message ??
-        (status ? `Request failed with status ${status}.` : "Network request failed."),
-      code: getErrorCode(status),
-      status,
-      details,
-      isApiError: true,
-    };
-  }
-
-  if (error instanceof Error) {
-    return {
-      message: error.message,
-      code: "UNKNOWN_ERROR",
-      isApiError: true,
-    };
-  }
-
-  return {
-    message: "An unknown error occurred.",
-    code: "UNKNOWN_ERROR",
-    details: error,
-    isApiError: true,
-  };
-}
-
-export function isApiError(error: unknown): error is ApiErrorShape {
-  return Boolean(error && typeof error === "object" && "isApiError" in error);
+/** A short message for any thrown value. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return "Something went wrong.";
 }

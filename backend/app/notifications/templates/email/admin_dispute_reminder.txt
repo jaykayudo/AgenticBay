@@ -1,0 +1,5 @@
+Subject: Dispute waiting {{ waiting_hours }} hours: {{ agent_name }}, job #{{ seq }}
+
+The dispute on job #{{ seq }} of {{ agent_name }} is still {{ status }}, opened {{ opened_at }}. The service fee stays in escrow until an admin resolves it.
+
+{{ admin_url }}

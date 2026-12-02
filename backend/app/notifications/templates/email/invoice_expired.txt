@@ -1,0 +1,7 @@
+Subject: The invoice for job #{{ seq }} expired
+
+The invoice for {{ total }} {{ token }} (job #{{ seq }}, {{ agent_name }}) expired before it was paid in full.{% if partial %}
+
+The {{ received }} {{ token }} that arrived is refunded.{% endif %}
+
+{{ session_url }}

@@ -4,17 +4,19 @@ Tests for the background health check task:
   - Consecutive failure counting
   - Auto-suspension after 5 failures
   - Search filters out unhealthy agents from results
-  - Pre-connect health check blocks connection to unhealthy agents
 """
 
 from __future__ import annotations
 
+import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.agents.orchestrator.vector_search import VectorSearch
 from app.services.health_client import AgentHealthClient, HealthCheckResult
+from app.tasks.agent_health_tasks import _check_and_persist
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -61,8 +63,6 @@ async def test_set_cached_stores_correct_structure() -> None:
     key = call_args[0][0]
     payload_str = call_args[0][1]
 
-    import json
-
     payload = json.loads(payload_str)
 
     assert f"agent_health:{agent_id}" == key
@@ -97,7 +97,6 @@ async def test_is_healthy_from_cache_returns_none_on_miss() -> None:
 
 @pytest.mark.asyncio
 async def test_is_healthy_from_cache_returns_false_for_unhealthy() -> None:
-    import json
 
     cached = json.dumps({"healthy": False, "ready": False, "status": "unreachable"})
     fake_redis = AsyncMock()
@@ -111,7 +110,6 @@ async def test_is_healthy_from_cache_returns_false_for_unhealthy() -> None:
 
 @pytest.mark.asyncio
 async def test_is_healthy_from_cache_returns_true_for_healthy() -> None:
-    import json
 
     cached = json.dumps({"healthy": True, "ready": True, "status": "ok"})
     fake_redis = AsyncMock()
@@ -128,7 +126,6 @@ async def test_is_healthy_from_cache_returns_true_for_healthy() -> None:
 
 @pytest.mark.asyncio
 async def test_check_and_persist_increments_failures_on_unhealthy() -> None:
-    from app.tasks.agent_health_tasks import _check_and_persist
 
     agent_id = uuid.uuid4()
     owner_id = uuid.uuid4()
@@ -169,7 +166,6 @@ async def test_check_and_persist_increments_failures_on_unhealthy() -> None:
 
 @pytest.mark.asyncio
 async def test_check_and_persist_resets_failures_on_healthy() -> None:
-    from app.tasks.agent_health_tasks import _check_and_persist
 
     agent_id = uuid.uuid4()
     owner_id = uuid.uuid4()
@@ -208,7 +204,6 @@ async def test_check_and_persist_resets_failures_on_healthy() -> None:
 
 @pytest.mark.asyncio
 async def test_auto_suspend_triggers_after_five_failures() -> None:
-    from app.tasks.agent_health_tasks import _check_and_persist
 
     agent_id = uuid.uuid4()
     owner_id = uuid.uuid4()
@@ -253,7 +248,6 @@ async def test_auto_suspend_triggers_after_five_failures() -> None:
 
 @pytest.mark.asyncio
 async def test_vector_search_filters_unhealthy_agents() -> None:
-    from app.agents.orchestrator.vector_search import VectorSearch
 
     vs = VectorSearch()
 
@@ -274,7 +268,6 @@ async def test_vector_search_filters_unhealthy_agents() -> None:
 
 @pytest.mark.asyncio
 async def test_vector_search_live_checks_uncached_agents() -> None:
-    from app.agents.orchestrator.vector_search import VectorSearch
 
     vs = VectorSearch()
     agents = [{"id": "new-agent", "name": "New", "base_url": "http://new.local"}]
@@ -292,7 +285,6 @@ async def test_vector_search_live_checks_uncached_agents() -> None:
 
 @pytest.mark.asyncio
 async def test_vector_search_excludes_live_checked_unhealthy() -> None:
-    from app.agents.orchestrator.vector_search import VectorSearch
 
     vs = VectorSearch()
     agents = [{"id": "down-agent", "name": "Down", "base_url": "http://down.local"}]
@@ -307,58 +299,4 @@ async def test_vector_search_excludes_live_checked_unhealthy() -> None:
     assert len(result) == 0
 
 
-# ── Pre-connect health check ──────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_pre_connect_blocks_unhealthy_agent() -> None:
-    """OrchestratorAgent._handle_connect sends error if health check fails."""
-    from app.agents.orchestrator.agent import OrchestratorAgent
-    from app.agents.orchestrator.schema import (
-        ConnectAgentRequest,
-        ConnectAgentRequestData,
-        JobSessionState,
-        SessionPhase,
-    )
-
-    orchestrator = OrchestratorAgent()
-
-    state = JobSessionState(
-        session_id="sess-1",
-        user_id="user-1",
-        phase=SessionPhase.STARTED,
-        auth_token="tok",
-        created_at="2026-04-25T00:00:00",
-        last_activity_at="2026-04-25T00:00:00",
-    )
-
-    message = ConnectAgentRequest(
-        type="CONNECT_AGENT",
-        data=ConnectAgentRequestData(agent_id="agent-123"),
-    )
-
-    mock_agent = MagicMock()
-    mock_agent.id = uuid.UUID("00000000-0000-0000-0000-000000000001")
-    mock_agent.base_url = "http://agent.local"
-    mock_agent.wallet_address = "0xABC"
-    mock_agent.orchestrator_api_key = "key-123"
-
-    sent: list[str] = []
-
-    async def fake_send(text: str) -> None:
-        sent.append(text)
-
-    with (
-        patch.object(orchestrator, "_get_agent_from_db", return_value=mock_agent),
-        patch.object(orchestrator._health_client, "check", return_value=_unhealthy_result()),
-        patch.object(orchestrator._health_client, "set_cached"),
-        patch.object(orchestrator.session_store, "save"),
-    ):
-        await orchestrator._handle_connect(state, message, fake_send)
-
-    import json
-
-    assert len(sent) == 1
-    response = json.loads(sent[0])
-    assert response["type"] == "ERROR"
-    assert response["data"]["error_type"] == "agent_unavailable"
+# The pre-connect health check is covered by tests/test_sessions/test_orchestrator.py.

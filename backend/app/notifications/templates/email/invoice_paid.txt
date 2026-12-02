@@ -1,0 +1,5 @@
+Subject: Payment received for job #{{ seq }}
+
+{{ total }} {{ token }} arrived for job #{{ seq }}. {{ agent_name }} starts work now.
+
+It stays in escrow until you accept the delivery: {{ session_url }}

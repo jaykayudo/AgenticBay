@@ -8,10 +8,13 @@ if TYPE_CHECKING:
 
 
 class SearchHandler:
+    """Handles SEARCH_AGENT results."""
+
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
+        """Give the LLM the matching agents (or that none matched) so it can connect to one."""
         agents: list[dict[str, Any]] = message.get("data", {}).get("agents", [])
 
         if not agents:
@@ -25,7 +28,7 @@ class SearchHandler:
             context = (
                 f"The orchestrator returned {len(agents)} service agent(s):\n{agent_list}\n\n"
                 "Choose the most suitable agent based on description, rating, and pricing. "
-                "Briefly explain your choice to the user via user_feedback, then send CONNECT_AGENT."
+                "Briefly explain your choice to the user via user_feedback, then call connect_agent."
             )
 
         await self.agent.memory.add_system_context(context)

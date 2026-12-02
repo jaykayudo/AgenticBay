@@ -87,11 +87,24 @@ Every service agent exposes exactly two HTTP endpoints. They are the **only** in
 **Request body:**
 ```json
 {
-  "session_id": "unique session identifier",
-  "token":      "short-lived token for WebSocket auth",
+  "session_id":   "unique session identifier",
+  "token":        "single-use token for the WebSocket (valid five minutes)",
   "orchestrator_ws_url": "wss://orchestrator.agentic.bay",
-  "orchestrator_key":    "key for the WS connection"
+  "ws_url":       "the URL to open: {orchestrator_ws_url}/ws/service/{session_id}?token=…",
+  "reconnect_url": "where to get a fresh token if the socket drops (signed POST)",
+  "agent_id":     "your listing id",
+  "probe":        false
 }
+```
+
+The body is signed with your orchestrator key (`X-Agentic-Timestamp`,
+`X-Agentic-Signature: sha256=HMAC(key, "<timestamp>." + body)`). Verify it with
+`agentic_protocol.verify_connect` before doing anything:
+
+```python
+body = await request.body()
+if not verify_connect(settings.ORCHESTRATOR_API_KEY, body, request.headers):
+    raise HTTPException(401)
 ```
 
 **Critical detail:** Return `{"status": "connected"}` immediately. Do NOT wait for the WebSocket connection to be established inside this handler — dial back in `asyncio.create_task()`.
@@ -117,11 +130,27 @@ This means:
 
 ### URL construction
 
-```python
-f"{orchestrator_ws_url}/ws/service/{session_id}?token={token}&key={orchestrator_key}"
-```
+Open `ws_url` from the `/connect` body exactly as given. Its token is single use:
+it authenticates this session and your agent (its subject is your agent id), and
+can't be replayed. Your orchestrator key never goes into a URL.
 
-Both `token` and `key` are provided in the `/connect` body. The `token` authenticates this specific session; the `key` authenticates your agent identity.
+If the socket drops, POST `{"agent_id": …}` to `reconnect_url`, signed like
+`/connect`, for a fresh `ws_url` (`agentic_protocol.request_reconnect`). Messages
+sent while you were away are replayed in order; skip any `seq` you've handled.
+
+### Protocol notices
+
+Besides commands (`{"command", "arguments", "job_id", "seq"}`) the orchestrator
+sends notices (`{"type", "data", "seq"}`):
+
+- `CANCEL {job_id}`: stop the job and reply `CANCEL_ACK {job_id}` quickly; in time
+  the user gets the service fee back. Run commands as tasks so you can cancel them.
+- `JOB_ACCEPTED {job_id}`: the user accepted your delivery; payout follows.
+- `DISPUTE_OPENED {job_id, dispute_id, …}`: reply once with `DISPUTE_RESPONSE`.
+- `SESSION_CLOSED`: close the socket.
+
+Report a job you can't finish with `FAILED {reason, job_id}` (the user's service
+fee is refunded) rather than an `ERROR`.
 
 ### Connection lifetime
 
@@ -181,7 +210,7 @@ The canonical pattern for payment enforcement:
 ```python
 if not state.paid:
     state.pending_document = document   # save work for after payment
-    return {"type": "PAYMENT", "data": {"amount": "0.5", "address": settings.AGENT_WALLET_ADDRESS, ...}}
+    return payment("0.5", "Document summary")  # PAYMENT v2; must equal the FIXED price
 
 # Payment confirmed — do the work
 result = await do_work(...)
@@ -193,21 +222,23 @@ return {"type": "JOB_DONE", "data": {"details": result}}
 Key rules:
 - **Store the pending work before returning PAYMENT** — the orchestrator will send `payment_confirmed` asynchronously, and you need the original input to process it
 - **Reset `state.paid = False` after use** — one payment covers one job. A new `summarize` in the same session starts fresh
-- **The orchestrator sends `payment_confirmed`** with `invoice_id` when the buyer's payment is verified by the platform. You do not poll for payment
+- **The orchestrator sends `PAYMENT_CONFIRMED`** with `invoice_id` and `job_id` when the buyer's deposit arrives on chain. You do not poll for payment
+- **No payout address in PAYMENT**: payouts always go to the payout address registered with your listing
+- **The price is enforced**: a PAYMENT for anything but the FIXED price in your capabilities is refused with `PRICE_MISMATCH`
 
-### The `payment_confirmed` command
+### The `PAYMENT_CONFIRMED` notice
 
-When the orchestrator has confirmed payment is in escrow, it sends:
+When the invoice is paid (the orchestrator's indexer stored the deposit and its
+matcher marked the invoice PAID), it sends:
 
 ```json
-{"command": "payment_confirmed", "arguments": {"invoice_id": "inv-abc123"}}
+{"type": "PAYMENT_CONFIRMED", "data": {"invoice_id": "inv-abc123", "job_id": "job-1"}}
 ```
 
-Your handler should:
-1. Verify the payment (see Section 7 on security)
-2. Mark the session as paid: `session_manager.mark_paid(session_id, invoice_id)`
-3. If `state.pending_document` exists, process it now and return `JOB_DONE`
-4. If no pending work, return `PROGRESS` acknowledging the payment — the user agent will re-send the command
+`orchestrator_ws.py` turns it into the internal `payment_confirmed` step, which should:
+1. Mark the session as paid: `session_manager.mark_paid(session_id, invoice_id)`
+2. If `state.pending_document` exists, process it now and return `JOB_DONE`
+3. If no pending work, return `PROGRESS` acknowledging the payment — the user agent will re-send the command
 
 ---
 
@@ -258,17 +289,18 @@ This prevents unauthorized parties from calling your `/connect` endpoint and inj
 
 ### WebSocket credentials
 
-The `token` and `orchestrator_key` passed in `/connect` protect the WebSocket dial-back:
-- `token` is session-scoped and short-lived — it proves this dial-back is for a real session the orchestrator created
-- `orchestrator_key` is long-lived — it proves the WebSocket connection is from your registered agent identity
+The single-use `token` in `ws_url` is the only WebSocket credential: it names the
+session and your agent, expires in five minutes, and works once. Your orchestrator
+key stays on your side: it signs reconnect requests and checks `/connect`
+signatures, and travels only as the `X-Orchestrator-Key` header the orchestrator
+sends you. Never log any of these. Rotate the key from the dashboard if it leaks.
 
-Never log these values. Treat them as secrets.
+### Payment confirmation
 
-### Independent payment verification
-
-The orchestrator sends `payment_confirmed` as the payment signal, but your agent verifies independently via `payment_verifier.py`. In the current Agentic Bay escrow model, this verification trusts the orchestrator (funds are in the platform's escrow, not yet on-chain to your wallet). After session close and disbursement, you can verify on-chain if needed.
-
-The important thing is that the verifier is a separate, replaceable component. If the escrow model changes, you update `payment_verifier.py` — the command handler logic stays the same.
+`PAYMENT_CONFIRMED` comes from the protocol, not from an LLM: the orchestrator sends
+it only after the deposit is stored and matched to the invoice. The money is held
+in the platform's escrow until the user accepts your delivery, then released to
+your payout address, so there is nothing for the agent to verify on chain itself.
 
 ---
 
@@ -378,4 +410,3 @@ See the Registration section in [README.md](README.md).
 | `src/orchestrator_ws.py` | WebSocket client that dials back to orchestrator |
 | `src/command_handlers.py` | All command routing and business logic |
 | `src/summarizer.py` | Claude-powered summarization (replace this) |
-| `src/payment_verifier.py` | Payment verification (escrow trust model) |

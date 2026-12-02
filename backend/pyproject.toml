@@ -32,6 +32,13 @@ dependencies = [
     "numpy>=2.4.4",
     "resend>=2.29.0",
     "circle-developer-controlled-wallets>=9.3.3",
+    "celery[redis]>=5.4",
+    "flower>=2.0",
+    "argon2-cffi>=23.1",
+    "pyotp>=2.9",
+    "pywebpush>=2.0",
+    "jsonschema>=4.23",
+    "stellar-sdk[aiohttp]>=17.0.1",
 ]
 
 [project.optional-dependencies]
@@ -42,6 +49,7 @@ dev = [
     "httpx>=0.27.0",
     "ruff>=0.4.0",
     "mypy>=1.10.0",
+    "import-linter>=2.1",
 ]
 
 [build-system]
@@ -57,8 +65,33 @@ target-version = "py311"
 exclude = ["alembic/versions/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP"]
+select = ["E", "F", "I", "N", "W", "UP", "PLC0415", "D101", "D102", "D103"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Docstrings (C3) are enforced on public classes, methods and functions in app/services,
+# app/agents, app/notifications and every new package. Shrink this list as code gets them.
+"tests/**" = ["D101", "D102", "D103"]
+"tests_integration/**" = ["D101", "D102", "D103"]
+"alembic/**" = ["D101", "D102", "D103"]
+"app/main.py" = ["D101", "D102", "D103"]
+"app/api/**" = ["D101", "D102", "D103"]
+"app/auth/**" = ["D101", "D102", "D103"]
+"app/core/**" = ["D101", "D102", "D103"]
+"app/llm/**" = ["D101", "D102", "D103"]
+"app/models/**" = ["D101", "D102", "D103"]
+"app/repositories/**" = ["D101", "D102", "D103"]
+"app/schemas/**" = ["D101", "D102", "D103"]
+"app/sessions/feed_models.py" = ["D101"]
+"app/tasks/**" = ["D101", "D102", "D103"]
+"app/websocket/**" = ["D101", "D102", "D103"]
+# Replaced in later phases: Circle and payments (6–9), notifications (3), seeded data (12).
+"app/services/circle_client.py" = ["D101", "D102", "D103"]
+"app/services/wallet_service.py" = ["D101", "D102", "D103"]
+"app/services/payment_gateway.py" = ["D101", "D102", "D103"]
+"app/services/escrow_wallet_service.py" = ["D101", "D102", "D103"]
+"app/services/invoice_service.py" = ["D101", "D102", "D103"]
+"app/services/notification_service.py" = ["D101", "D102", "D103"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -69,6 +102,12 @@ ignore_missing_imports = true
 module = ["circle.*"]
 ignore_errors = true
 
+# Celery and kombu are untyped: allow their decorators and constructors in our task modules.
+[[tool.mypy.overrides]]
+module = ["app.worker", "app.core.celery_app", "app.tasks.*"]
+disallow_untyped_decorators = false
+disallow_untyped_calls = false
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
@@ -77,9 +116,52 @@ testpaths = ["tests"]
 dev = [
     "aiosqlite>=0.22.1",
     "httpx>=0.27.0",
+    "hypothesis>=6.170.17",
     "mypy>=1.10.0",
     "pytest>=8.2.0",
     "pytest-asyncio>=0.23.0",
     "pytest-cov>=5.0.0",
     "ruff>=0.4.0",
+    "types-jsonschema>=4.26.0.20261006",
 ]
+
+# `uv run lint-imports` (CI lint job): provider SDKs stay inside app/llm (D-28).
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "LLM and embedding SDKs are imported only in app.llm"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = ["anthropic", "openai", "voyageai"]
+allow_indirect_imports = true
+# app.llm talks to OpenAI-compatible servers over httpx today; the openai line is for later.
+unmatched_ignore_imports_alerting = "none"
+ignore_imports = [
+    "app.llm.** -> anthropic",
+    "app.llm.** -> openai",
+    "app.llm.** -> voyageai",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Circle SDK is imported only in app.payments.providers.circle"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = ["circle"]
+allow_indirect_imports = true
+ignore_imports = ["app.payments.providers.circle.** -> circle"]
+
+[[tool.importlinter.contracts]]
+name = "The Stellar SDK is imported only in app.payments.providers.stellar"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = ["stellar_sdk"]
+allow_indirect_imports = true
+ignore_imports = ["app.payments.providers.stellar.** -> stellar_sdk"]
+
+[[tool.importlinter.contracts]]
+name = "The chain core imports no provider and no registry"
+type = "forbidden"
+source_modules = ["app.payments.core"]
+forbidden_modules = ["app.payments.providers", "app.payments.registry"]

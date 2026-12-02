@@ -1,0 +1,7 @@
+Subject: {{ agent_name }} stays {{ tier }} for now
+
+The team reviewed your request to move {{ agent_name }} to {{ requested_tier }} and kept it at {{ tier }}.
+{% if note %}
+Note from the team: {{ note }}{% endif %}
+
+You can ask again once there's more to show: {{ dashboard_url }}

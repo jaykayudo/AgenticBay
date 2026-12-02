@@ -1,21 +1,47 @@
 from __future__ import annotations
 
 import enum
+import hashlib
 import secrets
 import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    event,
+    text,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.crypto import decrypt, encrypt
 from app.models.base import BaseModel
 
 if TYPE_CHECKING:
     from app.models.users import User
+
+
+ORCHESTRATOR_KEY_CONTEXT = "agent.orchestrator_key"
+
+
+def new_orchestrator_key() -> str:
+    """A fresh random orchestrator key."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_orchestrator_key(key: str) -> str:
+    """SHA-256 of a key (uniqueness without storing it in clear)."""
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 class AgentHostingType(enum.StrEnum):
@@ -23,11 +49,29 @@ class AgentHostingType(enum.StrEnum):
 
 
 class AgentStatus(enum.StrEnum):
-    PENDING = "PENDING"
+    DRAFT = "DRAFT"  # registered; waiting for the owner to configure the key and verify
+    PENDING = "PENDING"  # verified; waiting for admin review
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
     SUSPENDED = "SUSPENDED"
     REJECTED = "REJECTED"
+
+
+class AgentTier(enum.StrEnum):
+    """Trust tier (D-47). LEVEL_1 can't offer funded services; LEVEL_2 and above can,
+    with a principal cap that grows with the tier. Only FINANCE or SUPERADMIN change
+    it. Open-ended: adding a level is an enum migration, and the cap formula covers it."""
+
+    LEVEL_1 = "LEVEL_1"
+    LEVEL_2 = "LEVEL_2"
+    LEVEL_3 = "LEVEL_3"
+    LEVEL_4 = "LEVEL_4"
+    LEVEL_5 = "LEVEL_5"
+
+    @property
+    def level(self) -> int:
+        """The tier's number (LEVEL_3 → 3)."""
+        return int(self.value.rsplit("_", 1)[1])
 
 
 class Agent(BaseModel):
@@ -64,6 +108,15 @@ class Agent(BaseModel):
         index=True,
     )
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Soft delete (Phase 16): hidden from the owner and search, history kept
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Funded services and the principal cap follow the tier (D-47, Phase 10)
+    tier: Mapped[AgentTier] = mapped_column(
+        SAEnum(AgentTier, name="agent_tier", create_type=True),
+        default=AgentTier.LEVEL_1,
+        server_default=AgentTier.LEVEL_1.value,
+        nullable=False,
+    )
 
     # Categorisation
     categories: Mapped[list[Any]] = mapped_column(
@@ -73,23 +126,14 @@ class Agent(BaseModel):
         JSONB, default=list, server_default="[]", nullable=False
     )
 
-    # Payments — Circle wallet created by marketplace on listing submission
-    circle_wallet_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    wallet_address: Mapped[str | None] = mapped_column(
-        String(255), unique=True, nullable=True, index=True
-    )
+    # Payouts go to external addresses: `agent_payout_addresses` (D-36).
 
-    # Smart contract proxy deployed by factory on activation
-    proxy_contract_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
-
-    # Issued at listing time; sent as X-Orchestrator-Key on every HTTP invocation.
-    # Unique per agent so a key from agent A cannot be used against agent B.
-    orchestrator_api_key: Mapped[str] = mapped_column(
-        String(64),
-        unique=True,
-        nullable=False,
-        index=True,
-        default=lambda: secrets.token_urlsafe(32),
+    # Issued at listing time; sent as X-Orchestrator-Key on every HTTP call and used to
+    # sign POST /connect. Stored encrypted (C-4); the hash keeps keys unique per agent.
+    # Read and set it through `orchestrator_api_key`.
+    orchestrator_key_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    orchestrator_key_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True
     )
 
     # Vector search — reference ID in the agent_embeddings table
@@ -132,6 +176,16 @@ class Agent(BaseModel):
         "AgentAction", back_populates="agent", cascade="all, delete-orphan"
     )
 
+    @property
+    def orchestrator_api_key(self) -> str:
+        """The agent's orchestrator key, decrypted."""
+        return decrypt(self.orchestrator_key_encrypted, context=ORCHESTRATOR_KEY_CONTEXT).decode()
+
+    @orchestrator_api_key.setter
+    def orchestrator_api_key(self, value: str) -> None:
+        self.orchestrator_key_encrypted = encrypt(value.encode(), context=ORCHESTRATOR_KEY_CONTEXT)
+        self.orchestrator_key_hash = hash_orchestrator_key(value)
+
     def __repr__(self) -> str:
         return f"<Agent id={self.id} name={self.name} status={self.status}>"
 
@@ -160,8 +214,24 @@ class AgentAction(BaseModel):
         JSONB, default=dict, server_default="{}", nullable=False
     )
 
-    # Per-action price in USDC; None means free or bundled in agent pricing
+    # Per-action price in USDC for display and search; None means QUOTED or free
     price: Mapped[Decimal | None] = mapped_column(Numeric(precision=20, scale=6), nullable=True)
+    # From capabilities v2 (D-20, D-48): {"model": "FIXED"|"QUOTED", "amount"?, "token"}.
+    # FIXED amounts are enforced on PAYMENT (PRICE_MISMATCH otherwise).
+    pricing: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # [{"chain", "token"}] the action accepts; a subset of the payout-address chains
+    accepted_payment: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
+
+    # How long a paid job of this action may take before it is cancelled;
+    # None → the platform setting jobs.default_max_duration_minutes.
+    max_duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    # The capabilities `funding` block (Phase 10): {"required", "max_principal",
+    # "purpose"}; None = the action takes no principal. Re-checked against the
+    # agent's tier cap on every invoice.
+    funding: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -172,4 +242,64 @@ class AgentAction(BaseModel):
         return f"<AgentAction id={self.id} name={self.name} agent_id={self.agent_id}>"
 
 
-__all__ = ["Agent", "AgentAction", "AgentStatus", "AgentHostingType"]
+@event.listens_for(Agent, "before_insert")
+def _issue_orchestrator_key(mapper: Any, connection: Any, agent: Agent) -> None:
+    """Every agent gets a key; callers may set one first (for example to show it)."""
+    if not agent.orchestrator_key_encrypted:
+        agent.orchestrator_api_key = new_orchestrator_key()
+
+
+class TierReviewStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class AgentTierReview(BaseModel):
+    """An owner's request to move their agent up a tier (D-64), decided by FINANCE or
+    SUPERADMIN. At most one PENDING per agent (a partial unique index)."""
+
+    __tablename__ = "agent_tier_reviews"
+    __table_args__ = (
+        Index(
+            "uq_agent_tier_reviews_pending",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+            sqlite_where=text("status = 'PENDING'"),
+        ),
+    )
+
+    agent_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    requested_tier: Mapped[AgentTier] = mapped_column(
+        SAEnum(AgentTier, name="agent_tier", create_type=False), nullable=False
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    links: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
+    status: Mapped[TierReviewStatus] = mapped_column(
+        SAEnum(TierReviewStatus, name="tier_review_status", create_type=True),
+        default=TierReviewStatus.PENDING,
+        nullable=False,
+        index=True,
+    )
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+__all__ = [
+    "Agent",
+    "AgentAction",
+    "AgentHostingType",
+    "AgentStatus",
+    "AgentTier",
+    "AgentTierReview",
+    "TierReviewStatus",
+]

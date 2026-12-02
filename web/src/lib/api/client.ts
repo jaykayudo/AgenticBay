@@ -1,25 +1,34 @@
-import axios, { type AxiosInstance } from "axios";
+import createClient from "openapi-fetch";
 
-import { attachInterceptors } from "@/lib/api/interceptors";
+import { refreshAccessToken, useSession } from "@/lib/auth/session";
+import { API_URL } from "@/lib/config";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const API_V1 = `${API_BASE_URL}/api/v1`;
-const API_ROOT = `${API_BASE_URL}/api`;
+import { toApiError } from "./errors";
+import type { paths } from "./schema";
 
-export const apiClient: AxiosInstance = attachInterceptors(
-  axios.create({
-    baseURL: API_V1,
-    withCredentials: true,
-    timeout: 30000,
-    headers: { "Content-Type": "application/json" },
-  })
-);
+/** Adds the access token; on a 401 refreshes once and retries the same request. */
+async function authFetch(request: Request): Promise<Response> {
+  const retry = request.clone();
+  const token = useSession.getState().accessToken;
+  if (token) request.headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(request);
+  if (response.status !== 401 || !token) return response;
+  const fresh = await refreshAccessToken();
+  if (!fresh) return response;
+  retry.headers.set("Authorization", `Bearer ${fresh}`);
+  return fetch(retry);
+}
 
-export const authApiClient: AxiosInstance = attachInterceptors(
-  axios.create({
-    baseURL: API_ROOT,
-    withCredentials: true,
-    timeout: 30000,
-    headers: { "Content-Type": "application/json" },
-  })
-);
+/** The typed client for every backend route (types from schema.d.ts, D-83). */
+export const api = createClient<paths>({ baseUrl: API_URL, fetch: authFetch });
+
+/** Unwrap an openapi-fetch result: the data, or a thrown ApiError. */
+export async function unwrap<T>(
+  promise: Promise<{ data?: T; error?: unknown; response: Response }>
+): Promise<T> {
+  const { data, error, response } = await promise;
+  if (!response.ok) {
+    throw toApiError(response.status, error ?? null, response.headers.get("Retry-After"));
+  }
+  return data as T;
+}

@@ -1,0 +1,8 @@
+Subject: Dispute opened: {{ agent_name }}, job #{{ seq }}
+
+A user opened a dispute on job #{{ seq }} of {{ agent_name }}.
+
+Reason: {{ reason }}
+{{ description }}
+
+Review it in the admin console: {{ admin_url }}

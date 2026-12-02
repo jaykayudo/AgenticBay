@@ -35,8 +35,10 @@ def _get_client() -> AsyncAnthropic:
     return _client
 
 
-async def summarize_document(document: str) -> str:
-    """Generate an in-depth summary using Claude."""
+async def summarize_document(
+    document: str, *, words: int | None = None, language: str | None = None
+) -> str:
+    """Generate an in-depth summary using Claude (optionally a length and a language)."""
     logger.info("Summarizing document of length %d", len(document))
 
     message = await _get_client().messages.create(
@@ -46,7 +48,12 @@ async def summarize_document(document: str) -> str:
         messages=[
             {
                 "role": "user",
-                "content": f"Please provide an in-depth summary of this document:\n\n{document}",
+                "content": (
+                    "Please provide an in-depth summary of this document"
+                    + (f" in about {words} words" if words else "")
+                    + (f", written in {language}" if language else "")
+                    + f":\n\n{document}"
+                ),
             }
         ],
     )

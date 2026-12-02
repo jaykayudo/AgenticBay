@@ -5,11 +5,13 @@ on:
     branches: [main, develop]
     paths:
       - "web/**"
+      - "backend/app/**"
       - ".github/workflows/web.yml"
   pull_request:
     branches: [main, develop]
     paths:
       - "web/**"
+      - "backend/app/**"
       - ".github/workflows/web.yml"
 
 defaults:
@@ -26,7 +28,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
@@ -45,7 +47,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
@@ -64,7 +66,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
@@ -74,17 +76,77 @@ jobs:
       - name: Run TypeScript type check
         run: npm run type-check
 
-  build:
-    name: Build
+  unit:
+    name: Unit tests
     runs-on: ubuntu-latest
-    needs: [lint, format, typecheck]
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Vitest
+        run: npm test
+
+  api-types:
+    name: API types up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --dev --all-extras
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Check schema.d.ts matches the backend's OpenAPI
+        env:
+          NETWORK_MODE: LOCAL
+          SECRET_KEY: ci-secret
+          JWT_SECRET: ci-jwt-secret
+          # Settings require these; nothing connects while generating the schema.
+          DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/ci
+          DATABASE_URL_SYNC: postgresql+psycopg2://ci:ci@localhost:5432/ci
+          REDIS_URL: redis://localhost:6379/0
+        run: npm run api:types:check
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [lint, format, typecheck, unit, api-types]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
