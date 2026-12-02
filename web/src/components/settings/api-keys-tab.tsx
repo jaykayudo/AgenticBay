@@ -53,7 +53,8 @@ export function ApiKeysTab() {
         <div>
           <h2 className="font-display text-lg font-semibold">API keys</h2>
           <p className="text-sm text-muted-foreground">
-            Let your own agent call the external API (<code className="font-mono">/external/v1</code>).
+            Let your own agent call the external API (
+            <code className="font-mono">/external/v1</code>).
             {max !== undefined ? ` ${active} of ${max} active keys used.` : ""}
           </p>
         </div>
@@ -262,10 +263,7 @@ function CreateKeyModal({
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={create.isPending || !name.trim() || scopes.length === 0}
-          >
+          <Button type="submit" disabled={create.isPending || !name.trim() || scopes.length === 0}>
             Create key
           </Button>
         </div>

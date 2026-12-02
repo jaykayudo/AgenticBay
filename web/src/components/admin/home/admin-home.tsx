@@ -238,7 +238,10 @@ export function AdminHome() {
                         ? `${o.drift} wallet${o.drift === 1 ? "" : "s"} where the ledger and the chain disagree.`
                         : "Ledger and chain balances agree."}{" "}
                       {money ? (
-                        <Link href="/admin/money/wallets?tab=reconciliation" className="text-primary underline">
+                        <Link
+                          href="/admin/money/wallets?tab=reconciliation"
+                          className="text-primary underline"
+                        >
                           Reconciliation
                         </Link>
                       ) : null}
