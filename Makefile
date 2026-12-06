@@ -3,7 +3,7 @@
         backend-shell backend-logs backend-lint backend-format backend-test backend-migrate backend-migrate-create \
         web-shell web-logs web-lint web-format web-type-check \
         up-local-db db-shell db-reset redis-cli \
-        install install-backend install-web
+        install install-backend install-web agents
 
 COMPOSE = docker compose
 # Network mode for mode-aware targets (D-59): local | demo | testnet. Each has its own
@@ -170,6 +170,9 @@ install-web: ## Install web dependencies locally
 	cd web && npm install
 
 install: install-backend install-web ## Install all dependencies locally
+
+agents: ## Run the example service agents on ports 7000-7002: make agents AGENTS="research"
+	./examples/service-agents/launch.sh $(AGENTS)
 
 lint: backend-lint web-lint ## Run lint on both backend and web
 
