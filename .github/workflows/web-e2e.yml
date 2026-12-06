@@ -83,11 +83,11 @@ jobs:
           for chain in ARC SOLANA STELLAR; do
             uv run python -m app.cli wallets bootstrap-platform --chain "$chain"
           done
-          nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          nohup uv run uvicorn app.main:app --port 8080 > "$RUNNER_TEMP/api.log" 2>&1 &
           nohup uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO > "$RUNNER_TEMP/worker.log" 2>&1 &
           # Beat: settlement, outbox retries and simulated confirmations on their schedule
           nohup uv run celery -A app.worker beat --loglevel=INFO --schedule "$RUNNER_TEMP/celerybeat" > "$RUNNER_TEMP/beat.log" 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/health && break; sleep 1; done
 
       - name: Install the document-summarizer example (the owner spec runs it)
         working-directory: examples/service-agents/document-summarizer
@@ -105,9 +105,9 @@ jobs:
         working-directory: web
         env:
           E2E_BACKEND: "1"
-          E2E_API_URL: http://localhost:8000
+          E2E_API_URL: http://localhost:8080
           E2E_MAIL_LOG: ${{ runner.temp }}/api.log,${{ runner.temp }}/worker.log
-          NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_API_URL: http://localhost:8080
         run: npm run test:e2e
 
       - name: Upload report and logs

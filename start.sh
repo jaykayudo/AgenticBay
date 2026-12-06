@@ -69,8 +69,8 @@ step "Checking environment files"
 if [[ ! -f ".env" ]]; then
   warn "Root .env not found — creating with defaults"
   cat > .env <<'EOF'
-BACKEND_URL=http://localhost:8000
-BACKEND_WS_URL=ws://localhost:8000
+BACKEND_URL=http://localhost:8080
+BACKEND_WS_URL=ws://localhost:8080
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay
 DATABASE_URL_SYNC=postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay
 EOF
@@ -209,7 +209,7 @@ docker compose up -d backend
 info "Waiting for backend to be healthy (this may take ~30 s on first run)..."
 RETRIES=0
 MAX_RETRIES=30
-until curl -sf http://localhost:8000/api/v1/health &>/dev/null; do
+until curl -sf http://localhost:8080/health &>/dev/null; do
   RETRIES=$((RETRIES + 1))
   if [[ $RETRIES -ge $MAX_RETRIES ]]; then
     error "Backend did not become healthy after ${MAX_RETRIES} attempts."
@@ -263,8 +263,8 @@ echo -e "${BOLD}${GREEN}║          Agentic Bay is running!                 ║
 echo -e "${BOLD}${GREEN}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 echo -e "  ${BOLD}Web app:${NC}      http://localhost:3000"
-echo -e "  ${BOLD}Backend API:${NC}  http://localhost:8000/api/v1"
-echo -e "  ${BOLD}API docs:${NC}     http://localhost:8000/docs"
+echo -e "  ${BOLD}Backend API:${NC}  http://localhost:8080/api"
+echo -e "  ${BOLD}API docs:${NC}     http://localhost:8080/api/docs"
 if [[ "$USE_LOCAL_DB" == "true" ]]; then
   echo -e "  ${BOLD}PostgreSQL:${NC}   localhost:5432  (user: postgres / pass: postgres)"
 fi

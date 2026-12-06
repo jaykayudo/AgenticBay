@@ -78,14 +78,14 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
       DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay_${MODE:-local}}
     ports:
-      - "8000:8000"
+      - "8080:8080"
     depends_on:
       redis:
         condition: service_healthy
     volumes:
       - ./backend:/app
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -206,8 +206,8 @@ services:
     environment:
       # BACKEND_URL / BACKEND_WS_URL come from the root .env file.
       # These must be browser-accessible URLs (i.e. the host's address, not container names).
-      NEXT_PUBLIC_API_URL: ${BACKEND_URL:-http://localhost:8000}
-      NEXT_PUBLIC_WS_URL: ${BACKEND_WS_URL:-ws://localhost:8000}
+      NEXT_PUBLIC_API_URL: ${BACKEND_URL:-http://localhost:8080}
+      NEXT_PUBLIC_WS_URL: ${BACKEND_WS_URL:-ws://localhost:8080}
       NODE_ENV: development
     ports:
       - "3000:3000"

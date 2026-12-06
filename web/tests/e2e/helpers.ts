@@ -74,7 +74,7 @@ export async function typeCode(page: Page, code: string): Promise<void> {
 export const PASSWORD = "e2e-Correct-Horse-42!";
 
 /** The backend the app talks to (the e2e build's NEXT_PUBLIC_API_URL). */
-export const API_URL = process.env.E2E_API_URL ?? "http://localhost:8000";
+export const API_URL = process.env.E2E_API_URL ?? "http://localhost:8080";
 
 /** Register through the UI and land on the dashboard; the address and password. */
 export async function signUp(page: Page, tag: string): Promise<string> {

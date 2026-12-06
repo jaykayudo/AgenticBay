@@ -47,7 +47,7 @@ trap 'trap - INT TERM EXIT; kill 0 2>/dev/null; wait 2>/dev/null' INT TERM EXIT
 echo "Migrating the database…"
 uv run alembic upgrade head
 
-run       api      uv run uvicorn app.main:app --reload --port 8000
+run       api      uv run uvicorn app.main:app --reload --port 8080
 run_quiet worker   uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO
 run_quiet beat     uv run celery -A app.worker beat --loglevel=INFO
 run_quiet indexers uv run python -m app.indexers
@@ -60,6 +60,6 @@ tail -n 0 -F "$LOGS/worker.log" 2>/dev/null | awk '
   on && /^={72}$/ { on = 0; print ""; fflush() }
 ' &
 
-echo "Started api (http://localhost:8000), worker, beat and indexers. Ctrl-C to stop."
+echo "Started api (http://localhost:8080), worker, beat and indexers. Ctrl-C to stop."
 echo "Worker, beat and indexer logs: backend/$LOGS/{worker,beat,indexers}.log"
 wait

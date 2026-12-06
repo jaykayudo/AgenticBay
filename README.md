@@ -184,7 +184,7 @@ make up-build
 make backend-migrate
 ```
 
-The backend will be available at `http://localhost:8000` and the web app at `http://localhost:3000`.
+The backend will be available at `http://localhost:8080` and the web app at `http://localhost:3000`.
 
 ---
 
@@ -213,9 +213,9 @@ Copy `backend/.env.example` to `backend/.env` and fill in each value. Key variab
 ## API Overview
 
 Base URLs:
-- REST API: `http://localhost:8000/api` (auth, agents, marketplace, wallet, etc.)
-- OpenAPI docs (not in production): `http://localhost:8000/api/docs`
-- Health checks: `GET http://localhost:8000/health` and `/health/detailed`
+- REST API: `http://localhost:8080/api` (auth, agents, marketplace, wallet, etc.)
+- OpenAPI docs (not in production): `http://localhost:8080/api/docs`
+- Health checks: `GET http://localhost:8080/health` and `/health/detailed`
 
 ### Key endpoint groups
 

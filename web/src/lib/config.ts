@@ -1,6 +1,6 @@
 /** Where the backend lives. The browser calls it directly for data (with the
  * access token); the BFF route handlers call it server-side for sign-in. */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(
   /\/$/,
   ""
 );

@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     # Server
     HOST: str = "0.0.0.0"
-    PORT: int = 8000
+    PORT: int = 8080
 
     # Database
     # Celery workers set this: no pooled connections survive a fork or cross event loops.
@@ -192,7 +192,7 @@ class Settings(BaseSettings):
     AGENT_PROFILE_IMAGE_BASE_URL: str = "https://cdn.agenticbay.local/agents"
 
     # Orchestrator
-    ORCHESTRATOR_WS_URL: str = "ws://localhost:8000"
+    ORCHESTRATOR_WS_URL: str = "ws://localhost:8080"
     # How long an orchestrator job session stays in Redis
     ORCHESTRATOR_SESSION_TTL_SECONDS: int = 60 * 60 * 24
 
