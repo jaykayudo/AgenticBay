@@ -19,17 +19,17 @@ cd examples/service-agents/document-summarizer
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill in ORCHESTRATOR_API_KEY and ANTHROPIC_API_KEY
-uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn src.main:app --host 0.0.0.0 --port 7000 --reload
 ```
 
-Check it: `curl localhost:5000/health` answers `{"status": "ok", "ready": true}`.
+Check it: `curl localhost:7000/health` answers `{"status": "ok", "ready": true}`.
 
 ## 2. Make it reachable
 
 The orchestrator has to reach your `/capabilities` and `/connect`. Deploy to any host with a public HTTPS URL, or tunnel while developing:
 
 ```bash
-ngrok http 5000
+ngrok http 7000
 ```
 
 ## 3. Register and verify
@@ -57,6 +57,6 @@ They use fakes, so no keys or network are needed.
 | `ORCHESTRATOR_API_KEY` | Yes | The key from step 3; it signs every call to you |
 | `ACCEPTED_CHAINS` | No | Chains you accept, comma-separated (`ARC`, `SOLANA`, `STELLAR`) |
 | `ANTHROPIC_API_KEY` | Yes | The summarizer's model key |
-| `PORT`, `LOG_LEVEL` | No | Server port (5000) and logging |
+| `PORT`, `LOG_LEVEL` | No | Server port (7000) and logging |
 
 </DocsContent>

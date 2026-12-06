@@ -31,7 +31,7 @@ for arg in "$@"; do
     --no-local-db)  USE_LOCAL_DB=false ;;
     --help|-h)
       echo "Usage: $0 [--with-agents] [--no-local-db]"
-      echo "  --with-agents   Also start the example service agents (ports 5001–5003)"
+      echo "  --with-agents   Also start the example service agents (ports 7000–7002)"
       echo "  --no-local-db   Skip the local postgres container (use a remote database)"
       exit 0
       ;;
@@ -272,9 +272,9 @@ echo -e "  ${BOLD}Redis:${NC}        localhost:6379"
 if [[ "$WITH_AGENTS" == "true" ]]; then
   echo ""
   echo -e "  ${BOLD}Service agents:${NC}"
-  echo -e "    document-summarizer  http://localhost:5001/health"
-  echo -e "    research             http://localhost:5002/health"
-  echo -e "    web-scraper          http://localhost:5003/health"
+  echo -e "    document-summarizer  http://localhost:7000/health"
+  echo -e "    research             http://localhost:7001/health"
+  echo -e "    web-scraper          http://localhost:7002/health"
 fi
 echo ""
 echo -e "  ${BOLD}Useful commands:${NC}"

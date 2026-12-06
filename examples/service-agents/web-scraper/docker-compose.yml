@@ -4,7 +4,7 @@ services:
   web-scraper:
     build: .
     ports:
-      - "5000:5000"
+      - "7002:7002"
     env_file:
       - .env
     restart: unless-stopped
