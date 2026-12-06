@@ -4,7 +4,7 @@ services:
   document-summarizer:
     build: .
     ports:
-      - "7000:7000"
+      - "7003:7003"
     env_file:
       - .env
     restart: unless-stopped

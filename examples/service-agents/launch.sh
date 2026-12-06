@@ -6,7 +6,8 @@
 #   research             http://localhost:7001
 #   web-scraper          http://localhost:7002
 #
-# Ports 7003 and 7004 are free for the next agents: add them to AGENTS below.
+# Port 7004 is free for the next agent: add it to AGENTS below. (7000 is avoided:
+# macOS AirPlay Receiver listens on it.)
 #
 # Usage: ./launch.sh                      every agent
 #        ./launch.sh research web-scraper only these
@@ -62,9 +63,6 @@ for name in $selected; do
   if [ -n "$holder" ]; then
     holder="$(basename "$(ps -p "$holder" -o comm= 2>/dev/null)") (pid $holder)"
     echo "[$name] skipped: port $port is in use by $holder." >&2
-    if [ "$port" = 7000 ] && [[ "$holder" == ControlCenter* ]]; then
-      echo "[$name] That is macOS AirPlay Receiver: turn it off in System Settings > General > AirDrop & Handoff." >&2
-    fi
     continue
   fi
   if [ ! -f "$name/.env" ]; then

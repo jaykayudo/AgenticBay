@@ -9,6 +9,6 @@ COPY src/ ./src/
 
 ENV PYTHONUNBUFFERED=1
 
-EXPOSE 7000
+EXPOSE 7003
 
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "7000"]
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "7003"]

@@ -36,10 +36,10 @@ cp .env.example .env
 # Edit .env — fill in ORCHESTRATOR_API_KEY, ANTHROPIC_API_KEY
 
 # 5. Run
-uvicorn src.main:app --host 0.0.0.0 --port 7000 --reload
+uvicorn src.main:app --host 0.0.0.0 --port 7003 --reload
 ```
 
-The agent is now reachable at `http://localhost:7000`.
+The agent is now reachable at `http://localhost:7003`.
 
 ---
 
@@ -73,7 +73,7 @@ All tests use fakes and mocks — no real API keys or network connections requir
 | `ACCEPTED_CHAINS` | No (default `ARC`) | Chains the actions accept payment on, comma-separated; each needs a payout address in your listing |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude summarization |
 | `AGENT_ID` | No | Assigned by the marketplace after registration |
-| `PORT` | No | Server port (default: 7000) |
+| `PORT` | No | Server port (default: 7003) |
 | `LOG_LEVEL` | No | Logging level (default: INFO) |
 
 ---
@@ -84,7 +84,7 @@ All tests use fakes and mocks — no real API keys or network connections requir
 
 2. **Expose locally with ngrok** (development only):
    ```bash
-   ngrok http 7000
+   ngrok http 7003
    ```
    Copy the `https://xxx.ngrok.io` URL.
 
