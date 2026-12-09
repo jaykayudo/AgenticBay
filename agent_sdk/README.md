@@ -20,7 +20,7 @@ The SDK in this repository is incomplete. These modules are imported but are not
 There is also no `pyproject.toml`, so `agent_sdk` is not installable as a package.
 
 Until these exist, build agents from the working examples in
-[`examples/service-agents/`](../examples/service-agents/) (`document-summarizer`, `research`, `web-scraper`).
+[`examples/service-agents/`](../examples/service-agents/) (`document-summarizer`, `research`, `web-scraper`, `crypto-market`).
 
 ## Onboarding protocol the examples follow
 

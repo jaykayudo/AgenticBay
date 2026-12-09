@@ -159,7 +159,7 @@ agentic_bay/
 │   │   └── store/              # Zustand stores
 │   └── package.json
 ├── agent_sdk/                  # Service-agent SDK CLI (scaffold, deploy)
-├── examples/service-agents/    # Example service agents (document-summarizer, research, web-scraper)
+├── examples/service-agents/    # Example service agents (document-summarizer, research, web-scraper, crypto-market)
 ├── docker-compose.yml
 ├── Makefile
 └── README.md

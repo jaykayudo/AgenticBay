@@ -117,7 +117,7 @@ fi
 
 # Service agent .env files (only required when starting with --with-agents)
 if [[ "$WITH_AGENTS" == "true" ]]; then
-  for agent in document-summarizer research web-scraper; do
+  for agent in document-summarizer research web-scraper crypto-market; do
     dir="examples/service-agents/$agent"
     if [[ ! -f "$dir/.env" ]]; then
       warn "$dir/.env not found — copying from .env.example (fill in API keys before using)"
@@ -248,12 +248,13 @@ echo ""
 # ─── 10. Start example service agents (optional) ──────────────────────────────
 if [[ "$WITH_AGENTS" == "true" ]]; then
   step "Starting example service agents"
-  docker compose --profile agents up -d document-summarizer research web-scraper
+  docker compose --profile agents up -d document-summarizer research web-scraper crypto-market
   success "Service agents started"
   warn "Fill in ORCHESTRATOR_API_KEY and other credentials in:"
   warn "  examples/service-agents/document-summarizer/.env"
   warn "  examples/service-agents/research/.env"
   warn "  examples/service-agents/web-scraper/.env"
+  warn "  examples/service-agents/crypto-market/.env (CMC_API_KEY too)"
 fi
 
 # ─── 11. Summary ──────────────────────────────────────────────────────────────
@@ -275,6 +276,7 @@ if [[ "$WITH_AGENTS" == "true" ]]; then
   echo -e "    document-summarizer  http://localhost:7003/health"
   echo -e "    research             http://localhost:7001/health"
   echo -e "    web-scraper          http://localhost:7002/health"
+  echo -e "    crypto-market        http://localhost:7004/health"
 fi
 echo ""
 echo -e "  ${BOLD}Useful commands:${NC}"
