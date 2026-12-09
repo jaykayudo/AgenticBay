@@ -146,6 +146,7 @@ class VectorSearch:
                 ae.tags,
                 ae.rating,
                 ae.pricing,
+                a.base_url,
                 1 - (ae.embedding <=> $1::vector) AS similarity_score,
                 ARRAY(
                     SELECT DISTINCT p.chain::text FROM agent_payout_addresses p
@@ -154,6 +155,7 @@ class VectorSearch:
                     ORDER BY 1
                 ) AS payable_chains
             FROM agent_embeddings ae
+            JOIN agents a ON a.id = ae.agent_id
             {filter_clause}
             ORDER BY ae.embedding <=> $1::vector
             LIMIT $2
@@ -164,7 +166,9 @@ class VectorSearch:
 
         return [
             {
-                "id": row["agent_id"],
+                # asyncpg returns uuid.UUID; ids are strings everywhere downstream
+                # (the reranker's JSON prompt and its id lookup).
+                "id": str(row["agent_id"]),
                 "name": row["name"],
                 "description": row["description"],
                 "category": row["category"],
@@ -175,6 +179,8 @@ class VectorSearch:
                 if isinstance(row["pricing"], str)
                 else row["pricing"],
                 "similarity_score": float(row["similarity_score"]),
+                # For the live health check when the cache has no entry
+                "base_url": row["base_url"],
                 "payable_chains": list(row["payable_chains"] or []),
             }
             for row in rows

@@ -14,6 +14,7 @@ Covers:
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Sequence
 from typing import Any
 
@@ -135,6 +136,24 @@ async def test_rerank_agents_sorts_by_relevance_score_descending() -> None:
     result = await llm.rerank_agents("query", agents)
 
     assert [a["id"] for a in result] == ["a2", "a3", "a1"]
+
+
+async def test_rerank_agents_accepts_uuid_ids() -> None:
+    """Search rows may carry uuid.UUID ids; the prompt and the id lookup use strings."""
+    first, second = uuid.uuid4(), uuid.uuid4()
+    agents = [
+        {"id": first, "name": "A", "description": "d", "rating": 4.0, "pricing": {}},
+        {"id": second, "name": "B", "description": "d", "rating": 4.5, "pricing": {}},
+    ]
+    rankings = [
+        {"id": str(second), "relevance_score": 0.9, "match_reason": "best"},
+        {"id": str(first), "relevance_score": 0.4, "match_reason": "ok"},
+    ]
+    llm, _ = _make_llm(json.dumps(rankings))
+
+    result = await llm.rerank_agents("query", agents)
+
+    assert [a["name"] for a in result] == ["B", "A"]
 
 
 async def test_rerank_agents_merges_match_reason_into_agent() -> None:

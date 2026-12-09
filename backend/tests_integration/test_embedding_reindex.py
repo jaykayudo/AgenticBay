@@ -108,7 +108,7 @@ async def test_model_change_then_reindex_restores_search(agents: dict[str, uuid.
     old, new = vector_search("fake-old", 3), vector_search("fake-new", 4)
 
     found = await old.search("translate my file", top_k=5)
-    assert found[0]["id"] == agents["Translator"]
+    assert found[0]["id"] == str(agents["Translator"])
 
     # After the model changes, old vectors are never compared with new ones
     # (no dimension error, just no candidates) until they are re-embedded.
@@ -120,7 +120,7 @@ async def test_model_change_then_reindex_restores_search(agents: dict[str, uuid.
     assert (report.model, report.dimension) == ("fake-new", 4)
 
     found = await new.search("legal review", top_k=5)
-    assert found[0]["id"] == agents["Counsel"]
+    assert found[0]["id"] == str(agents["Counsel"])
     async with AsyncSessionLocal() as db:
         rows = await db.execute(
             text(
