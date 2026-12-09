@@ -31,6 +31,9 @@ agents reject AGENT_ID --reason TEXT
 demo seed-marketplace         LOCAL and DEMO: add demo agents for the agents page (idempotent).
                               Browse only: they aren't in search and can't be connected to.
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
+market status                 The price feed: provider, last refresh, quotes and their age.
+market refresh                Refresh the USD quotes now (one provider call, 1 credit).
+market check-ids              Confirm the CoinMarketCap ids of USDC, XLM and SOL (1 credit).
 admin list                    Every admin account with role and status.
 admin create EMAIL --role R [--password-stdin]
                               Create an admin (R: SUPERADMIN | OPS | FINANCE). At most two
@@ -358,6 +361,51 @@ async def admin_change(action: str, email: str, role: str | None = None) -> int:
     return 0
 
 
+async def market_command(action: str) -> int:
+    """Market data (Phase 20): status, a refresh now, or check the coin ids."""
+    from app import market_data  # noqa: PLC0415
+    from app.market_data import cache as market_cache  # noqa: PLC0415
+    from app.market_data.refresh import refresh_quotes  # noqa: PLC0415
+
+    if action == "refresh":
+        async with AsyncSessionLocal() as db:
+            result = await refresh_quotes(db)
+            await db.commit()
+        print(json.dumps(result, default=str))
+        return 0 if "quotes" in result else 1
+    if action == "check-ids":
+        provider = market_data.get_provider()
+        if provider is None or not hasattr(provider, "get"):
+            print(f"needs a CoinMarketCap provider: {market_data.provider_problem() or 'fixed'}")
+            return 1
+        ids = ",".join(str(i) for i in market_data.ASSETS.values())
+        try:
+            body = await provider.get("/v1/cryptocurrency/map", {"id": ids})
+        except market_data.MarketDataError as exc:
+            print(f"error ({exc.kind.value} {exc.code or ''}): {exc}")
+            return 1
+        finally:
+            await provider.aclose()
+        found = {int(c["id"]): c.get("symbol") for c in body.get("data") or []}
+        ok = all(found.get(coin_id) == asset for asset, coin_id in market_data.ASSETS.items())
+        for asset, coin_id in market_data.ASSETS.items():
+            print(f"{asset}: id {coin_id} -> {found.get(coin_id, 'missing')}")
+        return 0 if ok else 1
+    status = await market_cache.read_json(market_cache.STATUS_KEY)
+    print(
+        f"provider: {settings.MARKET_DATA_PROVIDER} ({market_data.provider_problem() or 'configured'})"
+    )
+    print(json.dumps(status, indent=2, default=str))
+    for asset in market_data.ASSETS:
+        stored = await market_cache.read_quote(asset)
+        if stored is None:
+            print(f"{asset}: no quote")
+            continue
+        fresh = "fresh" if market_data.is_fresh(stored) else "STALE"
+        print(f"{asset}: ${stored.usd} as of {stored.as_of.isoformat()} ({fresh}, {stored.source})")
+    return 0
+
+
 async def demo_seed_marketplace() -> int:
     """Add the demo agents (LOCAL and DEMO only)."""
     try:
@@ -426,6 +474,9 @@ def _parser() -> argparse.ArgumentParser:
     mint_cmd = stellar_cmd.add_parser("mint")
     mint_cmd.add_argument("address")
     mint_cmd.add_argument("amount")
+    market_cmd = commands.add_parser("market").add_subparsers(dest="action", required=True)
+    for action in ("status", "refresh", "check-ids"):
+        market_cmd.add_parser(action)
     demo_cmd = commands.add_parser("demo").add_subparsers(dest="action", required=True)
     demo_cmd.add_parser(
         "seed-marketplace",
@@ -467,6 +518,8 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
         return stellar_command(
             args.action, getattr(args, "address", ""), getattr(args, "amount", "")
         )
+    if args.command == "market":
+        return market_command(args.action)
     if args.command == "demo":
         return demo_seed_marketplace()
     if args.command == "outbox":
