@@ -6,6 +6,7 @@
 #
 # Usage: ./launch.sh                 MODE=demo (default)
 #        MODE=testnet ./launch.sh    any mode with a backend/.env.<mode>
+#        MODE=local ./launch.sh      backend/.env alone when there's no backend/.env.local
 #
 # Postgres and Redis must already be running (./start.sh sets everything up from
 # scratch in Docker; `make up-local-db` starts just Postgres).
@@ -15,9 +16,15 @@ cd "$(dirname "$0")"
 
 MODE="${MODE:-demo}"
 
+# LOCAL is what backend/.env alone configures, so backend/.env.local is optional.
+START_MODE="$MODE"
 if [ ! -f "backend/.env.${MODE}" ]; then
-  echo "backend/.env.${MODE} is missing: copy backend/.env.${MODE}.example and fill it in." >&2
-  exit 1
+  if [ "$MODE" = "local" ]; then
+    START_MODE=""
+  else
+    echo "backend/.env.${MODE} is missing: copy backend/.env.${MODE}.example and fill it in." >&2
+    exit 1
+  fi
 fi
 
 if [ ! -d web/node_modules ]; then
@@ -31,7 +38,7 @@ export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-http://localhost:8080}"
 # Stop the children when this script stops; backend/start then stops its own.
 trap 'trap - INT TERM EXIT; pkill -TERM -P $$ 2>/dev/null; wait 2>/dev/null' INT TERM EXIT
 
-./backend/start "$MODE" &
+./backend/start ${START_MODE:+"$START_MODE"} &
 backend=$!
 
 (cd web && exec npm run dev -- --port 3000) 2>&1 |
