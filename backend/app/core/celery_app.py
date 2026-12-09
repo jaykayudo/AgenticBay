@@ -32,6 +32,7 @@ TASK_MODULES = [
     "app.tasks.settlement_tasks",
     "app.tasks.invoice_tasks",
     "app.tasks.maintenance_tasks",
+    "app.tasks.market_data_tasks",
     "app.tasks.notification_tasks",
     "app.tasks.outbox_tasks",
     "app.tasks.session_tasks",

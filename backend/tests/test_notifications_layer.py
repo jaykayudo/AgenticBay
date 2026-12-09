@@ -347,6 +347,20 @@ SAMPLE_DATA["admin_network_fee_drift"] = {
     "ratio": "0.50",
     "threshold": "1.00",
 }
+SAMPLE_DATA["admin_market_data_quota"] = {
+    "provider": "cmc",
+    "code": "1009",
+    "message": "daily credit limit reached",
+    "period": "daily",
+    "paused_until": "2026-12-10 00:00 UTC",
+}
+SAMPLE_DATA["admin_market_data_config"] = {
+    "provider": "cmc",
+    "code": "1002",
+    "message": "API key missing",
+    "period": "",
+    "paused_until": "2026-12-09 17:00 UTC",
+}
 
 
 @pytest.fixture
