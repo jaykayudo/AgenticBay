@@ -4434,7 +4434,8 @@ export interface paths {
         };
         /**
          * List Task Runs
-         * @description Background task runs, newest first. SUPERADMIN also gets the Flower link.
+         * @description Background task runs, newest first. SUPERADMIN also gets the Flower link (when
+         *     FLOWER_URL is set).
          */
         get: operations["list_task_runs_api_admin_task_runs_get"];
         put?: never;
@@ -16986,6 +16987,8 @@ export interface operations {
         parameters: {
             query?: {
                 task?: string | null;
+                /** @description Exact task name */
+                name?: string | null;
                 status?: ("RUNNING" | "SUCCESS" | "FAILED") | null;
                 trigger?: ("BEAT" | "MANUAL" | "EVENT") | null;
                 from?: string | null;
