@@ -295,13 +295,21 @@ export function OutboxPage() {
 export function TasksPage() {
   const [status, setStatus] = useParam("status");
   const [task, setTask] = useParam("task");
+  const [name, setName] = useParam("name");
+  const [trigger, setTrigger] = useParam("trigger");
   const { limit, offset, pager } = usePaging(50);
-  const runs = useAdminQuery<Page<Json> & { meta: { flowerUrl?: string } }>("/admin/task-runs", {
-    status: status || undefined,
-    task: task || undefined,
-    limit,
-    offset,
-  });
+  const runs = useAdminQuery<Page<Json> & { meta: { flowerUrl?: string; tasks?: string[] } }>(
+    "/admin/task-runs",
+    {
+      status: status || undefined,
+      task: task || undefined,
+      name: name || undefined,
+      trigger: trigger || undefined,
+      limit,
+      offset,
+    }
+  );
+  const taskNames = runs.data?.meta.tasks ?? (name ? [name] : []);
   const [open, setOpen] = useState<string | null>(null);
   return (
     <AdminPage
@@ -321,15 +329,34 @@ export function TasksPage() {
       }
     >
       <div className="flex flex-wrap items-end gap-2">
+        <Select
+          label="Task"
+          value={name}
+          onChange={setName}
+          options={[
+            { value: "", label: "Every task" },
+            ...taskNames.map((t) => ({ value: t, label: t })),
+          ]}
+        />
         <div className="space-y-1">
-          <Label htmlFor="task-name">Task</Label>
+          <Label htmlFor="task-name">Name contains</Label>
           <Input
             id="task-name"
             defaultValue={task}
-            className="h-8 w-56"
+            placeholder="e.g. payments"
+            className="h-8 w-48"
             onKeyDown={(e) => e.key === "Enter" && setTask(e.currentTarget.value.trim())}
           />
         </div>
+        <Select
+          label="Trigger"
+          value={trigger}
+          onChange={setTrigger}
+          options={["", "BEAT", "MANUAL", "EVENT"].map((v) => ({
+            value: v,
+            label: v ? v.charAt(0) + v.slice(1).toLowerCase() : "Any",
+          }))}
+        />
         <Select
           label="Status"
           value={status}

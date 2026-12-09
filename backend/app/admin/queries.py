@@ -304,15 +304,18 @@ def serialize_task_run(run: TaskRun) -> dict[str, Any]:
 def task_runs_query(
     *,
     task: str | None = None,
+    name: str | None = None,
     status: str | None = None,
     trigger: str | None = None,
     start: datetime | None = None,
     end: datetime | None = None,
 ) -> Select[Any]:
-    """Task runs, newest first, filtered."""
+    """Task runs, newest first, filtered (`task`: part of the name; `name`: exactly)."""
     stmt = select(TaskRun).order_by(TaskRun.started_at.desc())
     if task:
         stmt = stmt.where(TaskRun.task_name.ilike(f"%{task}%"))
+    if name:
+        stmt = stmt.where(TaskRun.task_name == name)
     if status:
         stmt = stmt.where(TaskRun.status == status.upper())
     if trigger:

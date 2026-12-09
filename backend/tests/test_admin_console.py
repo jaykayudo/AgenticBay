@@ -277,6 +277,15 @@ async def test_task_runs_filter_and_the_flower_link_is_for_superadmins(
     ).json()
     assert [r["task"] for r in by_name["items"]] == ["agents.health"]
     assert by_name["meta"]["flowerUrl"] == "/admin/flower/"
+    # The task list covers the beat schedule and anything that ran
+    assert {"agents.health", "payments.settle", "outbox.dispatch"} <= set(by_name["meta"]["tasks"])
+
+    exact = (
+        await http.get(
+            "/api/admin/task-runs", params={"name": "payments.settle"}, headers=superadmin
+        )
+    ).json()
+    assert [r["task"] for r in exact["items"]] == ["payments.settle"]
 
 
 async def test_global_search_finds_ids_hashes_and_names(
