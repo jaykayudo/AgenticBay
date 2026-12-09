@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from app.agents.user_agent.tools import session_tools
+from app.llm import UserMsg
 from tests.test_user_agent.conftest import (
     _llm_response,
     _text_block,
@@ -37,13 +38,24 @@ async def connected_agent(responses: list[Any]) -> Any:
     return agent, user_ws, link
 
 
-async def test_run_agent_action_is_typed_from_the_agents_actions() -> None:
-    agent, _, _ = await connected_agent([])
+async def test_tool_definitions_do_not_change_when_an_agent_connects() -> None:
+    """Changing `tools` mid-conversation invalidates earlier thinking blocks (a 400 on
+    models with preserved thinking), so the actions travel in the CONNECT context."""
+    agent, _, _ = build_agent([])
+    before = [t.spec() for t in agent.tools.values()]
 
-    spec = agent.tools["run_agent_action"].spec()
+    await agent.handle_orchestrator_message(
+        {"type": "CONNECT", "data": {"agent_id": "a1", "capabilities": "doc", "actions": ACTIONS}}
+    )
 
-    assert spec.input_schema["properties"]["action"]["enum"] == ["summarize"]
-    assert "summarize" in spec.description and "document" in spec.description
+    assert [t.spec() for t in agent.tools.values()] == before
+    context = [
+        m.text
+        for m in await agent.memory.get_messages_for_llm()
+        if isinstance(m, UserMsg) and m.text.startswith("[SYSTEM CONTEXT]")
+    ][-1]
+    assert "summarize: Summarize a document" in context
+    assert '"required": ["document"]' in context
 
 
 async def test_arguments_that_break_the_schema_are_refused_locally() -> None:
