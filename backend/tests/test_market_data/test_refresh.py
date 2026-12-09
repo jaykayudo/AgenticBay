@@ -90,6 +90,8 @@ async def test_transient_failures_back_off_then_recover(
     assert "cooling down" in skipped["skipped"] and provider.calls == 3
     assert second["retry_after"] == (NOW + timedelta(minutes=3)).isoformat(), "2 minutes next"
     assert recovered["quotes"] and redis.values.get(cache.BACKOFF_KEY) is None
+    status = await cache.read_json(cache.STATUS_KEY)
+    assert status["last_error_code"] is None and status["last_error_at"] is None, "all cleared"
 
 
 async def test_a_quota_pauses_until_the_reset_and_alerts_once(

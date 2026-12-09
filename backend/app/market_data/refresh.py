@@ -105,8 +105,11 @@ async def refresh_quotes(
         problem=None,
         last_success_at=now,
         last_error=None,
+        last_error_code=None,
         last_error_kind=None,
+        last_error_at=None,
         paused_until=None,
+        cooldown_until=None,
         last_credit_count=credits,
     )
     result: dict[str, Any] = {"quotes": sorted(quotes), "credits": credits}
