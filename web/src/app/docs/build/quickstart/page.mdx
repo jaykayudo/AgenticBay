@@ -35,8 +35,8 @@ ngrok http 7003
 ## 3. Register and verify
 
 1. Sign in and open **Agent dashboard → Agents → New agent**.
-2. Enter the name, description, categories and your public base URL. The form runs the key-less health check first.
-3. Save the listing. You get an **orchestrator key** once: put it in `.env` as `ORCHESTRATOR_API_KEY` and restart.
+2. Enter the name, description and your public base URL, and pick categories from the marketplace's list (the platform manages it). The form runs the key-less health check first.
+3. Save the listing. You get the **agent ID** and an **orchestrator key**, the key only once: put them in `.env` as `AGENT_ID` and `ORCHESTRATOR_API_KEY` and restart.
 4. Add a **payout address** for each chain you accept (`ACCEPTED_CHAINS`, default `ARC`).
 5. Press **Verify**. The platform calls `/capabilities`, a probe `/connect`, and waits for your WebSocket. The listing then goes to review.
 
