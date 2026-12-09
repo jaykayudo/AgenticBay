@@ -101,7 +101,7 @@ async def create(db: AsyncSession, user: User, chain: Chain) -> UserPlatformWall
     if chain not in enabled_chains():
         raise WalletError("CHAIN_NOT_ENABLED", f"{chain.value} isn't enabled here.", 422)
     if await platform_wallet(db, user.id, chain) is not None:
-        raise WalletError("WALLET_EXISTS", f"You already have a {chain.value} wallet.")
+        raise WalletError("WALLET_EXISTS", f"You already have a wallet on {chain.value}.")
     gateway = get_gateway(chain)
     ref = await gateway.wallets.create_wallet(
         db, label=f"user {user.id} {chain.value}", open_accounts=False

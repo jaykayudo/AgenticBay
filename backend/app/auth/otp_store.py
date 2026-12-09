@@ -64,6 +64,8 @@ class OTPStore:
             raise OTPExpiredError("OTP code has expired. Request a new code.")
 
         payload = json.loads(raw_payload)
+        if payload.get("locked"):
+            raise OTPTooManyAttemptsError("Too many invalid attempts. Request a new code.")
         provided_hash = _hash_otp(normalized_email, code, self.purpose)
         expected_hash = str(payload["code_hash"])
 
@@ -72,22 +74,31 @@ class OTPStore:
             return
 
         attempts = int(payload.get("attempts", 0)) + 1
+        ttl = await self.redis.ttl(key)
         if attempts >= settings.EMAIL_OTP_MAX_ATTEMPTS:
-            await self.redis.delete(key)
+            # The code is dead, but say so (not "expired") until it would have expired.
+            await self.redis.set(
+                key,
+                json.dumps({"locked": True}),
+                ex=ttl if ttl and ttl > 0 else settings.EMAIL_OTP_EXPIRE_SECONDS,
+            )
             raise OTPTooManyAttemptsError("Too many invalid attempts. Request a new code.")
 
-        ttl = await self.redis.ttl(key)
         payload["attempts"] = attempts
         await self.redis.set(
             key,
             json.dumps(payload),
             ex=ttl if ttl and ttl > 0 else settings.EMAIL_OTP_EXPIRE_SECONDS,
         )
-        remaining_attempts = settings.EMAIL_OTP_MAX_ATTEMPTS - attempts
-        raise OTPInvalidCodeError(f"Invalid OTP code. {remaining_attempts} attempts remaining.")
+        remaining = settings.EMAIL_OTP_MAX_ATTEMPTS - attempts
+        raise OTPInvalidCodeError(
+            f"Invalid OTP code. {remaining} {'attempt' if remaining == 1 else 'attempts'} remaining."
+        )
 
     async def delete_code(self, email: str) -> None:
         await self.redis.delete(self._key(email))
 
     async def code_exists(self, email: str) -> bool:
-        return bool(await self.redis.exists(self._key(email)))
+        """Whether a usable code is stored (a locked-out one isn't)."""
+        raw = await self.redis.get(self._key(email))
+        return raw is not None and not json.loads(raw).get("locked")
