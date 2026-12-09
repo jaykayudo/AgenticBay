@@ -66,7 +66,6 @@ router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 ops_or_superadmin = require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)
-FLOWER_PATH = "/admin/flower/"
 
 
 class ReasonRequest(BaseModel):
@@ -483,7 +482,8 @@ async def list_task_runs(
     admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Background task runs, newest first. SUPERADMIN also gets the Flower link."""
+    """Background task runs, newest first. SUPERADMIN also gets the Flower link (when
+    FLOWER_URL is set)."""
     rows, meta = await paged(
         db,
         task_runs_query(task=task, name=name, status=status, trigger=trigger, start=start, end=end),
@@ -493,8 +493,8 @@ async def list_task_runs(
     # Every task name to filter by: the beat schedule, and any that has run
     ran = await db.scalars(select(TaskRun.task_name).distinct())
     meta["tasks"] = sorted(set(build_beat_schedule(settings)) | set(ran))
-    if admin.admin.role == AdminRole.SUPERADMIN:
-        meta["flowerUrl"] = FLOWER_PATH
+    if admin.admin.role == AdminRole.SUPERADMIN and settings.FLOWER_URL:
+        meta["flowerUrl"] = settings.FLOWER_URL
     return {"items": [serialize_task_run(r) for r in rows], "meta": meta}
 
 

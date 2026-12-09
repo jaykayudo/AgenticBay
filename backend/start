@@ -51,6 +51,8 @@ run       api      uv run uvicorn app.main:app --reload --port 8080
 run_quiet worker   uv run celery -A app.worker worker -Q default,settlement,notifications --loglevel=INFO
 run_quiet beat     uv run celery -A app.worker beat --loglevel=INFO
 run_quiet indexers uv run python -m app.indexers
+# Flower only when FLOWER_BASIC_AUTH is set (it exits at once otherwise; see logs/flower.log)
+run_quiet flower   uv run python -m app.flower
 
 # Show each console-delivered email from the worker log as it arrives: from the
 # "EMAIL (console delivery" line to the closing rule of "=" characters.
@@ -61,5 +63,5 @@ tail -n 0 -F "$LOGS/worker.log" 2>/dev/null | awk '
 ' &
 
 echo "Started api (http://localhost:8080), worker, beat and indexers. Ctrl-C to stop."
-echo "Worker, beat and indexer logs: backend/$LOGS/{worker,beat,indexers}.log"
+echo "Worker, beat, indexer and Flower logs: backend/$LOGS/{worker,beat,indexers,flower}.log"
 wait

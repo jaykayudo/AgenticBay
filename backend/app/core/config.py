@@ -154,6 +154,13 @@ class Settings(BaseSettings):
     ADMIN_LOCKOUT_SECONDS: int = 900
     # The admin access cookie (read only by /admin/auth/verify for the Flower proxy)
     ADMIN_COOKIE_SECURE: bool = True
+    # Flower (Celery monitoring). FLOWER_BASIC_AUTH ("user:password") lets backend/start run
+    # it on FLOWER_PORT; FLOWER_URL is where the console's "Open Flower" link points
+    # (empty: no link). Behind the nginx proxy (D-55) that's "/admin/flower/"; with
+    # backend/start, "http://localhost:5555/admin/flower/".
+    FLOWER_BASIC_AUTH: str = ""
+    FLOWER_PORT: int = 5555
+    FLOWER_URL: str = ""
 
     # Email + password sign-in (D-29)
     PASSWORD_MIN_LENGTH: int = 10

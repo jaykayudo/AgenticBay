@@ -247,7 +247,9 @@ async def test_agent_sub_resources_and_job_detail(
 
 
 async def test_task_runs_filter_and_the_flower_link_is_for_superadmins(
-    client: tuple[httpx.AsyncClient, FakeRedis], db_session: AsyncSession
+    client: tuple[httpx.AsyncClient, FakeRedis],
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     http, fake = client
     now = datetime.now(UTC)
@@ -276,16 +278,18 @@ async def test_task_runs_filter_and_the_flower_link_is_for_superadmins(
         await http.get("/api/admin/task-runs", params={"task": "health"}, headers=superadmin)
     ).json()
     assert [r["task"] for r in by_name["items"]] == ["agents.health"]
-    assert by_name["meta"]["flowerUrl"] == "/admin/flower/"
+    assert "flowerUrl" not in by_name["meta"]  # FLOWER_URL isn't set
     # The task list covers the beat schedule and anything that ran
     assert {"agents.health", "payments.settle", "outbox.dispatch"} <= set(by_name["meta"]["tasks"])
 
+    monkeypatch.setattr(settings, "FLOWER_URL", "http://localhost:5555/admin/flower/")
     exact = (
         await http.get(
             "/api/admin/task-runs", params={"name": "payments.settle"}, headers=superadmin
         )
     ).json()
     assert [r["task"] for r in exact["items"]] == ["payments.settle"]
+    assert exact["meta"]["flowerUrl"] == "http://localhost:5555/admin/flower/"
 
 
 async def test_global_search_finds_ids_hashes_and_names(
