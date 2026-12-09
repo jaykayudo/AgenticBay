@@ -20,7 +20,7 @@ from app.models.sessions import Session, SessionPhase
 from app.models.users import User, UserRole, UserStatus
 from app.payments import network_fees
 from app.sessions import cache, relay
-from tests.fakes import FakeRedis
+from tests.fakes import FakeRedis, open_payments
 
 Factory = async_sessionmaker[AsyncSession]
 
@@ -65,6 +65,7 @@ async def db(factory: Factory) -> AsyncIterator[AsyncSession]:
     async with factory() as session:
         # Simulated transfers confirm at once unless a test says otherwise.
         await platform_settings.set(session, SIM_CONFIRM_DELAY_SECONDS, 0, reason="tests")
+        await open_payments(session)
         yield session
 
 

@@ -11,6 +11,12 @@ from app.llm.embeddings import BaseEmbeddingProvider, get_embedding_provider
 from app.payments.registry import enabled_chains
 from app.services.health_client import AgentHealthClient
 
+# The payout address's chain has an active USDC network fee (`network_fees.priced_chains`).
+_PRICED_CHAIN = (
+    "EXISTS (SELECT 1 FROM network_fees nf WHERE nf.chain::text = p.chain::text "
+    "AND nf.token = 'USDC' AND nf.is_active)"
+)
+
 
 class VectorSearch:
     """Embeddings (the configured `EMBEDDING_PROVIDER`) and semantic search over
@@ -112,12 +118,14 @@ class VectorSearch:
     ) -> list[dict[str, Any]]:
         # $1 = embedding, $2 = top_k, $3 = embedding model, $4 = enabled chains; extra
         # filter params start at $5. Only vectors from the current model are comparable
-        # (D-28), and only agents payable on an enabled chain are listed (D-45).
+        # (D-28), and only agents payable on an enabled chain with a network fee set are
+        # listed (D-45; invoices are refused on a chain without one).
         filter_clause = (
             "WHERE ae.status = 'ACTIVE' AND ae.embedding_model = $3 "
             "AND EXISTS (SELECT 1 FROM agent_payout_addresses p WHERE p.agent_id = ae.agent_id "
             "AND p.replaced_at IS NULL AND p.readiness_status = 'READY' "
-            "AND p.chain::text = ANY($4::text[]))"
+            "AND p.chain::text = ANY($4::text[]) "
+            f"AND {_PRICED_CHAIN})"
         )
         params: list[Any] = [
             str(embedding),
@@ -152,6 +160,7 @@ class VectorSearch:
                     SELECT DISTINCT p.chain::text FROM agent_payout_addresses p
                     WHERE p.agent_id = ae.agent_id AND p.replaced_at IS NULL
                       AND p.readiness_status = 'READY' AND p.chain::text = ANY($4::text[])
+                      AND {_PRICED_CHAIN}
                     ORDER BY 1
                 ) AS payable_chains
             FROM agent_embeddings ae

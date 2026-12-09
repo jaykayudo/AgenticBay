@@ -30,6 +30,7 @@ from app.models.ledger import (
 )
 from app.models.network_fees import NetworkFee, NetworkFeeHistory
 from app.payments.core.enums import Chain
+from app.payments.registry import enabled_chains
 
 logger = logging.getLogger(__name__)
 
@@ -44,24 +45,42 @@ def _cache_key(chain: Chain, token: str) -> str:
     return f"{_CACHE_PREFIX}:{chain.value}:{token}"
 
 
-async def network_fee_base(db: AsyncSession, chain: Chain, token: str) -> int:
-    """The active network fee in base units (0 when none is set)."""
+_UNSET = "unset"  # cached marker: no active fee for this chain and token
+
+
+async def network_fee_base(db: AsyncSession, chain: Chain, token: str) -> int | None:
+    """The active network fee in base units, or None when none is set (no invoices then)."""
     key = _cache_key(chain, token)
     try:
         cached = await (await get_redis()).get(key)
     except RedisError:
         cached = None
     if cached is not None:
-        return int(cached)
+        text = cached.decode() if isinstance(cached, bytes) else str(cached)
+        return None if text == _UNSET else int(text)
     row = await db.scalar(
         select(NetworkFee).where(NetworkFee.chain == chain, NetworkFee.token == token)
     )
-    value = int(row.amount_base) if row is not None and row.is_active else 0
+    value = int(row.amount_base) if row is not None and row.is_active else None
     try:
-        await (await get_redis()).set(key, str(value), ex=settings.PLATFORM_SETTINGS_CACHE_SECONDS)
+        await (await get_redis()).set(
+            key,
+            _UNSET if value is None else str(value),
+            ex=settings.PLATFORM_SETTINGS_CACHE_SECONDS,
+        )
     except RedisError:
         logger.warning("Network fee cache write failed for %s", key)
     return value
+
+
+async def priced_chains(db: AsyncSession, token: str = "USDC") -> list[Chain]:
+    """Enabled chains with an active network fee for `token`: the only ones invoices can
+    be issued on, so the only ones offered to buyers."""
+    rows = await db.scalars(
+        select(NetworkFee.chain).where(NetworkFee.token == token, NetworkFee.is_active.is_(True))
+    )
+    priced = set(rows)
+    return [chain for chain in enabled_chains() if chain in priced]
 
 
 async def invalidate(chain: Chain, token: str) -> None:

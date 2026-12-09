@@ -21,6 +21,7 @@ from app.payments.core.enums import Chain
 from app.payments.core.types import DepositTarget
 from app.payments.custody.service import bootstrap_escrow, bootstrap_platform
 from app.payments.registry import get_gateway
+from tests_integration.conftest import open_payments
 
 CHAIN_TABLES = (
     "ledger_entries",
@@ -49,7 +50,8 @@ CHAIN_TABLES = (
 
 
 async def wipe_payments() -> None:
-    """Every chain, ledger and invoice row (the test database is dedicated)."""
+    """Every chain, ledger and invoice row (the test database is dedicated); payments
+    stay open (zero network fees)."""
     async with AsyncSessionLocal() as db:
         await db.execute(text("UPDATE escrow_wallets SET locked_invoice_id = NULL"))
         await db.execute(text("UPDATE disputes SET invoice_id = NULL"))
@@ -69,6 +71,7 @@ async def wipe_payments() -> None:
         for table in CHAIN_TABLES[11:]:
             await db.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed names
         await db.commit()
+    await open_payments()  # the network fees just went too
 
 
 @pytest.fixture(autouse=True)

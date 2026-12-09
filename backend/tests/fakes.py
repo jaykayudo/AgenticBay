@@ -81,3 +81,16 @@ class FakeRedis:
 
     async def exists(self, *keys: str) -> int:
         return sum(key in self.values for key in keys)
+
+
+async def open_payments(db: Any, amount_base: int = 0) -> None:
+    """Set a network fee (default 0) on every enabled chain for USDC, and commit: without
+    one, invoices are refused and the chain isn't offered to buyers."""
+    from app.payments.network_fees import set_network_fee  # noqa: PLC0415
+    from app.payments.registry import enabled_chains  # noqa: PLC0415
+
+    for chain in enabled_chains():
+        await set_network_fee(
+            db, chain=chain, token="USDC", amount_base=amount_base, by=None, reason="tests"
+        )
+    await db.commit()
