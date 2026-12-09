@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import insert_ignore
@@ -35,6 +35,7 @@ from app.models.ledger import (
     LedgerTxStatus,
     LedgerTxType,
 )
+from app.models.payments import AMOUNT
 from app.payments.core.enums import Chain
 
 logger = logging.getLogger(__name__)
@@ -230,7 +231,12 @@ class LedgerService:
             await self.db.execute(
                 update(LedgerAccount)
                 .where(LedgerAccount.id == account_id)
-                .values(balance_base=LedgerAccount.balance_base + sign * amount)
+                # Bound as NUMERIC: a bare int binds as BIGINT and overflows on 18-decimal
+                # native amounts (Arc gas: 1000 USDC is 10**21 base units).
+                .values(
+                    balance_base=LedgerAccount.balance_base
+                    + literal(Decimal(sign * amount), AMOUNT)
+                )
                 .execution_options(synchronize_session=False)
             )
 
