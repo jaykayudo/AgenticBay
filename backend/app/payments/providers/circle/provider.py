@@ -80,12 +80,20 @@ class CircleWallets(WalletProvider):
         )
         if custody is None:
             return []
-        out = []
+        found: dict[TokenRef, Money] = {}
         for balance in await self.client.balances(await self._circle_id(db, custody.id)):
             token = self._token_for(balance.symbol, balance.token_address)
-            if token is not None:
-                out.append(parse_amount(balance.amount, token))
-        return out
+            if token is None:
+                continue
+            # Arc: native USDC is the same balance as the ERC-20, kept in its 6-decimal
+            # units; when Circle reports both, the ERC-20 entry wins (no double count)
+            money = self.config.in_balance_units(
+                parse_amount(balance.amount, token), round_up=False
+            )
+            if money.token in found and token.native:
+                continue
+            found[money.token] = money
+        return list(found.values())
 
     def _token_for(self, symbol: str, token_address: str | None) -> TokenRef | None:
         """Match by contract or mint address; a balance without one is the native token.

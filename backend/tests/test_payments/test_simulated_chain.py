@@ -32,7 +32,13 @@ from app.payments.core.encoding import normalize_evm, normalize_solana, normaliz
 from app.payments.core.enums import Chain, ReadinessStatus, TransferState
 from app.payments.core.escrow import release_cooldowns
 from app.payments.core.money import Money
-from app.payments.custody.service import bootstrap_escrow, bootstrap_platform, custody_ref
+from app.payments.custody.service import (
+    SIMULATED_GAS_TOKENS,
+    bootstrap_escrow,
+    bootstrap_platform,
+    custody_ref,
+    fund_simulated_gas,
+)
 from app.payments.keys.local import verify
 from app.payments.keys.registry import get_key_manager
 from app.payments.payout import (
@@ -144,6 +150,8 @@ async def test_signed_transfer_confirms_and_moves_balances(db: AsyncSession) -> 
     gas = state.SIM_GAS[Chain.ARC]  # Arc pays gas in USDC
     assert left is not None and int(left.balance_base) == 500_000 - gas
     assert status.fee is not None and status.fee.amount_base == gas
+    # Gas is reported in the units it was taken from: Arc's 6-decimal USDC balance
+    assert status.fee.token == gateway.config.usdc
 
     transfer = await db.get(SimTransfer, uuid.UUID(ref.id))
     custody = await db.get(SimulatedCustodyWallet, source.id)
@@ -371,3 +379,30 @@ async def test_dev_routes_fund_trustline_and_deposit(
     async with factory() as check:
         row = await state.balance_row(check, Chain.STELLAR, stellar, "USDC")
         assert row is not None and int(row.balance_base) == 25_000_000
+
+
+def test_arc_native_amounts_are_kept_in_the_payment_tokens_units() -> None:
+    config = get_gateway(Chain.ARC).config
+    native = config.native_token
+
+    assert native.decimals == 18 and config.usdc.decimals == 6
+    thousand = config.in_balance_units(Money(1000 * 10**18, native), round_up=False)
+    assert thousand == Money(1000 * 10**6, config.usdc)
+    # A cost rounds up (never under-counted); a balance rounds down (never over-stated)
+    assert config.in_balance_units(Money(1, native), round_up=True).amount_base == 1
+    assert config.in_balance_units(Money(1, native), round_up=False).amount_base == 0
+    # Other chains and tokens pass through
+    sol = get_gateway(Chain.SOLANA).config
+    lamports = Money(5000, sol.native_token)
+    assert sol.in_balance_units(lamports, round_up=True) is lamports
+    assert config.in_balance_units(Money(7, config.usdc), round_up=True) == Money(7, config.usdc)
+
+
+async def test_the_simulated_faucet_funds_arc_gas_in_usdc_units(db: AsyncSession) -> None:
+    platform = await bootstrap_platform(db, Chain.ARC)
+    assert await fund_simulated_gas(db, Chain.ARC, platform)
+    gas = next(w for w in platform if w.purpose == PlatformWalletPurpose.GAS)
+    custody = await custody_ref(db, gas.custody_wallet_id)
+
+    row = await state.balance_row(db, Chain.ARC, custody.address, "USDC")
+    assert row is not None and int(row.balance_base) == SIMULATED_GAS_TOKENS * 10**6
