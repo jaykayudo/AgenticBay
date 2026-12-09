@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { StatusBadge, timeAgo } from "@/components/kit";
 import { useAdminQuery } from "@/lib/admin/client";
 import type { components } from "@/lib/api/schema";
@@ -36,10 +38,59 @@ function price(pricing: Record<string, unknown> | null | undefined): string {
 }
 
 /** The listing as the marketplace would show it, plus what reviewers check. */
+type OwnerRead = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  status: string;
+  emailVerified: boolean;
+  createdAt: string;
+  counts: { agents: number };
+};
+
+/** Who owns the agent, with a link to their user profile in the console. */
+function AgentOwner({ ownerId }: { ownerId: string }) {
+  const owner = useAdminQuery<OwnerRead>(`/admin/users/${ownerId}`);
+  return (
+    <Panel
+      title="Owner"
+      actions={
+        <Link href={`/admin/users/${ownerId}`} className="text-sm text-primary hover:underline">
+          Open user profile
+        </Link>
+      }
+    >
+      <Loaded query={owner}>
+        {(o) => (
+          <KV
+            items={[
+              [
+                "Name",
+                o.displayName || [o.firstName, o.lastName].filter(Boolean).join(" ") || (
+                  <Muted key="n">Not set</Muted>
+                ),
+              ],
+              ["Email", o.email],
+              ["Status", <StatusBadge key="s" kind="user" status={o.status} />],
+              ["Email verified", o.emailVerified ? "Yes" : "No"],
+              ["Joined", <DateTime key="j" value={o.createdAt} />],
+              ["Agents listed", String(o.counts.agents)],
+              ["User ID", <code key="i">{o.id}</code>],
+            ]}
+          />
+        )}
+      </Loaded>
+    </Panel>
+  );
+}
+
 export function AgentListing({ agent }: { agent: AgentRead }) {
   const actions = agent.actions ?? [];
   return (
     <div className="space-y-3">
+      <AgentOwner ownerId={agent.ownerId} />
       <Panel title="Listing">
         <KV
           items={[
@@ -76,7 +127,6 @@ export function AgentListing({ agent }: { agent: AgentRead }) {
             ],
             ["Categories", agent.categories.join(", ") || "—"],
             ["Tags", agent.tags.join(", ") || "—"],
-            ["Owner", <code key="o">{agent.ownerId}</code>],
             ["Version", agent.agentVersion ?? "—"],
             ["Listed", <DateTime key="t" value={agent.createdAt} />],
           ]}
