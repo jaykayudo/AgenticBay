@@ -54,7 +54,7 @@ export function LandingNav() {
           </nav>
           <div className="hidden items-center gap-2 md:flex">
             {status === "authenticated" ? (
-              <UserMenu />
+              <UserMenu showDashboard />
             ) : (
               <>
                 <Link href="/login" className={buttonVariants({ variant: "ghost", size: "lg" })}>

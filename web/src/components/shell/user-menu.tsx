@@ -2,7 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut, Settings, User } from "lucide-react";
+import { LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Avatar } from "@/components/kit";
@@ -12,7 +12,8 @@ import { signOut } from "@/lib/auth/session";
 const ITEM =
   "flex w-full cursor-default items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-muted";
 
-export function UserMenu() {
+/** The account menu; `showDashboard` adds a link to the dashboard (on the public pages). */
+export function UserMenu({ showDashboard = false }: { showDashboard?: boolean }) {
   const { data: me } = useMe();
   const router = useRouter();
   const client = useQueryClient();
@@ -36,6 +37,11 @@ export function UserMenu() {
               ) : null}
             </div>
             <div className="my-1 h-px bg-border" />
+            {showDashboard ? (
+              <Menu.Item className={ITEM} onClick={() => router.push("/user-dashboard")}>
+                <LayoutDashboard className="size-4" /> Dashboard
+              </Menu.Item>
+            ) : null}
             <Menu.Item className={ITEM} onClick={() => router.push("/profile")}>
               <User className="size-4" /> Profile
             </Menu.Item>
