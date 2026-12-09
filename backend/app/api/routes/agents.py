@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies.auth import get_current_access_token
+from app.api.dependencies.auth import get_current_access_token, get_optional_user
 from app.api.deps import get_session
 from app.api.routing import CommittingRoute
 from app.auth.jwt import AccessTokenPayload
@@ -102,7 +102,7 @@ class AgentRead(APIModel):
     tier: str = "LEVEL_1"
     categories: list[Any]
     tags: list[Any]
-    # Only the owner sees the key (owner routes); public and admin reads omit it.
+    # Returned only when a key is issued (create, rotate): it's shown once.
     orchestrator_api_key: str | None = Field(default=None, alias="orchestratorApiKey")
     embedding_id: str | None = Field(alias="embeddingId")
     capabilities_cache: dict[str, Any] | None = Field(alias="capabilitiesCache")
@@ -119,6 +119,37 @@ class AgentRead(APIModel):
     consecutive_health_failures: int = Field(default=0, alias="consecutiveHealthFailures")
     agent_version: str | None = Field(default=None, alias="agentVersion")
     actions: list[AgentActionRead] = Field(default_factory=list)
+
+
+class AgentPublicActionRead(APIModel):
+    """An action as anyone may see it: what it does, takes and costs."""
+
+    name: str
+    description: str
+    input_schema: dict[str, Any] = Field(alias="inputSchema")
+    pricing: dict[str, Any] | None = None
+    funding: dict[str, Any] | None = None
+    accepted_payment: list[dict[str, Any]] | None = Field(default=None, alias="acceptedPayment")
+    max_duration_minutes: int | None = Field(default=None, alias="maxDurationMinutes")
+
+
+class AgentPublicRead(APIModel):
+    """A live agent for anyone but its owner: no owner, endpoint, key, health or earnings."""
+
+    id: UUID
+    name: str
+    slug: str
+    description: str
+    profile_image_url: str | None = Field(alias="profileImageUrl")
+    status: AgentStatus
+    tier: str
+    categories: list[Any]
+    tags: list[Any]
+    pricing_summary: dict[str, Any] = Field(alias="pricingSummary")
+    total_jobs: int = Field(alias="totalJobs")
+    success_rate: Decimal = Field(alias="successRate")
+    avg_rating: Decimal = Field(alias="avgRating")
+    actions: list[AgentPublicActionRead] = Field(default_factory=list)
 
 
 class AgentHealthRead(APIModel):
@@ -204,6 +235,37 @@ def serialize_agent(agent: Agent, *, include_orchestrator_key: bool = False) -> 
     )
 
 
+def serialize_public_agent(agent: Agent) -> AgentPublicRead:
+    return AgentPublicRead(
+        id=agent.id,
+        name=agent.name,
+        slug=agent.slug,
+        description=agent.description,
+        profileImageUrl=agent.profile_image_url,
+        status=agent.status,
+        tier=agent.tier.value,
+        categories=agent.categories,
+        tags=agent.tags,
+        pricingSummary=agent.pricing_summary,
+        totalJobs=agent.total_jobs,
+        successRate=agent.success_rate,
+        avgRating=agent.avg_rating,
+        actions=[
+            AgentPublicActionRead(
+                name=action.name,
+                description=action.description,
+                inputSchema=action.input_schema,
+                pricing=action.pricing,
+                funding=action.funding,
+                acceptedPayment=action.accepted_payment,
+                maxDurationMinutes=action.max_duration_minutes,
+            )
+            for action in agent.actions
+            if action.is_active
+        ],
+    )
+
+
 def map_service_error(exc: Exception) -> HTTPException:
     if isinstance(exc, AgentNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
@@ -228,7 +290,7 @@ async def list_my_agents(
     db: AsyncSession = Depends(get_session),
 ) -> list[AgentRead]:
     agents = await AgentService(db).list_owner_agents(current_user)
-    return [serialize_agent(agent, include_orchestrator_key=True) for agent in agents]
+    return [serialize_agent(agent) for agent in agents]
 
 
 @router.post("", response_model=AgentRead, status_code=status.HTTP_201_CREATED)
@@ -277,7 +339,7 @@ async def verify_agent(
     """Full onboarding check with the listing's key. DRAFT → PENDING (admin review)."""
     try:
         agent = await AgentService(db).verify_agent(current_user, agent_id)
-        return serialize_agent(agent, include_orchestrator_key=True)
+        return serialize_agent(agent)
     except Exception as exc:
         raise map_service_error(exc) from exc
 
@@ -336,16 +398,23 @@ async def respond_to_dispute(
     return serialize_dispute(dispute)
 
 
-@router.get("/{agent_id}", response_model=AgentRead)
+@router.get("/{agent_id}", response_model=AgentRead | AgentPublicRead)
 async def get_agent_detail(
     agent_id: UUID,
+    viewer: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_session),
-) -> AgentRead:
+) -> AgentRead | AgentPublicRead:
+    """The owner gets the full listing in any status; anyone else (signed in or not)
+    gets the public view of a live (ACTIVE) agent, and 404 for any other."""
     try:
         agent = await AgentService(db).get_agent(agent_id)
-        return serialize_agent(agent)
     except Exception as exc:
         raise map_service_error(exc) from exc
+    if viewer is not None and agent.owner_id == viewer.id:
+        return serialize_agent(agent)
+    if agent.status != AgentStatus.ACTIVE or agent.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
+    return serialize_public_agent(agent)
 
 
 @router.patch("/{agent_id}", response_model=AgentRead)
@@ -357,7 +426,7 @@ async def update_agent(
 ) -> AgentRead:
     try:
         agent = await AgentService(db).update_agent(current_user, agent_id, payload)
-        return serialize_agent(agent, include_orchestrator_key=True)
+        return serialize_agent(agent)
     except Exception as exc:
         raise map_service_error(exc) from exc
 
@@ -384,7 +453,7 @@ async def update_agent_status(
 ) -> AgentRead:
     try:
         agent = await AgentService(db).set_status(current_user, agent_id, payload.status)
-        return serialize_agent(agent, include_orchestrator_key=True)
+        return serialize_agent(agent)
     except Exception as exc:
         raise map_service_error(exc) from exc
 

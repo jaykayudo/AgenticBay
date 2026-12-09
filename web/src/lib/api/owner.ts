@@ -48,11 +48,15 @@ export function useOwnerAgents() {
   });
 }
 
-/** The agent with its actions (the public read; the key is only shown when issued). */
+/**
+ * The owner's agent with its actions. The endpoint gives its owner the full listing
+ * (others get a public view of live agents only); the key is only shown when issued.
+ */
 export function useOwnerAgent(id: string) {
   return useQuery({
     queryKey: keys.ownerAgent(id),
-    queryFn: () => unwrap(api.GET("/api/agents/{agent_id}", agentPath(id))),
+    queryFn: async () =>
+      (await unwrap(api.GET("/api/agents/{agent_id}", agentPath(id)))) as AgentRead,
     enabled: useSignedIn() && !!id,
   });
 }

@@ -122,7 +122,7 @@ class PublicAgentStats(APIModel):
 
 
 class MarketplaceAgentDetail(MarketplaceAgentCard):
-    base_url: str = Field(alias="baseUrl")
+    # No base URL: the agent's endpoint is only for the orchestrator (and its owner)
     # The most principal one job may take, in USDC (None below LEVEL_2)
     principal_cap: str | None = Field(default=None, alias="principalCap")
     actions: list[MarketplaceActionRead]
@@ -298,7 +298,6 @@ async def get_marketplace_agent_detail(
     funding = await funding_summary(db, agent.tier, agent.actions)
     return MarketplaceAgentDetail(
         **card.model_dump(by_alias=True),
-        baseUrl=agent.base_url,
         principalCap=funding["principal_cap"],
         actions=[serialize_action(action) for action in agent.actions if action.is_active],
         reviews=[serialize_review(review, name) for review, name in reviews],
