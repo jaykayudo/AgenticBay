@@ -22,7 +22,7 @@ import type {
   ProfileUpdate,
 } from "./types";
 
-function useSignedIn(): boolean {
+export function useSignedIn(): boolean {
   return useSession((state) => state.status === "authenticated");
 }
 
@@ -312,9 +312,16 @@ export function useMarketplaceAgents(
   sort: MarketplaceSort,
   page: number,
   pageSize = 12,
-  enabled = true
+  enabled = true,
+  q = ""
 ) {
-  const params = { ...filterQuery(filters), sort, page, page_size: pageSize };
+  const params = {
+    ...filterQuery(filters),
+    sort,
+    page,
+    page_size: pageSize,
+    ...(q.trim() ? { q: q.trim() } : {}),
+  };
   return useQuery({
     queryKey: keys.agents(params),
     queryFn: () => unwrap(api.GET("/api/marketplace/agents", { params: { query: params } })),
@@ -323,6 +330,7 @@ export function useMarketplaceAgents(
   });
 }
 
+/** Ranked semantic search with match reasons: signed-in users only (it costs model calls). */
 export function useMarketplaceSearch(q: string, filters: MarketplaceFilters, enabled = true) {
   const params = { ...filterQuery(filters), q, limit: 30 };
   return useQuery({

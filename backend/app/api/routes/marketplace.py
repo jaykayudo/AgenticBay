@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_optional_user
+from app.api.dependencies.caller import get_caller_user
 from app.api.deps import get_session
 from app.api.routing import CommittingRoute
 from app.models.agents import Agent
@@ -332,8 +333,13 @@ async def search_marketplace(
     q: str = Query(min_length=1),
     limit: int = Query(default=10, ge=1, le=50),
     filters: MarketplaceFilters = Depends(marketplace_filters),
+    user: User = Depends(get_caller_user),
     db: AsyncSession = Depends(get_session),
 ) -> MarketplaceSearchResponse:
+    """Ranked semantic search (LLM query enrichment and match reasons): signed-in users
+    only, since every call costs model tokens. Signed-out visitors filter
+    `/marketplace/agents?q=` instead."""
+    del user
     try:
         result = await SearchService(db).search(query=q, limit=limit, filters=filters)
     except MarketplaceSearchError as exc:

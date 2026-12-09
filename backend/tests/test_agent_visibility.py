@@ -1,5 +1,6 @@
 """Who sees what of an agent listing: the orchestrator key only when it's issued, the
-full listing only for its owner, and a limited view of live agents for everyone else."""
+full listing only for its owner, a limited view of live agents for everyone else, and
+semantic search only for signed-in users."""
 
 from __future__ import annotations
 
@@ -97,6 +98,13 @@ async def test_others_see_only_live_agents_and_only_public_fields(
     assert body["name"] == live.name and body["status"] == "ACTIVE"
     assert PRIVATE_FIELDS.isdisjoint(body)
     assert hidden == [404, 404]
+
+
+async def test_semantic_search_needs_a_signed_in_user(db_session: AsyncSession) -> None:
+    async with client_for(db_session, None) as client:
+        response = await client.get("/api/marketplace/search", params={"q": "summarize"})
+
+    assert response.status_code == 401
 
 
 async def test_the_marketplace_detail_has_no_base_url(db_session: AsyncSession) -> None:

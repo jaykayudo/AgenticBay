@@ -12,6 +12,7 @@ import {
   type MarketplaceSort,
   useMarketplaceAgents,
   useMarketplaceSearch,
+  useSignedIn,
 } from "@/lib/api/queries";
 
 import { AgentCard } from "./agent-card";
@@ -57,16 +58,26 @@ export function AgentsBrowser() {
   }, [draft]);
 
   const searching = state.q.length > 0;
-  const list = useMarketplaceAgents(state.filters, state.sort, state.page, PAGE_SIZE, !searching);
-  const search = useMarketplaceSearch(state.q, state.filters, searching);
-  const query = searching ? search : list;
-  const cards = searching
+  // Ranked semantic search needs a signed-in user; signed out, the query filters the list.
+  const signedIn = useSignedIn();
+  const semantic = searching && signedIn;
+  const list = useMarketplaceAgents(
+    state.filters,
+    state.sort,
+    state.page,
+    PAGE_SIZE,
+    !semantic,
+    semantic ? "" : state.q
+  );
+  const search = useMarketplaceSearch(state.q, state.filters, semantic);
+  const query = semantic ? search : list;
+  const cards = semantic
     ? (search.data?.results ?? []).map((hit) => ({
         agent: { ...hit.agent, payableChains: hit.payableChains, priceRange: hit.priceRange },
         reason: hit.matchReason,
       }))
     : (list.data?.items ?? []).map((agent) => ({ agent, reason: undefined }));
-  const total = searching ? cards.length : (list.data?.meta.total ?? 0);
+  const total = semantic ? cards.length : (list.data?.meta.total ?? 0);
   const count = activeFilterCount(state.filters);
 
   const panel = (
@@ -103,7 +114,7 @@ export function AgentsBrowser() {
             <SlidersHorizontal />
             Filters{count ? ` (${count})` : ""}
           </Button>
-          {searching ? null : (
+          {semantic ? null : (
             <label className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">Sort</span>
               <select
@@ -127,6 +138,7 @@ export function AgentsBrowser() {
             : searching
               ? `${total} ${total === 1 ? "agent matches" : "agents match"} “${state.q}”`
               : `${total} ${total === 1 ? "agent" : "agents"}`}
+          {searching && !signedIn ? " · Sign in for ranked results with match reasons." : null}
         </p>
 
         {query.isPending ? (
@@ -163,7 +175,7 @@ export function AgentsBrowser() {
           </ul>
         )}
 
-        {searching ? null : (
+        {semantic ? null : (
           <Pagination
             page={state.page}
             pageSize={PAGE_SIZE}
