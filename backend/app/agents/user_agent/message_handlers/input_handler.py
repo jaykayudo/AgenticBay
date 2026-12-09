@@ -75,11 +75,40 @@ class InputCancelledHandler:
 
 
 class InputPrefilledHandler:
-    """INPUT_PREFILLED: your values were stored for the user to check; nothing to do."""
+    """INPUT_PREFILLED: your values were stored for the user to check and complete.
+
+    Tells the user, in one line and without an LLM turn, what the form still needs:
+    otherwise the job just waits with no word on why."""
 
     def __init__(self, agent: MarketplaceUserAgent) -> None:
         self.agent = agent
 
     async def handle(self, message: dict[str, Any]) -> None:
-        """Nothing to do: the user completes the form."""
-        del message
+        """Post what's left on the form, and remember it."""
+        data = message.get("data") or {}
+        text = prefill_notice(data)
+        await self.agent.memory.add_system_context(
+            f"Form {data.get('request_id')} is waiting for the user: {text}"
+        )
+        await self.agent.tools["user_feedback"].execute({"message": text, "type": "info"})
+
+
+def prefill_notice(data: dict[str, Any]) -> str:
+    """One sentence on what a prefilled form still needs from the user."""
+    errors = data.get("errors") or {}
+    needs = [f"{field}: {problem}" for field, problem in errors.items()]
+    missing = data.get("missing") or []
+    if missing:
+        needs.append("fill in " + ", ".join(missing))
+    secret = data.get("secret_fields") or []
+    if secret:
+        needs.append(
+            "only you can enter " + ", ".join(secret) + " (optional fields can stay empty)"
+        )
+    if not needs:
+        return "I've filled in the agent's form; please check it and send it."
+    return (
+        "I've filled in what I could on the agent's form; please check it and send it ("
+        + "; ".join(needs)
+        + ")."
+    )

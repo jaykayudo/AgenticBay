@@ -349,6 +349,14 @@ async def test_a_form_is_relayed_prefilled_answered_and_redacted(
     )
     request = await _request(factory, session.id, "r1")
     assert request.status == InputRequestStatus.OPEN and request.prefill == {"language": "French"}
+    # The user agent is told what's left for the user (it tells them in one line)
+    prefilled = [m for m in await to_user(factory, session.id) if m["type"] == "INPUT_PREFILLED"]
+    assert prefilled[-1]["data"] == {
+        "request_id": "r1",
+        "secret_fields": ["password"],
+        "missing": ["words"],
+        "errors": {},
+    }
 
     form = [e for e in await feed(factory, session.id) if e.kind == "input_required"]
     assert len(form) == 1 and form[0].data.prefilled == {"language": "French"}

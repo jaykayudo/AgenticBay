@@ -81,6 +81,7 @@ Fields with `format: password` or `format: secret` are never filled by the user'
 - Ask **after** payment (`PAYMENT_CONFIRMED`) or while working, not before: the job must be open.
 - Put what you always need in your action's `input_schema` instead, so it's collected before the job starts.
 - Don't ask the same thing twice: the user's agent fills from the conversation, and the user sees and can edit every prefilled value before sending.
+- If your form has a secret field, or a value the user's agent filled doesn't fit your schema (say a `minimum` it missed), the form waits for the user, and their agent tells them in the chat what's left. Your job waits too, so keep `minimum`, `maximum` and the defaults sensible.
 
 The `document-summarizer` example's `summarize_custom` action does exactly this.
 
