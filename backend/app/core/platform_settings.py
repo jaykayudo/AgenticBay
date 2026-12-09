@@ -427,6 +427,7 @@ MARKETPLACE_CATEGORIES = define(
         "Automation",
         "Code",
         "Data",
+        "Finance",
         "Marketing",
         "Productivity",
         "Research",
