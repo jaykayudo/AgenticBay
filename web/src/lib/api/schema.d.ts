@@ -936,6 +936,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/market/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market Prices
+         * @description The latest fresh USD quotes of USDC, XLM and SOL (missing ones are left out).
+         */
+        get: operations["market_prices_api_market_prices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/auth/login": {
         parameters: {
             query?: never;
@@ -2942,7 +2962,8 @@ export interface paths {
         };
         /**
          * List Network Fees
-         * @description Every network fee, and the 30-day average gas actually paid per chain.
+         * @description Every network fee, the 30-day average gas actually paid per chain, and a suggested
+         *     fee from that gas and current prices (Phase 20: a suggestion only, never applied).
          */
         get: operations["list_network_fees_api_admin_network_fees_get"];
         put?: never;
@@ -2985,6 +3006,26 @@ export interface paths {
          * @description Each indexer's last heartbeat (and whether it's stale) and stream cursor.
          */
         get: operations["indexer_status_api_admin_indexers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/market-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market Data Status
+         * @description The price feed: provider, refresh state, quotes and (SUPERADMIN) credit usage.
+         */
+        get: operations["market_data_status_api_admin_market_data_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7146,6 +7187,39 @@ export interface components {
             /** Revoked Sessions */
             revoked_sessions: number;
         };
+        /** MarketPriceRead */
+        MarketPriceRead: {
+            /** Asset */
+            asset: string;
+            /** Usd */
+            usd: string;
+            /**
+             * Asof
+             * Format: date-time
+             */
+            asOf: string;
+            /** Source */
+            source: string;
+        };
+        /** MarketPricesRead */
+        MarketPricesRead: {
+            /** Prices */
+            prices: components["schemas"]["MarketPriceRead"][];
+            /** Available */
+            available: boolean;
+            /** Provider */
+            provider: string;
+            /**
+             * Attribution
+             * @default Data provided by CoinMarketCap.com
+             */
+            attribution: string;
+            /**
+             * Attributionurl
+             * @default https://coinmarketcap.com/
+             */
+            attributionUrl: string;
+        };
         /** MarketplaceActionRead */
         MarketplaceActionRead: {
             /**
@@ -8180,6 +8254,14 @@ export interface components {
             gas: components["schemas"]["GasRead"];
             /** Createdat */
             createdAt?: string | null;
+            /** Usdhints */
+            usdHints?: {
+                [key: string]: string;
+            };
+            /** Priceasof */
+            priceAsOf?: string | null;
+            /** Attribution */
+            attribution?: string | null;
         };
         /**
          * PreferencesRead
@@ -11173,6 +11255,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketplaceStatsResponse"];
+                };
+            };
+        };
+    };
+    market_prices_api_market_prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketPricesRead"];
                 };
             };
         };
@@ -14556,6 +14658,28 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+        };
+    };
+    market_data_status_api_admin_market_data_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

@@ -31,6 +31,8 @@ import {
 } from "../kit";
 import { str } from "../records";
 
+import { MarketDataPanel } from "./market-data";
+
 type Setting = components["schemas"]["SettingRead"];
 type SettingHistory = components["schemas"]["SettingHistoryRead"];
 type AuditEntry = components["schemas"]["AuditEntryRead"];
@@ -206,6 +208,7 @@ export function IndexersPage() {
           />
         )}
       </Loaded>
+      <MarketDataPanel />
     </AdminPage>
   );
 }

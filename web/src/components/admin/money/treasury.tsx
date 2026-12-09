@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { StatusBadge, toast } from "@/components/kit";
+import { CmcAttribution, UsdHint } from "@/components/market/attribution";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ import {
 } from "../kit";
 import { TransfersTable, str } from "../records";
 
+type Usd = string | null;
 type FeeRow = {
   chain: string;
   token: string;
@@ -35,13 +37,18 @@ type FeeRow = {
     availableBase: Record<string, string>;
     unclaimedRefundsBase: string;
     polledBase: string;
+    availableUsd?: Record<string, Usd>;
   };
-  gas: { address: string | null; token: string; polledBase: string };
+  gas: { address: string | null; token: string; polledBase: string; polledUsd?: Usd };
   last30Days: {
     platformFeeBase: string;
     networkFeeBase: string;
     gasSpentBase: Record<string, string>;
+    platformFeeUsd?: Usd;
+    gasSpentUsd?: Record<string, Usd>;
   };
+  // USD values are estimates from the price oracle (Phase 20), never used for money
+  attribution?: string | null;
 };
 
 const CHAINS = ["ARC", "SOLANA", "STELLAR"];
@@ -124,13 +131,19 @@ export function TreasuryAndFees() {
                 {
                   header: "Platform fees",
                   cell: (r) => (
-                    <BaseAmount base={r.fees.availableBase.platform_fee ?? "0"} token={r.token} />
+                    <>
+                      <BaseAmount base={r.fees.availableBase.platform_fee ?? "0"} token={r.token} />
+                      <UsdHint usd={r.fees.availableUsd?.platform_fee} />
+                    </>
                   ),
                 },
                 {
                   header: "Network fees",
                   cell: (r) => (
-                    <BaseAmount base={r.fees.availableBase.network_fee ?? "0"} token={r.token} />
+                    <>
+                      <BaseAmount base={r.fees.availableBase.network_fee ?? "0"} token={r.token} />
+                      <UsdHint usd={r.fees.availableUsd?.network_fee} />
+                    </>
                   ),
                 },
                 {
@@ -139,21 +152,37 @@ export function TreasuryAndFees() {
                 },
                 {
                   header: "Gas wallet",
-                  cell: (r) => <BaseAmount base={r.gas.polledBase} token={r.gas.token} />,
+                  cell: (r) => (
+                    <>
+                      <BaseAmount base={r.gas.polledBase} token={r.gas.token} />
+                      <UsdHint usd={r.gas.polledUsd} />
+                    </>
+                  ),
                 },
                 {
                   header: "Fees, 30 days",
-                  cell: (r) => <BaseAmount base={r.last30Days.platformFeeBase} token={r.token} />,
+                  cell: (r) => (
+                    <>
+                      <BaseAmount base={r.last30Days.platformFeeBase} token={r.token} />
+                      <UsdHint usd={r.last30Days.platformFeeUsd} />
+                    </>
+                  ),
                 },
                 {
                   header: "Gas spent, 30 days",
                   cell: (r) =>
-                    Object.entries(r.last30Days.gasSpentBase)
-                      .map(([t, v]) => `${fromBase(v, t)} ${t}`)
-                      .join(" · ") || "—",
+                    Object.keys(r.last30Days.gasSpentBase).length
+                      ? Object.entries(r.last30Days.gasSpentBase).map(([t, v]) => (
+                          <span key={t} className="block">
+                            {fromBase(v, t)} {t}
+                            <UsdHint usd={r.last30Days.gasSpentUsd?.[t]} />
+                          </span>
+                        ))
+                      : "—",
                 },
               ]}
             />
+            {rows.some((r) => r.attribution) ? <CmcAttribution className="px-3 py-2" /> : null}
           </Panel>
         )}
       </Loaded>
@@ -312,6 +341,18 @@ export function NetworkFees() {
   const fees = useAdminQuery<{
     fees: Json[];
     averageGas30d: Record<string, { token: string; averageBase: string; count: number }>;
+    // From 30-day gas and current prices (Phase 20): a suggestion, never applied
+    suggested?: Record<
+      string,
+      {
+        token: string;
+        amountBase: string | null;
+        gasToken: string;
+        priceAsOf: string | null;
+        reason: string | null;
+      }
+    >;
+    attribution?: string | null;
   }>("/admin/network-fees");
   const update = useAdminMutation<{
     chain: string;
@@ -413,9 +454,64 @@ export function NetworkFees() {
           <p className="text-muted-foreground">
             = {fromBase(value || "0", str(editing ?? {}, "token"))} {str(editing ?? {}, "token")}
           </p>
+          <FeeSuggestion
+            suggestion={fees.data?.suggested?.[str(editing ?? {}, "chain")]}
+            attribution={fees.data?.attribution}
+            onUse={setValue}
+          />
         </div>
       </ReasonDialog>
     </AdminPage>
+  );
+}
+
+/** The suggested fee for a chain (30-day gas × current price + 20 %); the admin decides. */
+function FeeSuggestion({
+  suggestion,
+  attribution,
+  onUse,
+}: {
+  suggestion?: {
+    token: string;
+    amountBase: string | null;
+    gasToken: string;
+    priceAsOf: string | null;
+    reason: string | null;
+  };
+  attribution?: string | null;
+  onUse: (base: string) => void;
+}) {
+  if (!suggestion) {
+    return <p className="text-xs text-muted-foreground">No gas paid in 30 days: no suggestion.</p>;
+  }
+  if (!suggestion.amountBase) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No suggestion: the {suggestion.gasToken} price is unavailable.
+      </p>
+    );
+  }
+  const amount = suggestion.amountBase;
+  return (
+    <div className="rounded-md border bg-muted/40 p-2 text-xs">
+      <p>
+        Suggested:{" "}
+        <strong>
+          {fromBase(amount, suggestion.token)} {suggestion.token}
+        </strong>{" "}
+        <span className="text-muted-foreground">
+          (30-day average gas
+          {suggestion.gasToken === suggestion.token
+            ? ""
+            : ` in ${suggestion.gasToken} at today's price`}
+          , + 20 %)
+        </span>{" "}
+        <Button type="button" size="xs" variant="outline" onClick={() => onUse(amount)}>
+          Use it
+        </Button>
+      </p>
+      {suggestion.priceAsOf && attribution ? <CmcAttribution className="mt-1" /> : null}
+    </div>
   );
 }
 

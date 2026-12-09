@@ -25,6 +25,7 @@ import {
   chainName,
   toast,
 } from "@/components/kit";
+import { CmcAttribution, UsdHint } from "@/components/market/attribution";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { useChains, useMeta, useWalletActions, useWallets } from "@/lib/api/queries";
@@ -290,7 +291,10 @@ function ChainRow({
                       Low · needs {wallet.gas.minimum}
                     </span>
                   ) : null}
-                  <Money amount={wallet.gas.balance} token={wallet.gas.token} />
+                  <span className="text-right">
+                    <Money amount={wallet.gas.balance} token={wallet.gas.token} />
+                    <UsdHint usd={wallet.usdHints?.[wallet.gas.token]} />
+                  </span>
                 </li>
               ) : (
                 <li className="px-3 py-2.5 text-muted-foreground">
@@ -298,6 +302,7 @@ function ChainRow({
                 </li>
               )}
             </ul>
+            {wallet.attribution ? <CmcAttribution /> : null}
           </div>
         </Accordion.Panel>
       ) : null}
