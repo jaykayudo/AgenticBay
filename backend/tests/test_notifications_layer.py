@@ -346,6 +346,10 @@ SAMPLE_DATA["admin_network_fee_drift"] = {
     "gas_spent": "20000",
     "ratio": "0.50",
     "threshold": "1.00",
+    "collected_usd": "0.30",
+    "gas_spent_usd": "0.60",
+    "price_as_of": "2026-12-09T16:00:00+00:00",
+    "attribution": "Data provided by CoinMarketCap.com",
 }
 SAMPLE_DATA["admin_market_data_quota"] = {
     "provider": "cmc",

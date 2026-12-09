@@ -1,2 +1,3 @@
-<p>Over the last 30 days the platform collected {{ collected }} {{ token }} (base units) in network fees on {{ chain }} and spent {{ gas_spent }} on gas: a ratio of {{ ratio }}, below the {{ threshold }} set in <code>fees.network_fee_drift_ratio</code>.</p>
-<p>Consider raising the {{ chain }} network fee.</p>
+<p>Over the last 30 days the platform collected {{ collected }} {{ token }} (base units) in network fees on {{ chain }} and spent {{ gas_spent }} on gas{% if collected_usd %}: ${{ collected_usd }} against ${{ gas_spent_usd }} at the prices of {{ price_as_of }}{% endif %}. That's a ratio of {{ ratio }}, below the {{ threshold }} set in <code>fees.network_fee_drift_ratio</code>.</p>
+<p>Consider raising the {{ chain }} network fee.</p>{% if attribution %}
+<p><small><a href="https://coinmarketcap.com/">{{ attribution }}</a></small></p>{% endif %}

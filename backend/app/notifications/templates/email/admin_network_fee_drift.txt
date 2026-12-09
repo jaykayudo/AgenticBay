@@ -1,5 +1,7 @@
 Subject: Network fees on {{ chain }} no longer cover gas
 
-Over the last 30 days the platform collected {{ collected }} {{ token }} (base units) in network fees on {{ chain }} and spent {{ gas_spent }} on gas: a ratio of {{ ratio }}, below the {{ threshold }} set in fees.network_fee_drift_ratio.
+Over the last 30 days the platform collected {{ collected }} {{ token }} (base units) in network fees on {{ chain }} and spent {{ gas_spent }} on gas{% if collected_usd %}: ${{ collected_usd }} against ${{ gas_spent_usd }} at the prices of {{ price_as_of }}{% endif %}. That's a ratio of {{ ratio }}, below the {{ threshold }} set in fees.network_fee_drift_ratio.
 
-Consider raising the {{ chain }} network fee.
+Consider raising the {{ chain }} network fee.{% if attribution %}
+
+{{ attribution }} (https://coinmarketcap.com/){% endif %}
