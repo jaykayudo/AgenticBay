@@ -385,7 +385,40 @@ async def fee_report(db: AsyncSession) -> list[dict[str, Any]]:
                 },
             }
         )
+        await _add_usd(config, out[-1])
     return out
+
+
+def _usd_text(value: Decimal | None) -> str | None:
+    """Cents, or six decimals for sub-cent amounts (gas); None without a price."""
+    if value is None:
+        return None
+    return f"{value:.2f}" if value == 0 or abs(value) >= Decimal("0.01") else f"{value:.6f}"
+
+
+async def _add_usd(config: Any, row: dict[str, Any]) -> None:
+    """USD next to each amount of the report (Phase 20, D-127): display only, from the
+    oracle's fresh quotes; `null` when there's no price (never zero, P-4)."""
+    usdc = config.usdc
+
+    async def usd(base: str | int, token: Any) -> str | None:
+        return _usd_text(await usd_value(int(base), token))
+
+    fees, gas, recent = row["fees"], row["gas"], row["last30Days"]
+    fees["availableUsd"] = {k: await usd(v, usdc) for k, v in fees["availableBase"].items()}
+    fees["polledUsd"] = await usd(fees["polledBase"], usdc)
+    gas["polledUsd"] = await usd(gas["polledBase"], config.token(gas["token"]))
+    recent["platformFeeUsd"] = await usd(recent["platformFeeBase"], usdc)
+    recent["networkFeeUsd"] = await usd(recent["networkFeeBase"], usdc)
+    recent["gasSpentUsd"] = {
+        k: await usd(v, config.token(k)) for k, v in recent["gasSpentBase"].items()
+    }
+    prices: dict[str, dict[str, str] | None] = {}
+    for symbol in dict.fromkeys((usdc.symbol.value, config.native_token.symbol.value)):
+        q = await quote(symbol)
+        prices[symbol] = {"usd": str(q.usd), "asOf": q.as_of.isoformat()} if q else None
+    row["prices"] = prices
+    row["attribution"] = ATTRIBUTION if any(prices.values()) else None
 
 
 __all__ = [

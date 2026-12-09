@@ -121,3 +121,32 @@ async def test_without_a_fresh_price_the_chain_is_skipped(
     monkeypatch.setattr(settings, "MARKET_DATA_PROVIDER", "off")
     await _prices(SOL="60", USDC="1")
     assert await alerts.network_fee_drift(db) == 0, "off: no prices, so no USD drift"
+
+
+async def _solana_row(db: AsyncSession) -> dict:
+    (row,) = [r for r in await alerts.fee_report(db) if r["chain"] == "SOLANA"]
+    return row
+
+
+async def test_the_fee_report_shows_usd_next_to_each_amount(db: AsyncSession) -> None:
+    await _solana_books(db, collected_usdc_base=300_000)
+    await _prices(SOL="60", USDC="1")
+
+    row = await _solana_row(db)
+
+    assert row["last30Days"]["gasSpentUsd"] == {"SOL": "0.60"}
+    assert row["last30Days"]["networkFeeUsd"] == "0.30"
+    assert row["fees"]["availableUsd"]["network_fee"] == "0.30"
+    assert row["gas"]["polledUsd"] == "0.00"
+    assert row["prices"]["SOL"]["usd"] == "60"
+    assert row["attribution"] == "Data provided by CoinMarketCap.com"
+
+
+async def test_without_prices_the_usd_fields_are_null_not_zero(db: AsyncSession) -> None:
+    await _solana_books(db, collected_usdc_base=300_000)
+
+    row = await _solana_row(db)
+
+    assert row["last30Days"]["gasSpentUsd"] == {"SOL": None}
+    assert row["last30Days"]["networkFeeUsd"] is None
+    assert row["prices"] == {"USDC": None, "SOL": None} and row["attribution"] is None
