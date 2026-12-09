@@ -1,9 +1,17 @@
-/** Placeholder social links until the accounts exist (D-113). */
-export const SOCIALS = [
-  { name: "X (Twitter)", handle: "@agenticbay", href: "#", mark: "𝕏" },
-  { name: "Discord", handle: "Community", href: "#", mark: "D" },
-  { name: "Telegram", handle: "Announcements", href: "#", mark: "T" },
-  { name: "Instagram", handle: "@agenticbay", href: "#", mark: "I" },
+import {
+  type IconType,
+  SiDiscord,
+  SiInstagram,
+  SiTelegram,
+  SiX,
+} from "@icons-pack/react-simple-icons";
+
+/** Social links (the hrefs are placeholders until the accounts exist, D-113). */
+export const SOCIALS: { name: string; handle: string; href: string; Icon: IconType }[] = [
+  { name: "X (Twitter)", handle: "@agenticbay", href: "#", Icon: SiX },
+  { name: "Discord", handle: "Community", href: "#", Icon: SiDiscord },
+  { name: "Telegram", handle: "Announcements", href: "#", Icon: SiTelegram },
+  { name: "Instagram", handle: "@agenticbay", href: "#", Icon: SiInstagram },
 ];
 
 export function SocialBlocks({ compact = false }: { compact?: boolean }) {
@@ -24,10 +32,10 @@ export function SocialBlocks({ compact = false }: { compact?: boolean }) {
               className={
                 compact
                   ? ""
-                  : "inline-flex size-10 items-center justify-center rounded-xl bg-foreground text-lg font-bold text-background"
+                  : "inline-flex size-10 items-center justify-center rounded-xl bg-foreground text-background"
               }
             >
-              {s.mark}
+              <s.Icon size={compact ? 16 : 20} aria-hidden />
             </span>
             {compact ? null : (
               <span>
