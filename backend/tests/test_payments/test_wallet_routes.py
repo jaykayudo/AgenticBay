@@ -205,3 +205,38 @@ async def test_the_pay_invoice_tool_asks_the_user_above_limits(
     assert agent.sent[0]["type"] == "PAYMENT_CONFIRMATION_REQUIRED"
     async with factory() as db2:
         assert list(await db2.scalars(select(Transfer))) == [], "nothing moved"
+
+
+async def test_wallets_show_usd_next_to_native_balances_and_prices_are_readable(
+    factory: Factory,
+    client: tuple[httpx.AsyncClient, Job, User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import UTC, datetime  # noqa: PLC0415
+    from decimal import Decimal  # noqa: PLC0415
+
+    from app.core.config import settings  # noqa: PLC0415
+    from app.market_data import cache as market_cache  # noqa: PLC0415
+    from app.market_data.base import UsdQuote  # noqa: PLC0415
+
+    http, _, _ = client
+    monkeypatch.setattr(settings, "MARKET_DATA_PROVIDER", "fixed")
+    wallet = (await http.post("/api/wallets/platform", json={"chain": "SOLANA"})).json()
+    async with factory() as db:
+        await state.fund(db, Chain.SOLANA, wallet["address"], "SOL", 100_000_000)  # 0.1 SOL
+        await db.commit()
+    await http.post(f"/api/wallets/platform/{wallet['id']}/refresh")
+
+    unpriced = (await http.get("/api/wallets")).json()["platform"][0]
+    now = datetime.now(UTC)
+    await market_cache.write_quotes(
+        {a: UsdQuote(a, Decimal(p), now, now, "fixed") for a, p in (("SOL", "63"), ("USDC", "1"))}
+    )
+    priced = (await http.get("/api/wallets")).json()["platform"][0]
+    prices = (await http.get("/api/market/prices")).json()
+
+    assert unpriced["usdHints"] == {} and unpriced["attribution"] is None
+    assert priced["usdHints"] == {"SOL": "6.30"}, "USDC needs no hint"
+    assert priced["attribution"] == "Data provided by CoinMarketCap.com"
+    assert {p["asset"]: p["usd"] for p in prices["prices"]} == {"SOL": "63", "USDC": "1"}
+    assert prices["available"] is True and prices["attributionUrl"] == "https://coinmarketcap.com/"

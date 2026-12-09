@@ -33,6 +33,7 @@ from app.dashboard.common import Page
 from app.dashboard.wallet_history import EntryType, wallet_history
 from app.indexers.base import DepositWriter
 from app.indexers.registry import indexer_for
+from app.market_data.hints import wallet_usd_hints
 from app.models.transfers import Transfer
 from app.models.user_wallets import UserConnectedAddress, UserPlatformWallet
 from app.models.users import User
@@ -109,6 +110,13 @@ def serialize_connected(row: UserConnectedAddress) -> dict[str, Any]:
     }
 
 
+async def _with_hints(db: AsyncSession, wallet: UserPlatformWallet) -> dict[str, Any]:
+    """The wallet with USD hints next to its native balances (Phase 20; display only)."""
+    data = await serialize_wallet(db, wallet)
+    data.update(await wallet_usd_hints(data["chain"], data["balances"]))
+    return data
+
+
 async def _own_wallet(db: AsyncSession, wallet_id: uuid.UUID, user: User) -> UserPlatformWallet:
     wallet = await db.get(UserPlatformWallet, wallet_id)
     if wallet is None or wallet.user_id != user.id:
@@ -132,7 +140,7 @@ async def list_wallets(
         .order_by(UserConnectedAddress.verified_at)
     )
     return {
-        "platform": [await serialize_wallet(db, w) for w in wallets],
+        "platform": [await _with_hints(db, w) for w in wallets],
         "connected": [serialize_connected(c) for c in connected],
     }
 
@@ -149,7 +157,7 @@ async def create_platform_wallet(
     except WalletError as exc:
         raise_wallet_error(exc)
     await db.commit()
-    return await serialize_wallet(db, wallet)
+    return await _with_hints(db, wallet)
 
 
 @router.post("/platform/{wallet_id}/refresh", response_model=PlatformWalletRead)
@@ -190,7 +198,7 @@ async def refresh_platform_wallet(
     await refresh_wallet(db, wallet.custody_wallet_id)
     await refresh_activation(db, wallet)
     await db.commit()
-    return await serialize_wallet(db, wallet)
+    return await _with_hints(db, wallet)
 
 
 @router.post("/platform/{wallet_id}/withdraw", status_code=202, response_model=TransferRead)

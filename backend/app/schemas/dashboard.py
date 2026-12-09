@@ -197,6 +197,10 @@ class PlatformWalletRead(CamelModel):
     spendable: str
     gas: GasRead
     created_at: datetime | None = None
+    # USD next to native balances (Phase 20): display only, from fresh quotes
+    usd_hints: dict[str, str] = Field(default_factory=dict)
+    price_as_of: datetime | None = None
+    attribution: str | None = None
 
 
 class ConnectedAddressRead(CamelModel):
