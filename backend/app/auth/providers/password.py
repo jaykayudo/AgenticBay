@@ -54,7 +54,7 @@ class InvalidCredentialsError(PasswordAuthError):
 
 
 class AccountLockedError(PasswordAuthError):
-    """Too many failed logins for this email, or too many attempts from this IP."""
+    """Too many failed logins for this email, or from this IP."""
 
     def __init__(self, retry_after: int) -> None:
         super().__init__("Too many failed sign-in attempts. Try again later.")
@@ -197,7 +197,8 @@ class PasswordAuthService:
     async def login(
         self, *, email: str, password: str, device_info: str | None, ip_address: str | None
     ) -> PasswordSignInResult:
-        """Rate-limited per IP and locked per email after LOGIN_MAX_FAILURES failures."""
+        """Refused for an IP after LOGIN_IP_MAX_ATTEMPTS failed sign-ins in the window, and
+        for an email after LOGIN_MAX_FAILURES; successful sign-ins never count."""
         normalized = normalize_email(email)
         await self._check_ip(ip_address)
         lock_ttl = int(await self.redis.ttl(f"{_LOCK_PREFIX}:{normalized}"))
@@ -209,6 +210,7 @@ class PasswordAuthService:
         stored_hash = provider.password_hash if provider is not None else None
         if not verify_password(stored_hash, password):
             await self._record_failure(normalized)
+            await self._record_ip_failure(ip_address)
             raise InvalidCredentialsError("Email or password is incorrect.")
 
         assert user is not None and provider is not None and stored_hash is not None
@@ -354,16 +356,22 @@ class PasswordAuthService:
             await self.redis.delete(key)
 
     async def _check_ip(self, ip_address: str | None) -> None:
+        """Refuse an IP that already failed LOGIN_IP_MAX_ATTEMPTS times in the window."""
         if not ip_address:
             return
         key = f"{_IP_PREFIX}:{ip_address}"
-        attempts = int(await self.redis.incr(key))
-        if attempts == 1:
-            await self.redis.expire(key, settings.LOGIN_IP_WINDOW_SECONDS)
-        if attempts > settings.LOGIN_IP_MAX_ATTEMPTS:
+        failures = int(await self.redis.get(key) or 0)
+        if failures >= settings.LOGIN_IP_MAX_ATTEMPTS:
             raise AccountLockedError(
                 int(await self.redis.ttl(key)) or settings.LOGIN_IP_WINDOW_SECONDS
             )
+
+    async def _record_ip_failure(self, ip_address: str | None) -> None:
+        if not ip_address:
+            return
+        key = f"{_IP_PREFIX}:{ip_address}"
+        if int(await self.redis.incr(key)) == 1:
+            await self.redis.expire(key, settings.LOGIN_IP_WINDOW_SECONDS)
 
     @staticmethod
     def _ensure_active(user: User) -> None:

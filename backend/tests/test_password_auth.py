@@ -237,6 +237,22 @@ async def test_too_many_attempts_from_one_ip(
     assert statuses == [401, 401, 429]
 
 
+async def test_successful_sign_ins_do_not_count_toward_the_ip_limit(
+    client: httpx.AsyncClient, emails: RecordingEmailQueue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await register_and_verify(client, emails)
+    monkeypatch.setattr(settings, "LOGIN_IP_MAX_ATTEMPTS", 2)
+    statuses = [
+        (
+            await client.post(
+                f"{API}/login", json={"email": "new@example.com", "password": PASSWORD}
+            )
+        ).status_code
+        for _ in range(4)
+    ]
+    assert statuses == [200, 200, 200, 200]
+
+
 async def test_suspended_account_cannot_sign_in(
     client: httpx.AsyncClient, emails: RecordingEmailQueue, db_session: AsyncSession
 ) -> None:
