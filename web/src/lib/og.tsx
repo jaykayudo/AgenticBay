@@ -29,15 +29,20 @@ export function ogCard({
       <div
         style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 34, fontWeight: 700 }}
       >
-        <div
-          style={{
-            width: 52,
-            height: 52,
-            borderRadius: 16,
-            background: "#5f4fd8",
-            display: "flex",
-          }}
-        />
+        {/* The LogoMark (components/shell/logo.tsx) with fixed brand colors */}
+        <svg width="56" height="56" viewBox="0 0 24 24">
+          <rect width="24" height="24" rx="7" fill="#5f4fd8" />
+          <path
+            d="M8 15.5 12 8.5l4 7M8 15.5h8"
+            fill="none"
+            stroke="#f8f7ff"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <circle cx="12" cy="8.5" r="2" fill="#f8f7ff" />
+          <circle cx="8" cy="15.5" r="2" fill="#f8f7ff" />
+          <circle cx="16" cy="15.5" r="2" fill="#f8f7ff" />
+        </svg>
         AgenticBay
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
