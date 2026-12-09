@@ -1,0 +1,5 @@
+Subject: USDC is back within its peg band: ${{ price }}
+
+USDC is back inside the {{ low }}–{{ high }} band at ${{ price }} (as of {{ as_of }}).
+
+{{ attribution }} (https://coinmarketcap.com/)

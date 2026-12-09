@@ -358,6 +358,15 @@ SAMPLE_DATA["admin_market_data_quota"] = {
     "period": "daily",
     "paused_until": "2026-12-10 00:00 UTC",
 }
+SAMPLE_DATA["admin_usdc_depeg"] = {
+    "price": "0.9712",
+    "as_of": "2026-12-09 16:00 UTC",
+    "low": "0.99",
+    "high": "1.01",
+    "refreshes": "3",
+    "attribution": "Data provided by CoinMarketCap.com",
+}
+SAMPLE_DATA["admin_usdc_peg_restored"] = {**SAMPLE_DATA["admin_usdc_depeg"], "price": "0.9998"}
 SAMPLE_DATA["admin_market_data_config"] = {
     "provider": "cmc",
     "code": "1002",

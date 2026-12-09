@@ -9,8 +9,9 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import platform_settings as settings_module
 from app.core.config import settings
-from app.market_data import cache, refresh
+from app.market_data import cache, peg, refresh
 from app.market_data.base import FailureKind, MarketDataError, UsdQuote
 from app.market_data.refresh import pause_until, refresh_quotes
 from app.tasks.schedule import build_beat_schedule
@@ -49,6 +50,8 @@ def redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
 
     monkeypatch.setattr(cache, "get_redis", get_redis)
     monkeypatch.setattr(refresh, "get_redis", get_redis)
+    monkeypatch.setattr(peg, "get_redis", get_redis)
+    monkeypatch.setattr(settings_module, "get_redis", get_redis)
     return fake
 
 
@@ -136,3 +139,22 @@ async def test_nothing_is_called_when_market_data_is_off_or_unconfigured(
 def test_the_refresh_runs_on_the_beat_schedule() -> None:
     entry = build_beat_schedule(settings)["market_data.refresh"]
     assert entry["schedule"] == timedelta(seconds=settings.MARKET_REFRESH_SECONDS)
+
+
+async def test_usdc_off_its_peg_alerts_once_after_the_streak_and_again_on_recovery(
+    redis: FakeRedis, db_session: AsyncSession
+) -> None:
+    def usdc(price: str) -> UsdQuote:
+        return UsdQuote("USDC", Decimal(price), NOW, NOW, "fixed")
+
+    sent = [await peg.check_peg(db_session, usdc(p)) for p in ("1.0", "0.97", "0.97")]
+    third = await peg.check_peg(db_session, usdc("0.96"))
+    fourth = await peg.check_peg(db_session, usdc("0.96"))
+    back = await peg.check_peg(db_session, usdc("1.0"))
+    calm = await peg.check_peg(db_session, usdc("1.0"))
+    await db_session.flush()
+
+    assert sent == [None, None, None] and third == "admin_usdc_depeg"
+    assert fourth is None, "once per episode"
+    assert back == "admin_usdc_peg_restored" and calm is None
+    assert await outbox_events(db_session) == ["admin_usdc_depeg", "admin_usdc_peg_restored"]

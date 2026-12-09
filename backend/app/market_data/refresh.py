@@ -22,6 +22,7 @@ from app.admin.notifier import SUPERADMINS, AdminNotifier
 from app.core.redis import get_redis
 from app.market_data import ASSETS, cache, get_provider, provider_problem
 from app.market_data.base import FailureKind, MarketDataError, PriceProvider
+from app.market_data.peg import check_peg
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,7 @@ async def refresh_quotes(
 
     await cache.write_quotes(quotes)
     await cache.reset_backoff()
+    peg_event = await check_peg(db, quotes["USDC"]) if "USDC" in quotes else None
     await cache.write_until(cache.COOLDOWN_KEY, None)
     await cache.write_until(cache.PAUSED_KEY, None)
     credits = getattr(provider, "last_credit_count", None)
@@ -107,7 +109,10 @@ async def refresh_quotes(
         paused_until=None,
         last_credit_count=credits,
     )
-    return {"quotes": sorted(quotes), "credits": credits}
+    result: dict[str, Any] = {"quotes": sorted(quotes), "credits": credits}
+    if peg_event:
+        result["alert"] = peg_event
+    return result
 
 
 async def _failed(
