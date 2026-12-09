@@ -334,3 +334,24 @@ async def test_admin_approve_and_reject_update_the_index_status(db_session: Asyn
         ("index", approved.id, AgentStatus.ACTIVE),
         ("sync_status", rejected.id, AgentStatus.REJECTED),
     ]
+
+
+async def test_categories_come_from_the_configured_list(db_session: AsyncSession) -> None:
+    owner = await make_user(db_session)
+
+    with pytest.raises(AgentValidationError, match="Unknown category: Astrology"):
+        await service(db_session).submit_agent(
+            owner,
+            AgentSubmitRequest(
+                name="Stars",
+                description="x",
+                baseUrl="https://stars.example.com",
+                categories=["Research", "Astrology"],
+            ),
+        )
+    agent = await make_agent(db_session, owner.id, categories=["Retired"])
+    # a category the agent already has may stay, even if it isn't offered any more
+    updated = await service(db_session).update_agent(
+        owner, agent.id, AgentUpdateRequest(categories=["Retired", "Data"])
+    )
+    assert updated.categories == ["Retired", "Data"]

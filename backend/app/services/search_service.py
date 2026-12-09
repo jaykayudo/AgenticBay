@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.agents.orchestrator.vector_search import VectorSearch
 from app.core.aggregate_cache import cached_aggregate
 from app.core.config import settings
+from app.core.platform_settings import MARKETPLACE_CATEGORIES, platform_settings
 from app.core.redis import RedisCache
 from app.models.agents import Agent, AgentAction, AgentStatus, AgentTier
 from app.models.jobs import Job
@@ -359,23 +360,18 @@ class SearchService:
         return {k: sorted(v) for k, v in out.items()}
 
     async def categories(self) -> list[dict[str, Any]]:
-        """Active-agent counts per category (cached in Redis)."""
-        cached = await self._cache_get("categories")
-        if cached is not None:
-            return list(cached)
-
-        result = await self.db.execute(select(Agent.categories).where(listed_clause()))
-        counts: dict[str, int] = {}
-        for categories in result.scalars().all():
-            for category in categories or []:
-                counts[str(category)] = counts.get(str(category), 0) + 1
-
-        categories_payload = [
-            {"category": category, "agentCount": count}
-            for category, count in sorted(counts.items(), key=lambda item: item[0])
-        ]
-        await self._cache_set("categories", categories_payload)
-        return categories_payload
+        """The configured categories (`marketplace.categories`, in its order) with how
+        many listed agents have each; the counts are cached in Redis."""
+        counts = await self._cache_get("category_counts")
+        if counts is None:
+            result = await self.db.execute(select(Agent.categories).where(listed_clause()))
+            counts = {}
+            for categories in result.scalars().all():
+                for category in categories or []:
+                    counts[str(category)] = counts.get(str(category), 0) + 1
+            await self._cache_set("category_counts", counts)
+        configured = await platform_settings.get(self.db, MARKETPLACE_CATEGORIES)
+        return [{"category": name, "agentCount": int(counts.get(name, 0))} for name in configured]
 
     async def featured(self, *, limit: int = 6) -> list[Agent]:
         # Cache the ranking (ids), never ORM objects; agents are loaded in this session.

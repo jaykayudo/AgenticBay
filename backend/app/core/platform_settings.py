@@ -18,7 +18,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any, Generic, TypeVar
 
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import AfterValidator, Field, StringConstraints, TypeAdapter, ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -406,4 +406,32 @@ OUTBOX_MAX_ATTEMPTS = define(
 )
 OUTBOX_RETENTION_DAYS = define(
     "outbox.retention_days", PositiveInt, 30, "Days processed outbox events are kept (2)."
+)
+
+
+def _unique_categories(names: list[str]) -> list[str]:
+    seen: set[str] = set()
+    for name in names:
+        if name.casefold() in seen:
+            raise ValueError(f"category {name!r} is listed twice")
+        seen.add(name.casefold())
+    return names
+
+
+CategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+MARKETPLACE_CATEGORIES = define(
+    "marketplace.categories",
+    Annotated[list[CategoryName], AfterValidator(_unique_categories)],
+    [
+        "Analysis",
+        "Automation",
+        "Code",
+        "Data",
+        "Marketing",
+        "Productivity",
+        "Research",
+        "Writing",
+    ],
+    "Categories agent owners choose from, in display order. Removing one stops offering it; "
+    "agents that have it keep it.",
 )

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
+from app.core.platform_settings import MARKETPLACE_CATEGORIES, platform_settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.jobs import Job
 from app.models.users import User
@@ -144,6 +145,7 @@ class AgentService:
         base_url = normalize_base_url(str(payload.base_url))
         slug = payload.slug or build_slug(payload.name)
         await self._ensure_unique_listing(slug=slug, base_url=base_url)
+        await self._check_categories(payload.categories)
 
         profile_image_url = await self.image_storage.upload(
             agent_slug=slug,
@@ -238,6 +240,7 @@ class AgentService:
                 str(updates["source_code_url"]) if updates["source_code_url"] else None
             )
         if "categories" in updates:
+            await self._check_categories(updates["categories"] or [], keep=agent.categories or [])
             agent.categories = updates["categories"]
         if "tags" in updates:
             agent.tags = updates["tags"]
@@ -429,6 +432,18 @@ class AgentService:
         """Listings at the same endpoint however it's spelled (host case, default port,
         loopback alias)."""
         return func.lower(Agent.base_url).in_(equivalent_base_urls(base_url))
+
+    async def _check_categories(self, chosen: list[str], *, keep: list[str] | None = None) -> None:
+        """Only configured categories (`marketplace.categories`), plus ones the agent
+        already has: a removed category isn't offered, but agents keep it."""
+        configured: list[str] = await platform_settings.get(self.db, MARKETPLACE_CATEGORIES)
+        allowed = set(configured) | set(keep or [])
+        unknown = [c for c in chosen if c not in allowed]
+        if unknown:
+            raise AgentValidationError(
+                f"Unknown categor{'y' if len(unknown) == 1 else 'ies'}: {', '.join(unknown)}. "
+                "Choose from the marketplace's categories."
+            )
 
     def _ensure_owner(self, agent: Agent, owner: User) -> None:
         if agent.owner_id != owner.id:
