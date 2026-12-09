@@ -6,6 +6,8 @@ against the wrong database or with email delivery misconfigured.
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +15,10 @@ from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.deployment import DeploymentMeta
 from app.notifications.providers import EmailConfigurationError, get_email_transport
+from app.payments.core.enums import NetworkMode
 from app.payments.registry import ChainConfigError, check_chain_configs
+
+logger = logging.getLogger(__name__)
 
 
 class StartupCheckError(RuntimeError):
@@ -44,9 +49,28 @@ def check_admin_secret() -> None:
         raise StartupCheckError("ADMIN_JWT_SECRET must differ from SECRET_KEY and JWT_SECRET")
 
 
+def check_market_data() -> None:
+    """The price oracle's provider fits the mode (Phase 20, P-1, P-2)."""
+    mode = settings.NETWORK_MODE
+    provider = settings.MARKET_DATA_PROVIDER
+    if provider == "cmc_keyless" and mode != NetworkMode.LOCAL:
+        raise StartupCheckError(
+            "MARKET_DATA_PROVIDER=cmc_keyless is for LOCAL development only: use cmc with "
+            "CMC_API_KEY."
+        )
+    if provider == "fixed" and mode == NetworkMode.MAINNET:
+        raise StartupCheckError("MARKET_DATA_PROVIDER=fixed isn't allowed on MAINNET.")
+    if provider == "cmc" and not settings.CMC_API_KEY:
+        if mode in (NetworkMode.TESTNET, NetworkMode.MAINNET):
+            raise StartupCheckError("MARKET_DATA_PROVIDER=cmc needs CMC_API_KEY.")
+        logger.warning("CMC_API_KEY isn't set: prices show as unavailable.")
+
+
 async def run_startup_checks() -> None:
-    """Admin secret, chain configs (D-59), email delivery (D-62), then the database's mode."""
+    """Admin secret, chain configs (D-59), email delivery (D-62), market data (Phase 20),
+    then the database's mode."""
     check_admin_secret()
+    check_market_data()
     try:
         check_chain_configs()
     except ChainConfigError as exc:
