@@ -111,7 +111,7 @@ class Settings(BaseSettings):
     INDEXER_CIRCLE_SWEEP_SECONDS: float = 60.0
     TASK_ESCROW_COOLDOWN_SECONDS: int = 900
     TASK_SIM_CONFIRM_SECONDS: int = 5
-    TASK_AGENTS_HEALTH_SECONDS: int = 60
+    TASK_AGENTS_HEALTH_SECONDS: int = 42300
     TASK_AGENTS_STATS_SECONDS: int = 300
     # Session and job timers (Phase 5)
     TASK_JOBS_AUTO_ACCEPT_SECONDS: int = 60
