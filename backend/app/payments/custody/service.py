@@ -56,3 +56,36 @@ async def bootstrap_escrow(db: AsyncSession, chain: Chain, count: int) -> list[E
     if count < 1:
         raise ValueError("count must be at least 1")
     return await get_gateway(chain).escrow.bootstrap(db, count)
+
+
+SIMULATED_GAS_TOKENS = 1000  # what a simulated GAS wallet is topped up to
+
+
+async def fund_simulated_gas(
+    db: AsyncSession, chain: Chain, platform: list[PlatformWallet]
+) -> bool:
+    """On a simulated chain (LOCAL, DEMO), top the GAS wallet up to SIMULATED_GAS_TOKENS
+    from the faucet so payouts, refunds and fee sweeps can pay their network fees. Real
+    chains are funded by hand. True when it added funds."""
+    from app.payments.core.enums import ProviderKind  # noqa: PLC0415
+    from app.payments.providers.simulated import state  # noqa: PLC0415
+    from app.payments.registry import chain_config  # noqa: PLC0415
+
+    config = chain_config(chain)
+    if config.provider != ProviderKind.SIMULATED:
+        return False
+    native = config.native_token
+    target = SIMULATED_GAS_TOKENS * 10**native.decimals
+    funded = False
+    for wallet in platform:
+        if wallet.purpose != PlatformWalletPurpose.GAS:
+            continue
+        custody = await db.get(CustodyWallet, wallet.custody_wallet_id)
+        if custody is None:
+            continue
+        row = await state.balance_row(db, chain, custody.address, native.symbol.value)
+        have = int(row.balance_base) if row is not None else 0
+        if have < target:
+            await state.fund(db, chain, custody.address, native.symbol.value, target - have)
+            funded = True
+    return funded
