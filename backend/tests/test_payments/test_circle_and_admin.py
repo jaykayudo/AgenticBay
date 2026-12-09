@@ -85,10 +85,16 @@ async def test_circle_wallets_balances_and_transfers(db: AsyncSession) -> None:
     ]
     balances = await gateway.wallets.get_balances(db, ref.address)
 
-    assert [(m.token.decimals, m.amount_base) for m in balances] == [
-        (18, 10**18 + 1),
-        (6, 2_500_000),
-    ], "matched by token address, never by symbol alone"
+    # Native USDC and the ERC-20 are one balance on Arc: the ERC-20 entry wins
+    assert [(m.token, m.amount_base) for m in balances] == [(config.usdc, 2_500_000)], (
+        "matched by token address, never by symbol alone"
+    )
+    # Native alone: in the ERC-20's 6-decimal units, rounded down
+    fake.balances_by_wallet["w-0"] = [
+        CircleBalance(symbol="USDC", token_address=None, amount="1.000000999999999999"),
+    ]
+    native_only = await gateway.wallets.get_balances(db, ref.address)
+    assert [(m.token, m.amount_base) for m in native_only] == [(config.usdc, 1_000_000)]
 
     sent = await gateway.transfers.send(
         db, ref, ARC_PAYOUT, "", Money(1_250_000, config.usdc), "idem"

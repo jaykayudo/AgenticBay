@@ -154,6 +154,18 @@ class Settings(BaseSettings):
     ADMIN_LOCKOUT_SECONDS: int = 900
     # The admin access cookie (read only by /admin/auth/verify for the Flower proxy)
     ADMIN_COOKIE_SECURE: bool = True
+    # Market data (Phase 20, D-124): the USD price oracle for alerts, reports and display;
+    # prices never move money (D-125). cmc: the Pro API with CMC_API_KEY; cmc_keyless: the
+    # public API, LOCAL only (development and verification); fixed: MARKET_FIXED_PRICES
+    # (tests, DEMO without a key); off: no prices anywhere.
+    MARKET_DATA_PROVIDER: Literal["cmc", "cmc_keyless", "fixed", "off"] = "cmc"
+    CMC_API_KEY: str = ""
+    CMC_BASE_URL: str = "https://pro-api.coinmarketcap.com"
+    MARKET_REFRESH_SECONDS: int = 300
+    # Older quotes are "price unavailable" (P-4)
+    MARKET_STALE_SECONDS: int = 900
+    MARKET_FIXED_PRICES: dict[str, str] = {"USDC": "1", "XLM": "0.12", "SOL": "60"}
+
     # Flower (Celery monitoring). FLOWER_BASIC_AUTH ("user:password") lets backend/start run
     # it on FLOWER_PORT; FLOWER_URL is where the console's "Open Flower" link points
     # (empty: no link). Behind the nginx proxy (D-55) that's "/admin/flower/"; with

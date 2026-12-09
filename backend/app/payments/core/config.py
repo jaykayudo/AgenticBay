@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.payments.core.enums import Chain, EscrowKind, NetworkMode, ProviderKind, TokenSymbol
+from app.payments.core.money import Money
 from app.payments.core.tokens import TokenRef
 
 
@@ -61,6 +62,25 @@ class ChainConfig:
         6-decimal ERC-20 interface, so balances and amounts mean the payment token.
         """
         return {t.symbol.value: t for t in (self.native_token, *self.payment_tokens)}
+
+    def in_balance_units(self, money: Money, *, round_up: bool) -> Money:
+        """`money` in the units balances, the ledger and gas use for its symbol.
+
+        Only a native token that shares its symbol with a payment token differs: Arc's
+        native USDC (18 decimals) and its USDC ERC-20 (6) are one balance, kept in the
+        payment token's units. Round up for costs (gas is never under-counted), down for
+        balances (never over-stated). Every other amount comes back unchanged.
+        """
+        token = money.token
+        shared = self.tokens_by_symbol.get(token.symbol.value)
+        if shared is None or shared == token:
+            return money
+        shift = token.decimals - shared.decimals
+        if shift <= 0:
+            return Money(money.amount_base * 10**-shift, shared)
+        scale = 10**shift
+        amount = -(-money.amount_base // scale) if round_up else money.amount_base // scale
+        return Money(amount, shared)
 
     @property
     def usdc(self) -> TokenRef:

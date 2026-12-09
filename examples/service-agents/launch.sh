@@ -5,8 +5,9 @@
 #   document-summarizer  http://localhost:7003
 #   research             http://localhost:7001
 #   web-scraper          http://localhost:7002
+#   crypto-market        http://localhost:7004
 #
-# Port 7004 is free for the next agent: add it to AGENTS below. (7000 is avoided:
+# Port 7005 is free for the next agent: add it to AGENTS below. (7000 is avoided:
 # macOS AirPlay Receiver listens on it.)
 #
 # Usage: ./launch.sh                      every agent
@@ -14,13 +15,13 @@
 #
 # Each agent gets its own .venv (created with uv, dependencies from
 # requirements.txt) and needs a .env: a missing one is copied from .env.example,
-# but ORCHESTRATOR_API_KEY (and ANTHROPIC_API_KEY where used) must be filled in.
+# but ORCHESTRATOR_API_KEY (and ANTHROPIC_API_KEY / CMC_API_KEY where used) must be filled in.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 # name:port, in a fixed order so an agent keeps its port whichever ones you start.
-AGENTS="document-summarizer:7003 research:7001 web-scraper:7002"
+AGENTS="document-summarizer:7003 research:7001 web-scraper:7002 crypto-market:7004"
 
 port_of() {
   local entry

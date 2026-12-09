@@ -11,8 +11,8 @@ from app.llm.embeddings import BaseEmbeddingProvider, get_embedding_provider
 from app.payments.registry import enabled_chains
 from app.services.health_client import AgentHealthClient
 
-# The payout address's chain has an active USDC network fee (`network_fees.priced_chains`).
-_PRICED_CHAIN = (
+# The payout address's chain has an active USDC network fee (`network_fees.chains_with_network_fee`).
+_CHAIN_HAS_NETWORK_FEE = (
     "EXISTS (SELECT 1 FROM network_fees nf WHERE nf.chain::text = p.chain::text "
     "AND nf.token = 'USDC' AND nf.is_active)"
 )
@@ -125,7 +125,7 @@ class VectorSearch:
             "AND EXISTS (SELECT 1 FROM agent_payout_addresses p WHERE p.agent_id = ae.agent_id "
             "AND p.replaced_at IS NULL AND p.readiness_status = 'READY' "
             "AND p.chain::text = ANY($4::text[]) "
-            f"AND {_PRICED_CHAIN})"
+            f"AND {_CHAIN_HAS_NETWORK_FEE})"
         )
         params: list[Any] = [
             str(embedding),
@@ -160,7 +160,7 @@ class VectorSearch:
                     SELECT DISTINCT p.chain::text FROM agent_payout_addresses p
                     WHERE p.agent_id = ae.agent_id AND p.replaced_at IS NULL
                       AND p.readiness_status = 'READY' AND p.chain::text = ANY($4::text[])
-                      AND {_PRICED_CHAIN}
+                      AND {_CHAIN_HAS_NETWORK_FEE}
                     ORDER BY 1
                 ) AS payable_chains
             FROM agent_embeddings ae

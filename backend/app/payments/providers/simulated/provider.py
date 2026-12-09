@@ -191,7 +191,12 @@ class SimulatedTransfers(TransferService):
             raise state.SimulatedChainError(f"no simulated transfer {ref.id}")
         fee = None
         if transfer.fee_base is not None and transfer.status == TransferState.CONFIRMED:
-            fee = Money(int(transfer.fee_base), self.config.native_token)
+            # The simulator deducts gas from the balance row of `fee_token`, so the fee is
+            # in that balance's units (Arc: the 6-decimal USDC, not 18-decimal native)
+            fee = Money(
+                int(transfer.fee_base),
+                self.config.token(transfer.fee_token or self.config.native_token.symbol),
+            )
         return TransferStatus(ref, transfer.status, transfer.tx_hash, transfer.failure_reason, fee)
 
 

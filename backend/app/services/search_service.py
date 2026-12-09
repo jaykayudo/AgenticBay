@@ -24,7 +24,7 @@ from app.models.reviews import Review, ReviewStatus
 from app.models.users import User
 from app.payments.core.enums import Chain, ReadinessStatus
 from app.payments.invoices import paid_volume
-from app.payments.network_fees import priced_chains
+from app.payments.network_fees import chains_with_network_fee
 from app.payments.tiers import FUNDED_FROM, FundingSummary, allows_funding, funding_summary
 from app.services.capabilities import price_range
 from app.services.demo_seed import DEMO_HOST_SUFFIX
@@ -152,7 +152,7 @@ def payable_agent_clause(
     available: Sequence[Chain], chain: str | None = None
 ) -> ColumnElement[bool]:
     """Agents with an active READY payout address on one of the `available` chains
-    (enabled, with a network fee: `priced_chains`), or on `chain` only when given (D-45)."""
+    (enabled, with a network fee: `chains_with_network_fee`), or on `chain` only when given (D-45)."""
     chains = list(available)
     if chain is not None:
         wanted = chain.strip().upper()
@@ -208,7 +208,9 @@ class SearchService:
         page = max(1, page)
         page_size = min(max(1, page_size), 100)
         stmt = self._base_active_agent_query()
-        stmt = self._apply_filters(stmt, filters=filters, q=q, priced=await priced_chains(self.db))
+        stmt = self._apply_filters(
+            stmt, filters=filters, q=q, fee_chains=await chains_with_network_fee(self.db)
+        )
 
         total = await self._count(stmt)
         stmt = self._apply_sort(stmt, sort=sort, q=q)
@@ -343,14 +345,14 @@ class SearchService:
         READY address (what buyers can pay on)."""
         if not agent_ids:
             return {}
-        priced = await priced_chains(self.db)
+        with_fee = await chains_with_network_fee(self.db)
         rows = await self.db.execute(
             select(AgentPayoutAddress.agent_id, AgentPayoutAddress.chain)
             .where(
                 AgentPayoutAddress.agent_id.in_(agent_ids),
                 AgentPayoutAddress.replaced_at.is_(None),
                 AgentPayoutAddress.readiness_status == ReadinessStatus.READY,
-                AgentPayoutAddress.chain.in_(priced),
+                AgentPayoutAddress.chain.in_(with_fee),
             )
             .distinct()
         )
@@ -467,7 +469,7 @@ class SearchService:
         *,
         filters: MarketplaceFilters,
         q: str | None,
-        priced: Sequence[Chain] = (),
+        fee_chains: Sequence[Chain] = (),
     ) -> Select[tuple[Agent]]:
         if filters.categories:
             stmt = stmt.where(or_(*(Agent.categories.contains([c]) for c in filters.categories)))
@@ -484,7 +486,7 @@ class SearchService:
                 in_range.append(AgentAction.price <= filters.max_price)
             stmt = stmt.where(Agent.actions.any(and_(*in_range)))
         if filters.chain:
-            stmt = stmt.where(payable_agent_clause(priced, filters.chain))
+            stmt = stmt.where(payable_agent_clause(fee_chains, filters.chain))
         if filters.funded:
             stmt = stmt.where(
                 Agent.tier.in_([t for t in AgentTier if t.level >= FUNDED_FROM]),
@@ -562,7 +564,7 @@ class SearchService:
             .where(
                 listed_clause(),
                 or_(Agent.name.ilike(pattern), Agent.description.ilike(pattern)),
-                payable_agent_clause(await priced_chains(self.db)),
+                payable_agent_clause(await chains_with_network_fee(self.db)),
             )
             .order_by(Agent.avg_rating.desc(), Agent.total_jobs.desc())
             .limit(limit)

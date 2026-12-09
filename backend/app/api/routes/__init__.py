@@ -1,6 +1,7 @@
 from app.api.routes.admin import router as admin_router
 from app.api.routes.admin_admins import router as admin_admins_router
 from app.api.routes.admin_auth import router as admin_auth_router
+from app.api.routes.admin_market import router as admin_market_router
 from app.api.routes.admin_payments import router as admin_payments_router
 from app.api.routes.admin_sessions import router as admin_sessions_router
 from app.api.routes.admin_settings import router as admin_settings_router
@@ -15,6 +16,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.chains import router as chains_router
 from app.api.routes.health import router as health_router
 from app.api.routes.invoices import router as invoices_router
+from app.api.routes.market import router as market_router
 from app.api.routes.marketplace import router as marketplace_router
 from app.api.routes.me import router as me_router
 from app.api.routes.newsletter import router as newsletter_router
@@ -29,6 +31,7 @@ __all__ = [
     "admin_admins_router",
     "admin_auth_router",
     "admin_router",
+    "admin_market_router",
     "admin_payments_router",
     "admin_sessions_router",
     "admin_settings_router",
@@ -42,6 +45,7 @@ __all__ = [
     "chains_router",
     "health_router",
     "invoices_router",
+    "market_router",
     "marketplace_router",
     "newsletter_router",
     "me_router",

@@ -13,12 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core import platform_settings as settings_module
 from app.core.platform_settings import SIM_CONFIRM_DELAY_SECONDS, platform_settings
 from app.indexers import heartbeat
+from app.market_data import cache as market_cache
 from app.models.agents import Agent, AgentAction, AgentStatus
 from app.models.base import Base
 from app.models.jobs import Job, JobStatus
 from app.models.sessions import Session, SessionPhase
 from app.models.users import User, UserRole, UserStatus
-from app.payments import network_fees
+from app.payments import alerts, network_fees
 from app.sessions import cache, relay
 from tests.fakes import FakeRedis, open_payments
 
@@ -32,7 +33,7 @@ def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     async def _get_redis() -> FakeRedis:
         return redis
 
-    for module in (settings_module, network_fees, heartbeat, cache, relay):
+    for module in (settings_module, network_fees, heartbeat, cache, relay, market_cache, alerts):
         monkeypatch.setattr(module, "get_redis", _get_redis)
 
     async def _no_wake(session_id: uuid.UUID, peer: str) -> None:

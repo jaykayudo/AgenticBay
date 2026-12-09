@@ -1,0 +1,124 @@
+{
+ "data": [
+  {
+   "id": 5426,
+   "name": "Solana",
+   "symbol": "SOL",
+   "slug": "solana",
+   "rank": 7,
+   "is_active": 1,
+   "first_historical_data": "2020-04-10T04:55:00.000Z",
+   "last_historical_data": "2026-12-09T20:30:00.000Z",
+   "platform": null
+  },
+  {
+   "id": 16116,
+   "name": "Wrapped Solana",
+   "symbol": "SOL",
+   "slug": "wrapped-solana",
+   "rank": 7611,
+   "is_active": 1,
+   "first_historical_data": "2022-01-17T19:40:00.000Z",
+   "last_historical_data": "2026-12-09T20:30:00.000Z",
+   "platform": {
+    "id": 16,
+    "name": "Solana",
+    "symbol": "SOL",
+    "slug": "solana",
+    "token_address": "So11111111111111111111111111111111111111112"
+   }
+  },
+  {
+   "id": 591,
+   "name": "Solcoin",
+   "symbol": "SOL",
+   "slug": "solcoin",
+   "rank": null,
+   "is_active": 0,
+   "platform": null
+  },
+  {
+   "id": 3333,
+   "name": "Sola Token",
+   "symbol": "SOL",
+   "slug": "sola-token",
+   "rank": null,
+   "is_active": 0,
+   "platform": {
+    "id": 1,
+    "name": "Ethereum",
+    "symbol": "ETH",
+    "slug": "ethereum",
+    "token_address": "0x1f54638b7737193ffd86c19ec51907a7c41755d8"
+   }
+  },
+  {
+   "id": 12003,
+   "name": "SOL RUNE - Rune.Game",
+   "symbol": "SOL",
+   "slug": "sol-rune---rune-game",
+   "rank": null,
+   "is_active": 0,
+   "platform": {
+    "id": 14,
+    "name": "BNB Smart Chain (BEP20)",
+    "symbol": "BNB",
+    "slug": "bnb",
+    "token_address": "0x4ffd3b8ba90f5430cda7f4cc4c0a80df3cd0e495"
+   }
+  },
+  {
+   "id": 28825,
+   "name": "SonicObamaLockheedMartin69Inu",
+   "symbol": "SOL",
+   "slug": "sonicobamalockheedmartin69inu",
+   "rank": null,
+   "is_active": 0,
+   "platform": {
+    "id": 16,
+    "name": "Solana",
+    "symbol": "SOL",
+    "slug": "solana",
+    "token_address": "NLBLjgKvSVtiporRdVEcyssTyr5oPRmjeajVJ4EGW9B"
+   }
+  },
+  {
+   "id": 28828,
+   "name": "BonkHoneyHNTMobileSOL",
+   "symbol": "SOL",
+   "slug": "bonkhoneyhntmobilesol",
+   "rank": null,
+   "is_active": 0,
+   "platform": {
+    "id": 16,
+    "name": "Solana",
+    "symbol": "SOL",
+    "slug": "solana",
+    "token_address": "5xehNjwuh8EZL2gtUC2jxapKzc94DDVyoMmpw2SbYrXb"
+   }
+  },
+  {
+   "id": 29905,
+   "name": "Solidify",
+   "symbol": "SOL",
+   "slug": "solidify",
+   "rank": null,
+   "is_active": 0,
+   "platform": {
+    "id": 1,
+    "name": "Ethereum",
+    "symbol": "ETH",
+    "slug": "ethereum",
+    "token_address": "0x88490cE333E3F3AA384e5183836142490600DA8C"
+   }
+  }
+ ],
+ "status": {
+  "timestamp": "2026-12-09T20:33:01.403Z",
+  "error_code": 0,
+  "error_message": null,
+  "elapsed": 2,
+  "credit_count": 1,
+  "notice": null
+ }
+}

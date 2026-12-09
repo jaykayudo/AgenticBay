@@ -161,6 +161,37 @@ allow_indirect_imports = true
 ignore_imports = ["app.payments.providers.stellar.** -> stellar_sdk"]
 
 [[tool.importlinter.contracts]]
+# Phase 20, D-125 / P-3: prices feed alerts, reports, suggestions and display only.
+name = "Prices never move money: the money path doesn't import app.market_data"
+type = "forbidden"
+source_modules = [
+    "app.payments.core",
+    "app.payments.providers",
+    "app.payments.custody",
+    "app.payments.chains",
+    "app.payments.keys",
+    "app.payments.accounts",
+    "app.payments.approvals",
+    "app.payments.balances",
+    "app.payments.handlers",
+    "app.payments.invoices",
+    "app.payments.ledger",
+    "app.payments.matcher",
+    "app.payments.network_fees",
+    "app.payments.pay",
+    "app.payments.payout",
+    "app.payments.platform_wallets",
+    "app.payments.refunds",
+    "app.payments.release",
+    "app.payments.tiers",
+    "app.payments.transfer_engine",
+    # app.agents.orchestrator (a namespace package import-linter can't see) moves money
+    # only through app.sessions and app.payments, which are covered here.
+    "app.sessions",
+]
+forbidden_modules = ["app.market_data"]
+
+[[tool.importlinter.contracts]]
 name = "The chain core imports no provider and no registry"
 type = "forbidden"
 source_modules = ["app.payments.core"]

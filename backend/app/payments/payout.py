@@ -206,10 +206,10 @@ async def payable_chains(db: AsyncSession, agent_id: uuid.UUID) -> list[Chain]:
 async def buyable_chains(db: AsyncSession, agent_id: uuid.UUID) -> list[Chain]:
     """The agent's payable chains that also have a network fee set: what buyers are
     offered (search, CONNECT, payment options). Invoices are refused on the others."""
-    from app.payments.network_fees import priced_chains  # noqa: PLC0415
+    from app.payments.network_fees import chains_with_network_fee  # noqa: PLC0415
 
-    priced = set(await priced_chains(db))
-    return [chain for chain in await payable_chains(db, agent_id) if chain in priced]
+    with_fee = set(await chains_with_network_fee(db))
+    return [chain for chain in await payable_chains(db, agent_id) if chain in with_fee]
 
 
 async def payout_address_for(

@@ -427,6 +427,7 @@ MARKETPLACE_CATEGORIES = define(
         "Automation",
         "Code",
         "Data",
+        "Finance",
         "Marketing",
         "Productivity",
         "Research",
@@ -434,4 +435,33 @@ MARKETPLACE_CATEGORIES = define(
     ],
     "Categories agent owners choose from, in display order. Removing one stops offering it; "
     "agents that have it keep it.",
+)
+
+
+def _peg_band(band: dict[str, str]) -> dict[str, str]:
+    from decimal import Decimal, InvalidOperation  # noqa: PLC0415
+
+    try:
+        low, high = Decimal(band["low"]), Decimal(band["high"])
+    except (KeyError, InvalidOperation) as exc:
+        raise ValueError('the band needs "low" and "high" as decimal strings') from exc
+    if not low < 1 < high:
+        raise ValueError("the band must contain 1: low < 1 < high")
+    return {"low": band["low"], "high": band["high"]}
+
+
+MARKET_USDC_PEG_BAND = define(
+    "market.usdc_peg_band",
+    Annotated[dict[str, str], AfterValidator(_peg_band)],
+    {"low": "0.99", "high": "1.01"},
+    "USDC's USD price band; outside it for market.usdc_depeg_refreshes refreshes in a row, "
+    "FINANCE and SUPERADMIN are alerted (Phase 20). An alert only: payments aren't paused.",
+    scope=SettingScope.MONEY,
+)
+MARKET_USDC_DEPEG_REFRESHES = define(
+    "market.usdc_depeg_refreshes",
+    PositiveInt,
+    3,
+    "Price refreshes in a row outside market.usdc_peg_band before the depeg alert (Phase 20).",
+    scope=SettingScope.MONEY,
 )

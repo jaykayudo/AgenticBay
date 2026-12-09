@@ -290,6 +290,29 @@ services:
       retries: 3
       start_period: 10s
 
+  crypto-market:
+    profiles:
+      - agents
+    build:
+      context: ./examples/service-agents/crypto-market
+      dockerfile: Dockerfile
+    container_name: agentic_bay_crypto_market
+    restart: unless-stopped
+    env_file:
+      - path: ./examples/service-agents/crypto-market/.env
+        required: false
+    ports:
+      - "7004:7004"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
 volumes:
   postgres_data:
   redis_data:

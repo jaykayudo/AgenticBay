@@ -5096,6 +5096,24 @@
        "type": "string | null",
        "required": false,
        "description": "Createdat"
+      },
+      {
+       "name": "usdHints",
+       "type": "object",
+       "required": false,
+       "description": "Usdhints"
+      },
+      {
+       "name": "priceAsOf",
+       "type": "string | null",
+       "required": false,
+       "description": "Priceasof"
+      },
+      {
+       "name": "attribution",
+       "type": "string | null",
+       "required": false,
+       "description": "Attribution"
       }
      ]
     }
@@ -5174,6 +5192,24 @@
        "type": "string | null",
        "required": false,
        "description": "Createdat"
+      },
+      {
+       "name": "usdHints",
+       "type": "object",
+       "required": false,
+       "description": "Usdhints"
+      },
+      {
+       "name": "priceAsOf",
+       "type": "string | null",
+       "required": false,
+       "description": "Priceasof"
+      },
+      {
+       "name": "attribution",
+       "type": "string | null",
+       "required": false,
+       "description": "Attribution"
       }
      ]
     }

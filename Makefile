@@ -175,7 +175,7 @@ install: install-backend install-web ## Install all dependencies locally
 dev: ## Run the backend (:8080) and web (:3000) together: make dev MODE=testnet (default demo)
 	$(if $(filter-out file,$(origin MODE)),MODE=$(MODE) )./launch.sh
 
-agents: ## Run the example service agents on ports 7001-7003: make agents AGENTS="research"
+agents: ## Run the example service agents on ports 7001-7004: make agents AGENTS="research"
 	./examples/service-agents/launch.sh $(AGENTS)
 
 lint: backend-lint web-lint ## Run lint on both backend and web

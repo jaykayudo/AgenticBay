@@ -10,6 +10,7 @@ from app.agents.user_agent.memory import SessionMemory
 from app.agents.user_agent.message_handlers.dispatcher import OrchestratorMessageDispatcher
 from app.agents.user_agent.system_prompt import SYSTEM_PROMPT
 from app.agents.user_agent.tools.api_request import ApiRequestTool
+from app.agents.user_agent.tools.market_prices import UsdPricesTool
 from app.agents.user_agent.tools.protocol import (
     AcceptJobTool,
     CancelJobTool,
@@ -258,5 +259,6 @@ class MarketplaceUserAgent:
             UserPromptTool(self),
             ApiRequestTool(self),
             ProvideInputTool(self),
+            UsdPricesTool(self),
         ]
         return {tool.name: tool for tool in tools}

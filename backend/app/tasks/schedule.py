@@ -41,6 +41,7 @@ def build_beat_schedule(config: Settings) -> dict[str, dict[str, Any]]:
         _at("payments.alerts", crontab(minute=40)),
         _every("escrow.cooldown_release", config.TASK_ESCROW_COOLDOWN_SECONDS),
         _every("agents.health_check", config.TASK_AGENTS_HEALTH_SECONDS),
+        _every("market_data.refresh", config.MARKET_REFRESH_SECONDS),
         _every("agents.refresh_stats", config.TASK_AGENTS_STATS_SECONDS),
         _every("jobs.auto_accept", config.TASK_JOBS_AUTO_ACCEPT_SECONDS),
         _every("jobs.delivery_deadline", config.TASK_JOBS_DEADLINES_SECONDS),

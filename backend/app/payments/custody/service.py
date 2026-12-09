@@ -74,7 +74,8 @@ async def fund_simulated_gas(
     config = chain_config(chain)
     if config.provider != ProviderKind.SIMULATED:
         return False
-    native = config.native_token
+    # The balance's units for the gas token (Arc: the 6-decimal USDC its native gas shares)
+    native = config.token(config.native_token.symbol)
     target = SIMULATED_GAS_TOKENS * 10**native.decimals
     funded = False
     for wallet in platform:

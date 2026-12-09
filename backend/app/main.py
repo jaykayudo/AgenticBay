@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes import (
     admin_admins_router,
     admin_auth_router,
+    admin_market_router,
     admin_payments_router,
     admin_router,
     admin_sessions_router,
@@ -26,6 +27,7 @@ from app.api.routes import (
     chains_router,
     health_router,
     invoices_router,
+    market_router,
     marketplace_router,
     me_router,
     newsletter_router,
@@ -86,6 +88,7 @@ app.include_router(auth_router, prefix="/api")
 app.include_router(agents_router, prefix="/api")
 app.include_router(api_keys_router, prefix="/api")
 app.include_router(marketplace_router, prefix="/api")
+app.include_router(market_router, prefix="/api")
 app.include_router(admin_auth_router, prefix="/api")
 app.include_router(admin_admins_router, prefix="/api")
 app.include_router(admin_settings_router, prefix="/api")
@@ -102,6 +105,7 @@ app.include_router(admin_wallets_router, prefix="/api")
 app.include_router(chains_router, prefix="/api")
 app.include_router(invoices_router, prefix="/api")
 app.include_router(admin_payments_router, prefix="/api")
+app.include_router(admin_market_router, prefix="/api")
 app.include_router(admin_transfers_router, prefix="/api")
 app.include_router(admin_settlement_router, prefix="/api")
 app.include_router(me_router, prefix="/api")

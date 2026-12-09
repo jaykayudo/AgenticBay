@@ -512,6 +512,9 @@ async def confirm(
     db: AsyncSession, transfer: Transfer, *, fee: Money | None, tx_hash: str | None = None
 ) -> bool:
     """SUBMITTED → CONFIRMED with its ledger, gas, balance refresh and outbox event."""
+    if fee is not None:
+        # Gas in the units its balance is kept in (Arc: native USDC → the 6-decimal USDC)
+        fee = get_gateway(transfer.chain).config.in_balance_units(fee, round_up=True)
     moved = await transition(
         db,
         Transfer,

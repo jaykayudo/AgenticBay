@@ -482,6 +482,10 @@ _EVENTS = [
     EventSpec("admin_escrow_residue", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_low_gas_wallet", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_network_fee_drift", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_market_data_quota", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_market_data_config", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_usdc_depeg", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
+    EventSpec("admin_usdc_peg_restored", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     EventSpec("admin_tier_review_requested", Category.ACCOUNT, _EMAIL_ONLY, transactional=True),
     # Free text from an admin (OPS or SUPERADMIN), in-app only.
     EventSpec(

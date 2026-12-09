@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "id": 512,
+      "name": "Stellar",
+      "symbol": "XLM",
+      "slug": "stellar",
+      "last_updated": "2026-12-09T16:01:04.000Z",
+      "quote": [
+        {"symbol": "USD", "price": 0.1254066625327056, "last_updated": "2026-12-09T16:01:04.000Z"}
+      ]
+    },
+    {
+      "id": 3408,
+      "name": "USDC",
+      "symbol": "USDC",
+      "slug": "usd-coin",
+      "last_updated": "2026-12-09T16:01:04.000Z",
+      "quote": [
+        {"symbol": "USD", "price": 0.9998544192367348, "last_updated": "2026-12-09T16:01:04.000Z"}
+      ]
+    },
+    {
+      "id": 5426,
+      "name": "Solana",
+      "symbol": "SOL",
+      "slug": "solana",
+      "last_updated": "2026-12-09T16:01:04.000Z",
+      "quote": [
+        {"symbol": "USD", "price": 62.80089791766275, "last_updated": "2026-12-09T16:01:04.000Z"}
+      ]
+    }
+  ],
+  "status": {
+    "timestamp": "2026-12-09T16:02:04.174Z",
+    "error_code": "0",
+    "error_message": "",
+    "elapsed": 9,
+    "credit_count": 1
+  }
+}
