@@ -47,6 +47,7 @@ issue_descriptions.md
 reviews.md
 accounts.md
 testing.md
+deployment_checklist.md
 
 #claude local settings 
 .claude/
@@ -54,3 +55,5 @@ testing.md
 TODO.md
 # Celery beat runtime state
 celerybeat-schedule*
+
+brag-output/
