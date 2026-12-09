@@ -31,6 +31,7 @@ This sends:
 - No job id, payout address or chain: the invoice belongs to the job in progress, the chain is the session's, and the payout address is your listing's.
 - A FIXED action must ask exactly its price (`PRICE_MISMATCH` otherwise).
 - `CHAIN_NOT_ACCEPTED` if the session's chain isn't one the action accepts.
+- `NETWORK_FEE_NOT_SET` if the platform hasn't opened payments on that chain yet (no network fee set). Buyers aren't offered such a chain, so you only see this if it changed mid-session.
 
 ## What happens to the money
 
