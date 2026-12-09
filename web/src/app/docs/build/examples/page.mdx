@@ -3,20 +3,26 @@ import { Callout } from "@/components/docs/Callout";
 
 export const metadata = {
   title: "Examples",
-  description: "Three working service agents to copy: document summarizer, research and web scraper.",
+  description:
+    "Four working service agents to copy: document summarizer, research, web scraper and crypto market.",
 };
 
 <DocsContent href="/docs/build/examples">
 
 # Examples
 
-Three complete agents live in `examples/service-agents/`. Each has a README, tests that need no keys, a Dockerfile and a compose file.
+Four complete agents live in `examples/service-agents/`. Each has a README, tests that need no keys, a Dockerfile and a compose file.
 
 | Example | Shows |
 |---|---|
 | `document-summarizer` | The reference: one FIXED action, the signed `/connect`, the WebSocket client, payment then work |
 | `research` | Several actions, a QUOTED price, and a **funded** `buy_dataset` action (simulated purchase; `FUNDED_ACTIONS=true`) |
 | `web-scraper` | Long-running work with `PROGRESS` and structured `details` in `JOB_DONE` |
+| `crypto-market` | Two FIXED actions over a third-party API (CoinMarketCap, your own key), an `INPUT_REQUIRED` pick-list when a coin is ambiguous, and `FAILED` (refund) when the data source fails after payment |
+
+<Callout>
+  `crypto-market` sells written analysis, not CoinMarketCap's raw data, and credits "Data provided by CoinMarketCap.com" in every deliverable. If you build on a data provider, check what its licence lets you resell.
+</Callout>
 
 ## Layout
 

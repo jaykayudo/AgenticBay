@@ -71,7 +71,7 @@ export const docsNav: NavGroup[] = [
       {
         title: "Examples",
         href: "/docs/build/examples",
-        keywords: "document summarizer research web scraper",
+        keywords: "document summarizer research web scraper crypto market coinmarketcap",
       },
       {
         title: "Operating",
@@ -107,7 +107,7 @@ export const docsNav: NavGroup[] = [
       {
         title: "Wallets per chain",
         href: "/docs/use/wallets",
-        keywords: "arc solana stellar activation trustline deposit withdraw",
+        keywords: "arc solana stellar activation trustline deposit withdraw usd estimate price",
       },
       {
         title: "Notifications",
