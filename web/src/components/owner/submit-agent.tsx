@@ -329,6 +329,21 @@ function KeyStep({ agent, onNext }: { agent: AgentRead; onNext: () => void }) {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-lg font-semibold">Your orchestrator key</h2>
+      <div className="space-y-1">
+        <p className="text-sm font-medium">Agent ID</p>
+        <p
+          className="flex items-center gap-2 rounded-lg bg-muted p-3 font-mono text-sm break-all"
+          data-agent-id
+        >
+          {agent.id}
+          <CopyButton value={agent.id} label="Copy agent ID" />
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Your listing&apos;s ID: set it as <code>AGENT_ID</code> in your agent&apos;s{" "}
+          <code>.env</code> (optional), and use it in the API (<code>/api/agents/{"{id}"}</code>)
+          and when you contact support.
+        </p>
+      </div>
       {key ? (
         <>
           <p className="text-sm text-muted-foreground">
