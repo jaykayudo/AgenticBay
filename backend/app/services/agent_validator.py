@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.services.agent_probe import AgentProbeClient, ConnectCheckResult
 from app.services.capabilities import CapabilitiesError, parse_capabilities
@@ -47,6 +48,31 @@ class AgentVerificationResult:
 def normalize_base_url(base_url: str) -> str:
     """The base URL without a trailing slash, as stored and probed."""
     return base_url.rstrip("/")
+
+
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]", "0.0.0.0")
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def equivalent_base_urls(base_url: str) -> list[str]:
+    """Lower-cased spellings of the same endpoint, for the duplicate-listing check: any
+    case of scheme and host, with or without the default port, and every loopback alias
+    (`localhost:7002` and `127.0.0.1:7002` are one agent)."""
+    parts = urlsplit(normalize_base_url(base_url).lower())
+    scheme = parts.scheme
+    host = parts.hostname or ""
+    host = f"[{host}]" if ":" in host else host
+    path = parts.path.rstrip("/")
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    default = _DEFAULT_PORTS.get(scheme)
+    hosts = _LOOPBACK_HOSTS if host in _LOOPBACK_HOSTS else (host,)
+    ports: tuple[int | None, ...] = (None, default) if port in (None, default) else (port,)
+    return sorted(
+        {f"{scheme}://{h if p is None else f'{h}:{p}'}{path}" for h in hosts for p in ports}
+    )
 
 
 class AgentValidator:
