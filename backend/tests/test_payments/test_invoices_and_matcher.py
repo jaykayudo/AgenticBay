@@ -48,9 +48,9 @@ from app.payments.ledger import LedgerError, LedgerService, Posting, account, re
 from app.payments.matcher import attach_orphan, aware, expire_due, match_deposit, match_pending
 from app.payments.network_fees import (
     NetworkFeeError,
+    chains_with_network_fee,
     invalidate,
     network_fee_base,
-    priced_chains,
     set_network_fee,
 )
 from app.payments.payout import buyable_chains
@@ -333,7 +333,7 @@ async def test_no_invoice_and_no_offer_on_a_chain_without_a_network_fee(db: Asyn
     job = await make_job(db)
 
     assert await network_fee_base(db, Chain.ARC, "USDC") is None
-    assert Chain.ARC not in await priced_chains(db)
+    assert Chain.ARC not in await chains_with_network_fee(db)
     assert await buyable_chains(db, job.agent_id) == []
     with pytest.raises(InvoiceError) as caught:
         await InvoiceService(db).create(

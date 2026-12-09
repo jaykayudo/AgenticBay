@@ -73,14 +73,14 @@ async def network_fee_base(db: AsyncSession, chain: Chain, token: str) -> int | 
     return value
 
 
-async def priced_chains(db: AsyncSession, token: str = "USDC") -> list[Chain]:
+async def chains_with_network_fee(db: AsyncSession, token: str = "USDC") -> list[Chain]:
     """Enabled chains with an active network fee for `token`: the only ones invoices can
     be issued on, so the only ones offered to buyers."""
     rows = await db.scalars(
         select(NetworkFee.chain).where(NetworkFee.token == token, NetworkFee.is_active.is_(True))
     )
-    priced = set(rows)
-    return [chain for chain in enabled_chains() if chain in priced]
+    with_fee = set(rows)
+    return [chain for chain in enabled_chains() if chain in with_fee]
 
 
 async def invalidate(chain: Chain, token: str) -> None:
