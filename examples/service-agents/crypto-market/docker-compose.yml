@@ -1,0 +1,10 @@
+version: "3.8"
+
+services:
+  crypto-market:
+    build: .
+    ports:
+      - "7004:7004"
+    env_file:
+      - .env
+    restart: unless-stopped

@@ -1,0 +1,55 @@
+{
+ "data": [
+  {
+   "id": 5426,
+   "name": "Solana",
+   "symbol": "SOL",
+   "slug": "solana",
+   "is_active": 1,
+   "infinite_supply": true,
+   "is_fiat": 0,
+   "circulating_supply": 593921258.1573904,
+   "total_supply": 639013281.498989,
+   "max_supply": null,
+   "date_added": "2020-04-10T00:00:00.000Z",
+   "num_market_pairs": 1195,
+   "cmc_rank": 7,
+   "last_updated": "2026-12-09T20:32:57.134Z",
+   "tvl_ratio": null,
+   "platform": null,
+   "self_reported_circulating_supply": 525236893.3,
+   "self_reported_market_cap": 32118447299.034184,
+   "minted_market_cap": 39075919203.35,
+   "quote": [
+    {
+     "id": 2781,
+     "symbol": "USD",
+     "price": 61.15040224466689,
+     "volume_24h": 3177276739.8977604,
+     "volume_change_24h": 17.160485432157,
+     "cex_volume_24h": 3158441080.921626,
+     "dex_volume_24h": 18835658.97613389,
+     "percent_change_1h": 0.20344839686,
+     "percent_change_24h": 1.969735142249,
+     "percent_change_7d": -15.886501491205,
+     "percent_change_30d": -29.504030383548,
+     "percent_change_60d": -44.517522680663,
+     "percent_change_90d": -38.866174007832,
+     "market_cap": 36318523837.98307,
+     "market_cap_dominance": 2.047,
+     "fully_diluted_market_cap": 39075919203.35,
+     "minted_market_cap": 39075919203.35,
+     "tvl": null,
+     "last_updated": "2026-12-09T20:32:05.000Z"
+    }
+   ]
+  }
+ ],
+ "status": {
+  "timestamp": "2026-12-09T20:33:01.927Z",
+  "error_code": "0",
+  "error_message": "",
+  "elapsed": 5,
+  "credit_count": 1
+ }
+}
