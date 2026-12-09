@@ -176,10 +176,13 @@ async def run_research(
         await _fetch_source(source_url) for source_url in request["sources"]
     ]
 
-    max_tokens = {"brief": 1200, "standard": 2500, "deep": 4000}[request["depth"]]
+    # Haiku 5.5 thinks before answering and the thinking counts toward max_tokens,
+    # so the ceilings leave room for it; low effort keeps that thinking short.
+    max_tokens = {"brief": 4000, "standard": 8000, "deep": 16000}[request["depth"]]
     message = await _get_client().messages.create(
-        model="claude-sonnet-4-6",
+        model="claude-haiku-5-5",
         max_tokens=max_tokens,
+        output_config={"effort": "low"},
         system=RESEARCH_SYSTEM_PROMPT,
         messages=[
             {
@@ -193,7 +196,14 @@ async def run_research(
         ],
     )
 
-    report = message.content[0].text  # type: ignore[union-attr]
+    if message.stop_reason == "refusal":
+        raise ResearchError("The model declined to research this topic.")
+    # The reply can start with a thinking block: the report is the text blocks.
+    report = "".join(block.text for block in message.content if block.type == "text")
+    if not report or message.stop_reason == "max_tokens":
+        raise ResearchError(
+            f"The model returned no complete report (stop_reason={message.stop_reason})."
+        )
     return {
         "topic": request["topic"],
         "depth": request["depth"],

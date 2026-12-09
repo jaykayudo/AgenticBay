@@ -12,7 +12,7 @@
 
 location = /_admin_flower_auth {
     internal;
-    proxy_pass http://backend:8000/api/admin/auth/verify;
+    proxy_pass http://backend:8080/api/admin/auth/verify;
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
     proxy_set_header Cookie $http_cookie;

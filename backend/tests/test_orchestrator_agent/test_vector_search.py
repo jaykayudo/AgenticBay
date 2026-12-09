@@ -100,7 +100,7 @@ def _failing_conn(exc: Exception):
 async def test_search_returns_agent_list_on_success() -> None:
     vs = _make_vs()
     embedding = [0.1, 0.2, 0.3]
-    agent_id = str(uuid.uuid4())
+    agent_id = uuid.uuid4()  # asyncpg returns UUID columns as uuid.UUID
 
     vs._vo.embed = AsyncMock(return_value=_voyage_result(embedding))
 
@@ -113,6 +113,7 @@ async def test_search_returns_agent_list_on_success() -> None:
             "tags": ["data", "ml"],
             "rating": 4.8,
             "pricing": json.dumps({"analysis": 20}),
+            "base_url": "https://databot.example",
             "similarity_score": 0.95,
             "payable_chains": ["ARC"],
         }
@@ -123,7 +124,8 @@ async def test_search_returns_agent_list_on_success() -> None:
         results = await vs.search("find data agent")
 
     assert len(results) == 1
-    assert results[0]["id"] == agent_id
+    assert results[0]["id"] == str(agent_id)
+    assert results[0]["base_url"] == "https://databot.example"
     assert results[0]["name"] == "DataBot"
     assert results[0]["similarity_score"] == 0.95
 
@@ -147,13 +149,14 @@ async def test_search_parses_jsonb_pricing_string() -> None:
 
     db_rows = [
         {
-            "agent_id": str(uuid.uuid4()),
+            "agent_id": uuid.uuid4(),
             "name": "X",
             "description": "Y",
             "category": "cat",
             "tags": [],
             "rating": 4.0,
             "pricing": '{"task": 10}',  # JSON string as returned by asyncpg
+            "base_url": "https://x.example",
             "similarity_score": 0.8,
             "payable_chains": ["ARC"],
         }

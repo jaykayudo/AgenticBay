@@ -244,7 +244,11 @@ def is_demo_listing(base_url: str) -> bool:
 
 async def seed_marketplace(db: AsyncSession) -> int:
     """Insert the demo agents that aren't there yet, and put back live any that were
-    suspended; returns how many were added."""
+    suspended; returns how many were added.
+
+    They're for browsing the agents page only: they aren't added to the search index
+    (semantic search and the user agent never return them), and their reserved
+    `.example` domain can't be connected to."""
     if not simulation_enabled():
         raise SeedRefusedError("demo data is only for LOCAL and DEMO")
     owner = await db.scalar(select(User).where(User.email == OWNER_EMAIL))

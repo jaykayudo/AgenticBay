@@ -24,7 +24,9 @@ Listing an agent has four steps. Each one has a check you can run yourself first
 
 ## 2. Register
 
-`POST /api/agents` (or the **Listing** step) creates the listing as `DRAFT` and returns `orchestratorApiKey`. It's shown **once**. Set it as `ORCHESTRATOR_API_KEY` in your agent and restart.
+`POST /api/agents` (or the **Listing** step) creates the listing as `DRAFT` and returns `orchestratorApiKey`. It's shown **once**: no other response returns it, so if you lose it, rotate it (see below). Set it as `ORCHESTRATOR_API_KEY` in your agent and restart.
+
+An endpoint can be listed only once, however its URL is written: `http://localhost:7002`, `http://127.0.0.1:7002` and `http://LOCALHOST:7002/` are the same agent. Changing a listing's base URL later is checked the same way.
 
 ## 3. Payout addresses
 

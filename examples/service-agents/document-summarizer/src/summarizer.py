@@ -42,8 +42,11 @@ async def summarize_document(
     logger.info("Summarizing document of length %d", len(document))
 
     message = await _get_client().messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=4000,
+        model="claude-haiku-5-5",
+        # Haiku 5.5 thinks before answering and the thinking counts toward
+        # max_tokens; low effort keeps it short and the ceiling leaves room for it.
+        max_tokens=8000,
+        output_config={"effort": "low"},
         system=SUMMARIZATION_SYSTEM_PROMPT,
         messages=[
             {
@@ -58,6 +61,13 @@ async def summarize_document(
         ],
     )
 
-    summary = message.content[0].text  # type: ignore[union-attr]
+    if message.stop_reason == "refusal":
+        raise RuntimeError("The model declined to summarize this document.")
+    # The reply can start with a thinking block: the summary is the text blocks.
+    summary = "".join(block.text for block in message.content if block.type == "text")
+    if not summary or message.stop_reason == "max_tokens":
+        raise RuntimeError(
+            f"The model returned no complete summary (stop_reason={message.stop_reason})."
+        )
     logger.info("Generated summary of length %d", len(summary))
     return summary

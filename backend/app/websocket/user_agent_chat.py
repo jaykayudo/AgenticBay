@@ -66,7 +66,15 @@ async def user_agent_chat(websocket: WebSocket, session_id: str) -> None:
 
     try:
         fresh = not await agent.memory.get_messages_for_llm()
-        await agent.start(user_ws, session.initial_prompt if fresh else None)
+        initial = session.initial_prompt if fresh else None
+        if initial:
+            # Logged like a typed message, so the chat shows it as the user's first message
+            await log_chat(
+                session_id,
+                MessageDirection.USER_TO_UA,
+                {"type": "USER_MESSAGE", "data": {"message": initial}},
+            )
+        await agent.start(user_ws, initial)
         while agent.state != AgentState.CLOSED:
             raw: dict[str, Any] = await websocket.receive_json()
             msg_type: str = raw.get("type", "")

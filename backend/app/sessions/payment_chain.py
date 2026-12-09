@@ -19,7 +19,7 @@ from app.models.agents import AgentAction
 from app.models.invoices import OPEN_INVOICE_STATUSES, Invoice
 from app.models.sessions import Session
 from app.payments.core.enums import Chain
-from app.payments.payout import payable_chains
+from app.payments.payout import buyable_chains
 from app.sessions.errors import InvalidPhaseError, SessionError
 from app.sessions.outbound import Outbound
 
@@ -42,7 +42,7 @@ async def payment_options(db: AsyncSession, session: Session) -> dict[str, Any]:
     """Chains the session can pay on, overall and per action, and the current choice."""
     if session.agent_id is None:
         return {"chains": [], "actions": {}, "selected": session.payment_chain}
-    payable = set(await payable_chains(db, session.agent_id))
+    payable = set(await buyable_chains(db, session.agent_id))
     actions = list(
         await db.scalars(
             select(AgentAction).where(

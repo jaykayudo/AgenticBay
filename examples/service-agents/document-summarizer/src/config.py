@@ -14,10 +14,11 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str
 
     # Service
-    PORT: int = 5000
+    PORT: int = 7003
     LOG_LEVEL: str = "INFO"
 
     model_config = {"env_file": ".env"}
 
 
 settings = Settings()
+    

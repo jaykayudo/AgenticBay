@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str
 
     # Service
-    PORT: int = 5000
+    PORT: int = 7001
     LOG_LEVEL: str = "INFO"
     RESEARCH_TIMEOUT_SECONDS: float = 15.0
 

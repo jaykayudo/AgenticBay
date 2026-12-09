@@ -46,7 +46,14 @@ from app.payments.custody.service import bootstrap_escrow
 from app.payments.invoices import CreatedInvoice, InvoiceError, InvoiceService, ItemRequest
 from app.payments.ledger import LedgerError, LedgerService, Posting, account, recompute_balances
 from app.payments.matcher import attach_orphan, aware, expire_due, match_deposit, match_pending
-from app.payments.network_fees import NetworkFeeError, network_fee_base, set_network_fee
+from app.payments.network_fees import (
+    NetworkFeeError,
+    invalidate,
+    network_fee_base,
+    priced_chains,
+    set_network_fee,
+)
+from app.payments.payout import buyable_chains
 from app.sessions.outbound import Outbound
 from tests.test_payments.conftest import make_job
 
@@ -313,7 +320,30 @@ async def test_minimum_amount_and_network_fee_rules(db: AsyncSession) -> None:
             select(NetworkFeeHistory).where(NetworkFeeHistory.network_fee_id == fee.id)
         )
     )
-    assert [int(h.new_amount_base) for h in history] == [10_000, 12_000]
+    # 0: the fixture opens every chain with a zero fee
+    assert [int(h.new_amount_base) for h in history] == [0, 10_000, 12_000]
+
+
+async def test_no_invoice_and_no_offer_on_a_chain_without_a_network_fee(db: AsyncSession) -> None:
+    await set_network_fee(
+        db, chain=Chain.ARC, token="USDC", amount_base=0, is_active=False, by=None, reason="off"
+    )
+    await db.commit()
+    await invalidate(Chain.ARC, "USDC")
+    job = await make_job(db)
+
+    assert await network_fee_base(db, Chain.ARC, "USDC") is None
+    assert Chain.ARC not in await priced_chains(db)
+    assert await buyable_chains(db, job.agent_id) == []
+    with pytest.raises(InvoiceError) as caught:
+        await InvoiceService(db).create(
+            job,
+            chain=Chain.ARC,
+            items=[ItemRequest(InvoiceItemKind.SERVICE_FEE, "1", "USDC")],
+            action=None,
+            description=None,
+        )
+    assert caught.value.code == "NETWORK_FEE_NOT_SET"
 
 
 # ── Matcher (entry 09) ────────────────────────────────────────────────────────

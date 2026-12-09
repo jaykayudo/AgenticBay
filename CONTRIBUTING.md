@@ -70,7 +70,7 @@ make backend-migrate
 
 ### 4. Verify
 
-- Backend: `http://localhost:8000/api/v1/health`
+- Backend: `http://localhost:8080/api/v1/health`
 - Web app: `http://localhost:3000`
 
 ### Useful Docker commands
@@ -107,7 +107,7 @@ cp .env.example .env
 uv run alembic upgrade head
 
 # Start the development server
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 ```
 
 > **Important:** All backend CLI commands must use `uv run`. Do not use `python -m` or bare executables.
@@ -122,8 +122,8 @@ npm install
 
 # Configure environment
 cp .env.local.example .env.local   # if the file exists, or create .env.local manually
-# Set NEXT_PUBLIC_API_URL=http://localhost:8000
-# Set NEXT_PUBLIC_WS_URL=ws://localhost:8000
+# Set NEXT_PUBLIC_API_URL=http://localhost:8080
+# Set NEXT_PUBLIC_WS_URL=ws://localhost:8080
 
 # Start the development server
 npm run dev

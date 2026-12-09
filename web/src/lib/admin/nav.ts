@@ -18,6 +18,7 @@ import {
   ScrollText,
   ShieldCheck,
   Stamp,
+  Tags,
   Undo2,
   Users,
   Wallet,
@@ -81,6 +82,7 @@ export const SECTIONS: NavSection[] = [
     title: "Platform",
     items: [
       { href: "/admin/platform/settings", label: "Settings", icon: Cog, roles: ALL },
+      { href: "/admin/platform/categories", label: "Categories", icon: Tags, roles: ALL },
       { href: "/admin/platform/indexers", label: "Indexers", icon: Network, roles: ALL },
       { href: "/admin/platform/outbox", label: "Outbox", icon: RotateCcw, roles: ALL },
       { href: "/admin/platform/tasks", label: "Tasks", icon: FileClock, roles: ALL },
@@ -141,6 +143,7 @@ export const ACTIONS = {
   "outbox.retry": OPS,
   "money.write": MONEY,
   "treasury.write": SUPER,
+  "wallets.create": SUPER,
   "admins.write": SUPER,
 } as const satisfies Record<string, readonly AdminRole[]>;
 

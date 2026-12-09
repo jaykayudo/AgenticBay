@@ -14,7 +14,6 @@ from jsonschema.exceptions import SchemaError
 
 from app.agents.user_agent.tools.base import Tool
 from app.agents.user_agent.types import AgentState
-from app.llm import ToolSpec
 
 _SENT = "Sent. The orchestrator's answer arrives as [SYSTEM CONTEXT] on the next turn."
 
@@ -76,39 +75,27 @@ class ConnectAgentTool(_ProtocolTool):
 
 
 class RunAgentActionTool(Tool):
-    """Run one of the connected agent's actions (starts a job, or a follow-up command)."""
+    """Run one of the connected agent's actions (starts a job, or a follow-up command).
+
+    The definition is the same for the whole session. The connected agent's actions
+    and their argument schemas reach the model in the CONNECT context message
+    instead: changing `tools` mid-conversation invalidates every earlier thinking
+    block on models with preserved thinking (a 400), and restarts the prompt cache.
+    `execute` still checks the arguments against the listed schemas.
+    """
 
     name = "run_agent_action"
     description = (
-        "Run one of the connected agent's actions with its arguments. The first call "
+        "Run one of the connected agent's actions with its arguments. The actions, and "
+        "each one's arguments schema, are listed in the message that reported the "
+        "connection (or, if none are listed, in its capability document). The first call "
         "starts a job; while that job is in progress further calls send follow-up "
         "commands. A new job can only start after the previous one is accepted, "
         "disputed, cancelled or failed."
     )
-
-    @property
-    def input_schema(self) -> dict[str, Any]:  # type: ignore[override]
-        """Built from the connected agent's listed actions."""
-        actions = self.agent.connected_actions
-        names = [a["name"] for a in actions]
-        action: dict[str, Any] = {"type": "string"}
-        if names:
-            action["enum"] = names
-        return _object({"action": action, "arguments": {"type": "object"}}, ["action", "arguments"])
-
-    def spec(self) -> ToolSpec:
-        """The tool definition, listing each action's argument schema."""
-        lines = [self.description]
-        for a in self.agent.connected_actions:
-            lines.append(
-                f"- {a['name']}: {a.get('description', '')} "
-                f"arguments schema: {a.get('input_schema') or {}}"
-            )
-        if not self.agent.connected_actions:
-            lines.append("Use the command names and arguments from the capability document.")
-        return ToolSpec(
-            name=self.name, description="\n".join(lines), input_schema=self.input_schema
-        )
+    input_schema = _object(
+        {"action": {"type": "string"}, "arguments": {"type": "object"}}, ["action", "arguments"]
+    )
 
     async def execute(self, input: dict[str, Any]) -> dict[str, Any]:
         """Validate the arguments against the action's schema, then send SERVICE_AGENT."""

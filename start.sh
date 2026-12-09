@@ -31,7 +31,7 @@ for arg in "$@"; do
     --no-local-db)  USE_LOCAL_DB=false ;;
     --help|-h)
       echo "Usage: $0 [--with-agents] [--no-local-db]"
-      echo "  --with-agents   Also start the example service agents (ports 5001–5003)"
+      echo "  --with-agents   Also start the example service agents (ports 7001–7003)"
       echo "  --no-local-db   Skip the local postgres container (use a remote database)"
       exit 0
       ;;
@@ -69,8 +69,8 @@ step "Checking environment files"
 if [[ ! -f ".env" ]]; then
   warn "Root .env not found — creating with defaults"
   cat > .env <<'EOF'
-BACKEND_URL=http://localhost:8000
-BACKEND_WS_URL=ws://localhost:8000
+BACKEND_URL=http://localhost:8080
+BACKEND_WS_URL=ws://localhost:8080
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/agentic_bay
 DATABASE_URL_SYNC=postgresql+psycopg2://postgres:postgres@postgres:5432/agentic_bay
 EOF
@@ -209,7 +209,7 @@ docker compose up -d backend
 info "Waiting for backend to be healthy (this may take ~30 s on first run)..."
 RETRIES=0
 MAX_RETRIES=30
-until curl -sf http://localhost:8000/api/v1/health &>/dev/null; do
+until curl -sf http://localhost:8080/health &>/dev/null; do
   RETRIES=$((RETRIES + 1))
   if [[ $RETRIES -ge $MAX_RETRIES ]]; then
     error "Backend did not become healthy after ${MAX_RETRIES} attempts."
@@ -263,8 +263,8 @@ echo -e "${BOLD}${GREEN}║          Agentic Bay is running!                 ║
 echo -e "${BOLD}${GREEN}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 echo -e "  ${BOLD}Web app:${NC}      http://localhost:3000"
-echo -e "  ${BOLD}Backend API:${NC}  http://localhost:8000/api/v1"
-echo -e "  ${BOLD}API docs:${NC}     http://localhost:8000/docs"
+echo -e "  ${BOLD}Backend API:${NC}  http://localhost:8080/api"
+echo -e "  ${BOLD}API docs:${NC}     http://localhost:8080/api/docs"
 if [[ "$USE_LOCAL_DB" == "true" ]]; then
   echo -e "  ${BOLD}PostgreSQL:${NC}   localhost:5432  (user: postgres / pass: postgres)"
 fi
@@ -272,9 +272,9 @@ echo -e "  ${BOLD}Redis:${NC}        localhost:6379"
 if [[ "$WITH_AGENTS" == "true" ]]; then
   echo ""
   echo -e "  ${BOLD}Service agents:${NC}"
-  echo -e "    document-summarizer  http://localhost:5001/health"
-  echo -e "    research             http://localhost:5002/health"
-  echo -e "    web-scraper          http://localhost:5003/health"
+  echo -e "    document-summarizer  http://localhost:7003/health"
+  echo -e "    research             http://localhost:7001/health"
+  echo -e "    web-scraper          http://localhost:7002/health"
 fi
 echo ""
 echo -e "  ${BOLD}Useful commands:${NC}"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from app.agents.user_agent.types import AgentState
@@ -23,6 +24,16 @@ def _funding(funding: dict[str, Any] | None) -> str:
     return (
         f"; funded: takes up to {funding.get('max_principal')} USDC of the user's money"
         f"{purpose} (principal)"
+    )
+
+
+def _actions(actions: list[dict[str, Any]]) -> str:
+    """Each action with its arguments schema, for run_agent_action (its tool
+    definition stays fixed for the session, so the schemas travel here)."""
+    return "\n".join(
+        f"  - {a.get('name')}: {a.get('description', '')}\n"
+        f"    arguments schema: {json.dumps(a.get('input_schema') or {}, sort_keys=True)}"
+        for a in actions
     )
 
 
@@ -51,6 +62,8 @@ class ConnectHandler:
         context = (
             f"Successfully connected to service agent (id={agent_id}).\n"
             f"Capability document:\n{capabilities}\n\n"
+            f"Actions (call run_agent_action with one of these names):\n"
+            f"{_actions(self.agent.connected_actions) or '  (none listed: use the capability document)'}\n\n"
             f"Prices:\n{prices or '  (none listed)'}\n"
             f"Payable on: {chains}"
             + (f" (the user chose {selected})" if selected else "")

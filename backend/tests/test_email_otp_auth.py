@@ -311,14 +311,20 @@ async def test_otp_store_invalidates_code_after_five_failed_attempts() -> None:
     store = OTPStore(redis)
     await store.store_code("user@example.com", "847291")
 
+    messages = []
     for _ in range(4):
-        with pytest.raises(OTPInvalidCodeError):
+        with pytest.raises(OTPInvalidCodeError) as wrong:
             await store.verify_code("user@example.com", "000000")
+        messages.append(str(wrong.value))
 
     with pytest.raises(OTPTooManyAttemptsError):
         await store.verify_code("user@example.com", "000000")
 
+    assert messages[-1] == "Invalid OTP code. 1 attempt remaining."
     assert not await store.code_exists("user@example.com")
+    # The right code is refused too, and says why (not "expired")
+    with pytest.raises(OTPTooManyAttemptsError):
+        await store.verify_code("user@example.com", "847291")
 
 
 @pytest.mark.asyncio

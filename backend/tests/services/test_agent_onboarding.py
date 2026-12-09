@@ -12,7 +12,12 @@ from app.models.agents import Agent, AgentAction, AgentStatus
 from app.payments.payout import active_addresses, add_address, payable_chains
 from app.schemas.agents import AgentSubmitRequest, AgentUpdateRequest
 from app.services.agent_probe import ConnectCheckResult
-from app.services.agent_service import AgentPayoutAddressError, AgentService, AgentStateError
+from app.services.agent_service import (
+    AgentConflictError,
+    AgentPayoutAddressError,
+    AgentService,
+    AgentStateError,
+)
 from app.services.agent_validator import AgentValidationError, AgentVerificationResult
 from app.services.health_client import HealthCheckResult
 from app.services.review_service import AgentReviewStateError, ReviewService
@@ -229,6 +234,40 @@ async def test_changing_base_url_of_a_draft_does_not_probe(db_session: AsyncSess
 
 
 @pytest.mark.parametrize(
+    "spelling",
+    ["http://127.0.0.1:7002", "http://LOCALHOST:7002/", "http://[::1]:7002", "http://0.0.0.0:7002"],
+)
+async def test_one_endpoint_can_be_listed_once_however_it_is_spelled(
+    db_session: AsyncSession, spelling: str
+) -> None:
+    owner = await make_user(db_session)
+    await make_agent(db_session, owner.id, base_url="http://localhost:7002")
+
+    with pytest.raises(AgentConflictError):
+        await service(db_session).submit_agent(
+            owner, AgentSubmitRequest(name="Copy", description="Same agent", baseUrl=spelling)
+        )
+
+
+async def test_moving_a_listing_onto_another_agents_endpoint_is_refused(
+    db_session: AsyncSession,
+) -> None:
+    owner = await make_user(db_session)
+    await make_agent(db_session, owner.id, base_url="https://taken.example.com")
+    mine = await make_agent(db_session, owner.id, status=AgentStatus.DRAFT)
+
+    with pytest.raises(AgentConflictError):
+        await service(db_session).update_agent(
+            owner, mine.id, AgentUpdateRequest(baseUrl="https://TAKEN.example.com:443/")
+        )
+    # its own endpoint, respelled, is fine
+    updated = await service(db_session).update_agent(
+        owner, mine.id, AgentUpdateRequest(baseUrl="https://Agent.Example.com/")
+    )
+    assert updated.base_url == "https://agent.example.com"
+
+
+@pytest.mark.parametrize(
     ("current", "target"),
     [(AgentStatus.ACTIVE, AgentStatus.PAUSED), (AgentStatus.PAUSED, AgentStatus.ACTIVE)],
 )
@@ -295,3 +334,24 @@ async def test_admin_approve_and_reject_update_the_index_status(db_session: Asyn
         ("index", approved.id, AgentStatus.ACTIVE),
         ("sync_status", rejected.id, AgentStatus.REJECTED),
     ]
+
+
+async def test_categories_come_from_the_configured_list(db_session: AsyncSession) -> None:
+    owner = await make_user(db_session)
+
+    with pytest.raises(AgentValidationError, match="Unknown category: Astrology"):
+        await service(db_session).submit_agent(
+            owner,
+            AgentSubmitRequest(
+                name="Stars",
+                description="x",
+                baseUrl="https://stars.example.com",
+                categories=["Research", "Astrology"],
+            ),
+        )
+    agent = await make_agent(db_session, owner.id, categories=["Retired"])
+    # a category the agent already has may stay, even if it isn't offered any more
+    updated = await service(db_session).update_agent(
+        owner, agent.id, AgentUpdateRequest(categories=["Retired", "Data"])
+    )
+    assert updated.categories == ["Retired", "Data"]

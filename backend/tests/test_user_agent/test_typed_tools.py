@@ -8,7 +8,9 @@ from typing import Any
 
 import pytest
 
+from app.agents.user_agent.message_handlers.input_handler import prefill_notice
 from app.agents.user_agent.tools import session_tools
+from app.llm import UserMsg
 from tests.test_user_agent.conftest import (
     _llm_response,
     _text_block,
@@ -37,13 +39,24 @@ async def connected_agent(responses: list[Any]) -> Any:
     return agent, user_ws, link
 
 
-async def test_run_agent_action_is_typed_from_the_agents_actions() -> None:
-    agent, _, _ = await connected_agent([])
+async def test_tool_definitions_do_not_change_when_an_agent_connects() -> None:
+    """Changing `tools` mid-conversation invalidates earlier thinking blocks (a 400 on
+    models with preserved thinking), so the actions travel in the CONNECT context."""
+    agent, _, _ = build_agent([])
+    before = [t.spec() for t in agent.tools.values()]
 
-    spec = agent.tools["run_agent_action"].spec()
+    await agent.handle_orchestrator_message(
+        {"type": "CONNECT", "data": {"agent_id": "a1", "capabilities": "doc", "actions": ACTIONS}}
+    )
 
-    assert spec.input_schema["properties"]["action"]["enum"] == ["summarize"]
-    assert "summarize" in spec.description and "document" in spec.description
+    assert [t.spec() for t in agent.tools.values()] == before
+    context = [
+        m.text
+        for m in await agent.memory.get_messages_for_llm()
+        if isinstance(m, UserMsg) and m.text.startswith("[SYSTEM CONTEXT]")
+    ][-1]
+    assert "summarize: Summarize a document" in context
+    assert '"required": ["document"]' in context
 
 
 async def test_arguments_that_break_the_schema_are_refused_locally() -> None:
@@ -122,3 +135,17 @@ async def test_reviews_need_the_users_confirmation(reviews: list[dict[str, Any]]
     assert reviews[0]["rating"] == 4 and reviews[0]["author_kind"].value == "USER_AGENT_ON_BEHALF"
     again = await tool.execute({"job_id": job_id, "rating": 4, "comment": "fine"})
     assert "error" in again, "a confirmation is used once"
+
+
+def test_a_prefilled_form_tells_the_user_what_is_left() -> None:
+    notice = prefill_notice(
+        {
+            "secret_fields": ["share_password"],
+            "missing": [],
+            "errors": {"words": "40 is less than the minimum of 50"},
+        }
+    )
+
+    assert "words: 40 is less than the minimum of 50" in notice
+    assert "only you can enter share_password" in notice
+    assert prefill_notice({}) == "I've filled in the agent's form; please check it and send it."

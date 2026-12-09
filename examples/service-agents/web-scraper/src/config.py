@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     ACCEPTED_CHAINS: str = "ARC"
 
     # Service
-    PORT: int = 5000
+    PORT: int = 7002
     LOG_LEVEL: str = "INFO"
     SCRAPER_TIMEOUT_SECONDS: float = 15.0
     SCRAPER_MAX_RESPONSE_BYTES: int = 2_000_000

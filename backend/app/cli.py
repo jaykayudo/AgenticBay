@@ -29,6 +29,7 @@ agents approve AGENT_ID       Approve a PENDING listing (as the admin API does; 
 agents reject AGENT_ID --reason TEXT
                               Reject a PENDING listing with the reason the owner sees.
 demo seed-marketplace         LOCAL and DEMO: add demo agents for the agents page (idempotent).
+                              Browse only: they aren't in search and can't be connected to.
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
 admin create EMAIL --role R [--password-stdin]
@@ -71,10 +72,15 @@ from app.notifications.push import generate_vapid_keys
 from app.notifications.sender import NotificationSender
 from app.outbox.dispatcher import list_failed, retry_failed
 from app.payments.core.enums import Chain
-from app.payments.custody.service import bootstrap_escrow, bootstrap_platform
+from app.payments.custody.service import (
+    SIMULATED_GAS_TOKENS,
+    bootstrap_escrow,
+    bootstrap_platform,
+    fund_simulated_gas,
+)
 from app.payments.keys.rotation import rotate_master_key
 from app.payments.payout import payable_chains
-from app.payments.registry import ChainConfigError, ChainUnavailableError
+from app.payments.registry import ChainConfigError, ChainUnavailableError, chain_config
 from app.services.agent_index_service import RESYNC_ALL_STATUSES, reindex_embeddings
 from app.services.demo_seed import SeedRefusedError, seed_marketplace
 
@@ -175,44 +181,15 @@ async def keys_rotate_master(new_key: str) -> int:
     return 0
 
 
-SIMULATED_GAS_TOKENS = 1000
-
-
-async def _fund_simulated_gas(db: Any, chain: Chain, platform: list[Any]) -> None:
-    """On a simulated chain (LOCAL, DEMO), top the GAS wallet up from the faucet so payouts,
-    refunds and fee sweeps can pay their network fees. Real chains are funded by hand."""
-    from app.models.payments import PlatformWalletPurpose  # noqa: PLC0415
-    from app.payments.core.enums import ProviderKind  # noqa: PLC0415
-    from app.payments.providers.simulated import state  # noqa: PLC0415
-    from app.payments.registry import chain_config  # noqa: PLC0415
-
-    config = chain_config(chain)
-    if config.provider != ProviderKind.SIMULATED:
-        return
-    native = config.native_token
-    target = SIMULATED_GAS_TOKENS * 10**native.decimals
-    for wallet in platform:
-        if wallet.purpose != PlatformWalletPurpose.GAS:
-            continue
-        custody = await db.get(CustodyWallet, wallet.custody_wallet_id)
-        if custody is None:
-            continue
-        row = await state.balance_row(db, chain, custody.address, native.symbol.value)
-        have = int(row.balance_base) if row is not None else 0
-        if have < target:
-            await state.fund(db, chain, custody.address, native.symbol.value, target - have)
-            print(
-                f"{chain} GAS funded with {SIMULATED_GAS_TOKENS} {native.symbol.value} (simulated)"
-            )
-
-
 async def wallets_bootstrap(action: str, chain: str, count: int) -> int:
     """Create platform or escrow wallets on a chain."""
     target = Chain(chain.upper())
     async with AsyncSessionLocal() as db:
         if action == "bootstrap-platform":
             platform = await bootstrap_platform(db, target)
-            await _fund_simulated_gas(db, target, platform)
+            if await fund_simulated_gas(db, target, platform):
+                native = chain_config(target).native_token.symbol.value
+                print(f"{target} GAS funded with {SIMULATED_GAS_TOKENS} {native} (simulated)")
             await db.commit()
             for wallet in platform:
                 custody = await db.get(CustodyWallet, wallet.custody_wallet_id)
@@ -450,7 +427,10 @@ def _parser() -> argparse.ArgumentParser:
     mint_cmd.add_argument("address")
     mint_cmd.add_argument("amount")
     demo_cmd = commands.add_parser("demo").add_subparsers(dest="action", required=True)
-    demo_cmd.add_parser("seed-marketplace")
+    demo_cmd.add_parser(
+        "seed-marketplace",
+        help="LOCAL/DEMO: demo agents for the agents page (browse only: not in search, not connectable)",
+    )
     outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
     outbox_cmd.add_parser("failed")
     retry_cmd = outbox_cmd.add_parser("retry")

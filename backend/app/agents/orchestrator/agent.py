@@ -71,7 +71,7 @@ from app.payments.invoices import (
     principal_base,
     token_for,
 )
-from app.payments.payout import active_addresses, payable_chains
+from app.payments.payout import active_addresses, buyable_chains, payable_chains
 from app.payments.tiers import funding_summary
 from app.services.capabilities import (
     CapabilitiesError,
@@ -353,10 +353,11 @@ class OrchestratorAgent:
             base_url, key = agent.base_url, agent.orchestrator_api_key
 
         async with self.session_factory() as db:
-            chains = [c.value for c in await payable_chains(db, agent_id)]
+            chains = [c.value for c in await buyable_chains(db, agent_id)]
         if not chains:
             raise AgentUnavailableError(
-                "This agent can't be paid on any enabled chain yet (no ready payout address)."
+                "This agent can't be paid on any enabled chain yet (no ready payout address, "
+                "or no network fee set on its chains)."
             )
 
         health = await self.health_client.check(base_url)
@@ -403,7 +404,7 @@ class OrchestratorAgent:
             agent = await agent_for_connect(db, agent_id)
             if agent is None or agent.status != AgentStatus.ACTIVE:
                 raise AgentUnavailableError("This agent isn't available in the marketplace.")
-            chains = [c.value for c in await payable_chains(db, agent_id)]
+            chains = [c.value for c in await buyable_chains(db, agent_id)]
             description = agent.description
         async with self._uow() as (db, out):
             if not await SessionService(db, out).bind_agent(session_id, agent_id):

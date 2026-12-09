@@ -129,6 +129,10 @@ MATRIX: list[tuple[str, str, dict[str, Any] | None, frozenset[AdminRole]]] = [
     ("GET", "/api/admin/platform-wallets", None, MONEY),
     ("GET", "/api/admin/reconciliation", None, MONEY),
     ("GET", "/api/admin/wallets", None, MONEY),
+    ("GET", "/api/admin/setup-status", None, ANY),
+    # SUPERADMIN only, behind a TOTP step-up (every role gets 403 without one)
+    ("POST", "/api/admin/wallets/platform/ARC", None, NOBODY),
+    ("POST", "/api/admin/wallets/escrow/ARC", {"count": 1}, NOBODY),
     ("GET", "/api/admin/fees/report", None, ANY),
     ("GET", "/api/admin/refunds", None, ANY),
     ("POST", "/api/admin/gas-funding", {"chain": "ARC", "amount": "1"}, MONEY),

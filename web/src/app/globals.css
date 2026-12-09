@@ -97,7 +97,7 @@
   --muted-foreground: var(--text-muted);
   --accent-foreground: #072d29;
   --destructive: var(--status-danger);
-  --input: rgba(17, 24, 39, 0.04);
+  --input: rgba(17, 24, 39, 0.2);
 
   --chart-1: #6c5ce7;
   --chart-2: #14b8a6;

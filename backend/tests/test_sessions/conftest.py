@@ -38,7 +38,7 @@ from app.payments import network_fees
 from app.payments.core.enums import Chain, ReadinessStatus
 from app.services.health_client import HealthCheckResult
 from app.sessions import cache, relay
-from tests.fakes import FakeRedis
+from tests.fakes import FakeRedis, open_payments
 
 AGENT_KEY = "agent-key-for-tests"
 
@@ -91,7 +91,10 @@ async def factory(
                 "created_at TIMESTAMP, updated_at TIMESTAMP)"
             )
         )
-    yield async_sessionmaker(engine, expire_on_commit=False)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db:
+        await open_payments(db)
+    yield sessions
     await engine.dispose()
 
 

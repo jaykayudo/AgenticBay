@@ -113,3 +113,31 @@ async def db() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
             await outer.rollback()
     await engine.dispose()
+
+
+async def open_payments() -> None:
+    """A zero network fee on every enabled chain, committed (replacing any): without one,
+    invoices are refused and chains aren't offered to buyers. Tests that need another
+    fee set it on top."""
+    from sqlalchemy import delete  # noqa: PLC0415
+
+    from app.core.database import AsyncSessionLocal  # noqa: PLC0415
+    from app.models.network_fees import NetworkFee, NetworkFeeHistory  # noqa: PLC0415
+    from app.payments.network_fees import set_network_fee  # noqa: PLC0415
+    from app.payments.registry import enabled_chains  # noqa: PLC0415
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(NetworkFeeHistory))
+        await db.execute(delete(NetworkFee))
+        for chain in enabled_chains():
+            await set_network_fee(
+                db, chain=chain, token="USDC", amount_base=0, by=None, reason="tests"
+            )
+        await db.commit()
+
+
+@pytest.fixture(autouse=True)
+async def payments_open() -> AsyncGenerator[None, None]:
+    """Every test starts with payments open (see `open_payments`)."""
+    await open_payments()
+    yield

@@ -35,6 +35,7 @@ from app.api.routes.sessions import serialize_session
 from app.api.routing import CommittingRoute
 from app.auth.providers.password import lock_state, unlock
 from app.auth.session_manager import SessionManager
+from app.core.config import settings
 from app.core.redis import get_redis
 from app.dashboard.common import Page
 from app.dashboard.invoices import InvoiceFilters, list_invoices
@@ -51,6 +52,7 @@ from app.models.notifications import Notification
 from app.models.outbox import OutboxEvent
 from app.models.reviews import Review
 from app.models.sessions import Session
+from app.models.task_runs import TaskRun
 from app.models.user_wallets import UserPlatformWallet
 from app.models.users import User
 from app.notifications.sender import NotificationSender
@@ -58,12 +60,12 @@ from app.payments.invoices import serialize_invoice
 from app.services.health_client import AgentHealthClient
 from app.sessions.jobs import serialize_job
 from app.sessions.reviews import serialize_review
+from app.tasks.schedule import build_beat_schedule
 
 router = APIRouter(route_class=CommittingRoute, prefix="/admin", tags=["admin"])
 
 any_admin = require_admin()
 ops_or_superadmin = require_admin(AdminRole.OPS, AdminRole.SUPERADMIN)
-FLOWER_PATH = "/admin/flower/"
 
 
 class ReasonRequest(BaseModel):
@@ -470,6 +472,7 @@ async def get_agent_health(
 @router.get("/task-runs")
 async def list_task_runs(
     task: str | None = Query(default=None, max_length=100),
+    name: str | None = Query(default=None, max_length=100, description="Exact task name"),
     status: Literal["RUNNING", "SUCCESS", "FAILED"] | None = Query(default=None),
     trigger: Literal["BEAT", "MANUAL", "EVENT"] | None = Query(default=None),
     start: datetime | None = Query(default=None, alias="from"),
@@ -479,15 +482,19 @@ async def list_task_runs(
     admin: AdminContext = Depends(any_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Background task runs, newest first. SUPERADMIN also gets the Flower link."""
+    """Background task runs, newest first. SUPERADMIN also gets the Flower link (when
+    FLOWER_URL is set)."""
     rows, meta = await paged(
         db,
-        task_runs_query(task=task, status=status, trigger=trigger, start=start, end=end),
+        task_runs_query(task=task, name=name, status=status, trigger=trigger, start=start, end=end),
         limit=limit,
         offset=offset,
     )
-    if admin.admin.role == AdminRole.SUPERADMIN:
-        meta["flowerUrl"] = FLOWER_PATH
+    # Every task name to filter by: the beat schedule, and any that has run
+    ran = await db.scalars(select(TaskRun.task_name).distinct())
+    meta["tasks"] = sorted(set(build_beat_schedule(settings)) | set(ran))
+    if admin.admin.role == AdminRole.SUPERADMIN and settings.FLOWER_URL:
+        meta["flowerUrl"] = settings.FLOWER_URL
     return {"items": [serialize_task_run(r) for r in rows], "meta": meta}
 
 

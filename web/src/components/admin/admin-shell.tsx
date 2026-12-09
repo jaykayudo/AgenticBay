@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { AdminSearch } from "./admin-search";
 import { CommandPalette } from "./command-palette";
+import { SetupBanner } from "./setup-banner";
 import { StepUpModal } from "./step-up-modal";
 
 function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -153,7 +154,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Skeleton className="h-40" />
             </div>
           ) : allowed ? (
-            <Suspense fallback={<Skeleton className="h-40" />}>{children}</Suspense>
+            <>
+              <SetupBanner />
+              <Suspense fallback={<Skeleton className="h-40" />}>{children}</Suspense>
+            </>
           ) : (
             <NotForRole />
           )}

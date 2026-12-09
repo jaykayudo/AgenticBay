@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     # Server
     HOST: str = "0.0.0.0"
-    PORT: int = 8000
+    PORT: int = 8080
 
     # Database
     # Celery workers set this: no pooled connections survive a fork or cross event loops.
@@ -111,7 +111,7 @@ class Settings(BaseSettings):
     INDEXER_CIRCLE_SWEEP_SECONDS: float = 60.0
     TASK_ESCROW_COOLDOWN_SECONDS: int = 900
     TASK_SIM_CONFIRM_SECONDS: int = 5
-    TASK_AGENTS_HEALTH_SECONDS: int = 60
+    TASK_AGENTS_HEALTH_SECONDS: int = 42300
     TASK_AGENTS_STATS_SECONDS: int = 300
     # Session and job timers (Phase 5)
     TASK_JOBS_AUTO_ACCEPT_SECONDS: int = 60
@@ -154,6 +154,13 @@ class Settings(BaseSettings):
     ADMIN_LOCKOUT_SECONDS: int = 900
     # The admin access cookie (read only by /admin/auth/verify for the Flower proxy)
     ADMIN_COOKIE_SECURE: bool = True
+    # Flower (Celery monitoring). FLOWER_BASIC_AUTH ("user:password") lets backend/start run
+    # it on FLOWER_PORT; FLOWER_URL is where the console's "Open Flower" link points
+    # (empty: no link). Behind the nginx proxy (D-55) that's "/admin/flower/"; with
+    # backend/start, "http://localhost:5555/admin/flower/".
+    FLOWER_BASIC_AUTH: str = ""
+    FLOWER_PORT: int = 5555
+    FLOWER_URL: str = ""
 
     # Email + password sign-in (D-29)
     PASSWORD_MIN_LENGTH: int = 10
@@ -192,7 +199,7 @@ class Settings(BaseSettings):
     AGENT_PROFILE_IMAGE_BASE_URL: str = "https://cdn.agenticbay.local/agents"
 
     # Orchestrator
-    ORCHESTRATOR_WS_URL: str = "ws://localhost:8000"
+    ORCHESTRATOR_WS_URL: str = "ws://localhost:8080"
     # How long an orchestrator job session stays in Redis
     ORCHESTRATOR_SESSION_TTL_SECONDS: int = 60 * 60 * 24
 

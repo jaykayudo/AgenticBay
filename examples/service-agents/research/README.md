@@ -19,7 +19,7 @@ source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 # Edit .env with ORCHESTRATOR_API_KEY, ANTHROPIC_API_KEY
-uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn src.main:app --host 0.0.0.0 --port 7001 --reload
 ```
 
 ---
@@ -32,7 +32,7 @@ uvicorn src.main:app --host 0.0.0.0 --port 5000 --reload
 | `ACCEPTED_CHAINS` | No (default `ARC`) | Chains the actions accept payment on, comma-separated; each needs a payout address in your listing |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key used for research synthesis |
 | `AGENT_ID` | No | Assigned by the marketplace after registration |
-| `PORT` | No | Server port, default `5000` |
+| `PORT` | No | Server port, default `7001` |
 | `LOG_LEVEL` | No | Logging level, default `INFO` |
 | `RESEARCH_TIMEOUT_SECONDS` | No | Source fetch timeout, default `15` |
 | `FUNDED_ACTIONS` | No (default `false`) | List the funded `buy_dataset` action. Turn on only after the platform promoted the agent to tier `LEVEL_2` |

@@ -206,6 +206,14 @@ class InvoiceService:
                 await self._check_principal(job, agent, action, token, amount, replacing)
         bps = await TierPolicy(self.db).platform_fee_bps(agent.tier)
         network_fee = await network_fee_base(self.db, chain, token.symbol.value)
+        if network_fee is None:
+            # Escrow pays the release and refund gas out of this fee: without one set,
+            # the money could arrive and then never leave (an admin sets it per chain).
+            raise InvoiceError(
+                "NETWORK_FEE_NOT_SET",
+                f"Payments on {chain} aren't open yet: the platform hasn't set its "
+                f"network fee for {token.symbol.value} there.",
+            )
 
         now = datetime.now(UTC)
         expiry = await platform_settings.get(self.db, INVOICES_EXPIRY_MINUTES)

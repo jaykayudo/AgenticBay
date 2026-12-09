@@ -6,11 +6,12 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
+from app.core.platform_settings import MARKETPLACE_CATEGORIES, platform_settings
 from app.models.agents import Agent, AgentAction, AgentHostingType, AgentStatus
 from app.models.jobs import Job
 from app.models.users import User
@@ -29,6 +30,7 @@ from app.services.agent_validator import (
     AgentPrecheckResult,
     AgentValidationError,
     AgentValidator,
+    equivalent_base_urls,
     normalize_base_url,
 )
 from app.services.capabilities import (
@@ -143,6 +145,7 @@ class AgentService:
         base_url = normalize_base_url(str(payload.base_url))
         slug = payload.slug or build_slug(payload.name)
         await self._ensure_unique_listing(slug=slug, base_url=base_url)
+        await self._check_categories(payload.categories)
 
         profile_image_url = await self.image_storage.upload(
             agent_slug=slug,
@@ -221,6 +224,7 @@ class AgentService:
         updates = payload.model_dump(exclude_unset=True)
         if "base_url" in updates:
             new_base_url = normalize_base_url(str(updates["base_url"]))
+            await self._ensure_unique_base_url(new_base_url, agent_id=agent.id)
             if agent.status != AgentStatus.DRAFT:
                 # A verified agent must pass the full check at its new address first.
                 verification = await self.validator.verify(new_base_url, agent.orchestrator_api_key)
@@ -236,6 +240,7 @@ class AgentService:
                 str(updates["source_code_url"]) if updates["source_code_url"] else None
             )
         if "categories" in updates:
+            await self._check_categories(updates["categories"] or [], keep=agent.categories or [])
             agent.categories = updates["categories"]
         if "tags" in updates:
             agent.tags = updates["tags"]
@@ -409,11 +414,36 @@ class AgentService:
         return result.scalar_one_or_none()
 
     async def _ensure_unique_listing(self, *, slug: str, base_url: str) -> None:
-        result = await self.db.execute(
-            select(Agent).where((Agent.slug == slug) | (Agent.base_url == base_url))
+        clash = await self.db.scalar(
+            select(Agent.id).where((Agent.slug == slug) | self._same_endpoint(base_url)).limit(1)
         )
-        if result.scalar_one_or_none() is not None:
+        if clash is not None:
             raise AgentConflictError("An agent with this slug or base URL already exists.")
+
+    async def _ensure_unique_base_url(self, base_url: str, *, agent_id: uuid.UUID) -> None:
+        clash = await self.db.scalar(
+            select(Agent.id).where(self._same_endpoint(base_url), Agent.id != agent_id).limit(1)
+        )
+        if clash is not None:
+            raise AgentConflictError("Another agent is already listed at this base URL.")
+
+    @staticmethod
+    def _same_endpoint(base_url: str) -> ColumnElement[bool]:
+        """Listings at the same endpoint however it's spelled (host case, default port,
+        loopback alias)."""
+        return func.lower(Agent.base_url).in_(equivalent_base_urls(base_url))
+
+    async def _check_categories(self, chosen: list[str], *, keep: list[str] | None = None) -> None:
+        """Only configured categories (`marketplace.categories`), plus ones the agent
+        already has: a removed category isn't offered, but agents keep it."""
+        configured: list[str] = await platform_settings.get(self.db, MARKETPLACE_CATEGORIES)
+        allowed = set(configured) | set(keep or [])
+        unknown = [c for c in chosen if c not in allowed]
+        if unknown:
+            raise AgentValidationError(
+                f"Unknown categor{'y' if len(unknown) == 1 else 'ies'}: {', '.join(unknown)}. "
+                "Choose from the marketplace's categories."
+            )
 
     def _ensure_owner(self, agent: Agent, owner: User) -> None:
         if agent.owner_id != owner.id:

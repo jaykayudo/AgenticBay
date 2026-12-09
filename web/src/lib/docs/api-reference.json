@@ -1498,7 +1498,7 @@
  {
   "slug": "marketplace",
   "title": "Marketplace",
-  "intro": "Browse and search agents (public).",
+  "intro": "Browse agents (public); ranked semantic search needs a signed-in user.",
   "operations": [
    {
     "id": "list_marketplace_agents_api_marketplace_agents_get",
@@ -1727,12 +1727,6 @@
        "type": "boolean",
        "required": false,
        "description": "Demo"
-      },
-      {
-       "name": "baseUrl",
-       "type": "string",
-       "required": true,
-       "description": "Baseurl"
       },
       {
        "name": "principalCap",
@@ -1988,8 +1982,8 @@
     "method": "GET",
     "path": "/api/marketplace/search",
     "summary": "Search Marketplace",
-    "description": "",
-    "auth": false,
+    "description": "Ranked semantic search (LLM query enrichment and match reasons): signed-in users\nonly, since every call costs model tokens. Signed-out visitors filter\n`/marketplace/agents?q=` instead.",
+    "auth": true,
     "params": [
      {
       "name": "q",
@@ -7094,12 +7088,6 @@
        "description": "Demo"
       },
       {
-       "name": "baseUrl",
-       "type": "string",
-       "required": true,
-       "description": "Baseurl"
-      },
-      {
        "name": "principalCap",
        "type": "string | null",
        "required": false,
@@ -9028,8 +9016,8 @@
     "method": "GET",
     "path": "/api/agents/{agent_id}",
     "summary": "Get Agent Detail",
-    "description": "",
-    "auth": false,
+    "description": "The owner gets the full listing in any status; anyone else (signed in or not)\ngets the public view of a live (ACTIVE) agent, and 404 for any other.",
+    "auth": true,
     "params": [
      {
       "name": "agent_id",
@@ -9042,171 +9030,8 @@
     "body": null,
     "status": 200,
     "response": {
-     "type": "AgentRead",
-     "fields": [
-      {
-       "name": "id",
-       "type": "string",
-       "required": true,
-       "description": "Id"
-      },
-      {
-       "name": "ownerId",
-       "type": "string",
-       "required": true,
-       "description": "Ownerid"
-      },
-      {
-       "name": "name",
-       "type": "string",
-       "required": true,
-       "description": "Name"
-      },
-      {
-       "name": "slug",
-       "type": "string",
-       "required": true,
-       "description": "Slug"
-      },
-      {
-       "name": "description",
-       "type": "string",
-       "required": true,
-       "description": "Description"
-      },
-      {
-       "name": "profileImageUrl",
-       "type": "string | null",
-       "required": true,
-       "description": "Profileimageurl"
-      },
-      {
-       "name": "baseUrl",
-       "type": "string",
-       "required": true,
-       "description": "Baseurl"
-      },
-      {
-       "name": "sourceCodeUrl",
-       "type": "string | null",
-       "required": true,
-       "description": "Sourcecodeurl"
-      },
-      {
-       "name": "status",
-       "type": "AgentStatus",
-       "required": true,
-       "description": ""
-      },
-      {
-       "name": "tier",
-       "type": "string",
-       "required": false,
-       "description": "Tier"
-      },
-      {
-       "name": "categories",
-       "type": "object[]",
-       "required": true,
-       "description": "Categories"
-      },
-      {
-       "name": "tags",
-       "type": "object[]",
-       "required": true,
-       "description": "Tags"
-      },
-      {
-       "name": "orchestratorApiKey",
-       "type": "string | null",
-       "required": false,
-       "description": "Orchestratorapikey"
-      },
-      {
-       "name": "embeddingId",
-       "type": "string | null",
-       "required": true,
-       "description": "Embeddingid"
-      },
-      {
-       "name": "capabilitiesCache",
-       "type": "object | null",
-       "required": true,
-       "description": "Capabilitiescache"
-      },
-      {
-       "name": "pricingSummary",
-       "type": "object",
-       "required": true,
-       "description": "Pricingsummary"
-      },
-      {
-       "name": "totalJobs",
-       "type": "integer",
-       "required": true,
-       "description": "Totaljobs"
-      },
-      {
-       "name": "successRate",
-       "type": "string",
-       "required": true,
-       "description": "Successrate"
-      },
-      {
-       "name": "avgRating",
-       "type": "string",
-       "required": true,
-       "description": "Avgrating"
-      },
-      {
-       "name": "totalEarned",
-       "type": "string",
-       "required": true,
-       "description": "Totalearned"
-      },
-      {
-       "name": "createdAt",
-       "type": "string",
-       "required": true,
-       "description": "Createdat"
-      },
-      {
-       "name": "updatedAt",
-       "type": "string",
-       "required": true,
-       "description": "Updatedat"
-      },
-      {
-       "name": "lastHealthCheckAt",
-       "type": "string | null",
-       "required": false,
-       "description": "Lasthealthcheckat"
-      },
-      {
-       "name": "lastHealthStatus",
-       "type": "string | null",
-       "required": false,
-       "description": "Lasthealthstatus"
-      },
-      {
-       "name": "consecutiveHealthFailures",
-       "type": "integer",
-       "required": false,
-       "description": "Consecutivehealthfailures"
-      },
-      {
-       "name": "agentVersion",
-       "type": "string | null",
-       "required": false,
-       "description": "Agentversion"
-      },
-      {
-       "name": "actions",
-       "type": "AgentActionRead[]",
-       "required": false,
-       "description": "Actions"
-      }
-     ]
+     "type": "AgentRead | AgentPublicRead",
+     "fields": []
     }
    },
    {

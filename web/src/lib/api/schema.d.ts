@@ -504,7 +504,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Agent Detail */
+        /**
+         * Get Agent Detail
+         * @description The owner gets the full listing in any status; anyone else (signed in or not)
+         *     gets the public view of a live (ACTIVE) agent, and 404 for any other.
+         */
         get: operations["get_agent_detail_api_agents__agent_id__get"];
         put?: never;
         post?: never;
@@ -866,7 +870,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search Marketplace */
+        /**
+         * Search Marketplace
+         * @description Ranked semantic search (LLM query enrichment and match reasons): signed-in users
+         *     only, since every call costs model tokens. Signed-out visitors filter
+         *     `/marketplace/agents?q=` instead.
+         */
         get: operations["search_marketplace_api_marketplace_search_get"];
         put?: never;
         post?: never;
@@ -2553,6 +2562,69 @@ export interface paths {
         get: operations["platform_and_escrow_wallets_api_admin_wallets_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform Setup Status
+         * @description Each enabled chain's network fee, platform wallets and escrow, with what's missing:
+         *     the console shows a danger banner until every chain is ready.
+         */
+        get: operations["platform_setup_status_api_admin_setup_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/wallets/platform/{chain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Platform Wallets
+         * @description Create the chain's FEES and GAS wallets, whichever is missing (idempotent). On a
+         *     simulated chain the GAS wallet is topped up from the faucet; real ones are funded by hand.
+         */
+        post: operations["create_platform_wallets_api_admin_wallets_platform__chain__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/wallets/escrow/{chain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Escrow Wallets
+         * @description Add `count` pooled escrow addresses (Arc, Solana), or create the chain's shared
+         *     escrow account (Stellar; `count` is ignored).
+         */
+        post: operations["create_escrow_wallets_api_admin_wallets_escrow__chain__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4362,7 +4434,8 @@ export interface paths {
         };
         /**
          * List Task Runs
-         * @description Background task runs, newest first. SUPERADMIN also gets the Flower link.
+         * @description Background task runs, newest first. SUPERADMIN also gets the Flower link (when
+         *     FLOWER_URL is set).
          */
         get: operations["list_task_runs_api_admin_task_runs_get"];
         put?: never;
@@ -4935,6 +5008,72 @@ export interface components {
             /** Baseurl */
             baseUrl: string;
             health: components["schemas"]["AgentHealthRead"];
+        };
+        /**
+         * AgentPublicActionRead
+         * @description An action as anyone may see it: what it does, takes and costs.
+         */
+        AgentPublicActionRead: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Inputschema */
+            inputSchema: {
+                [key: string]: unknown;
+            };
+            /** Pricing */
+            pricing?: {
+                [key: string]: unknown;
+            } | null;
+            /** Funding */
+            funding?: {
+                [key: string]: unknown;
+            } | null;
+            /** Acceptedpayment */
+            acceptedPayment?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Maxdurationminutes */
+            maxDurationMinutes?: number | null;
+        };
+        /**
+         * AgentPublicRead
+         * @description A live agent for anyone but its owner: no owner, endpoint, key, health or earnings.
+         */
+        AgentPublicRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description: string;
+            /** Profileimageurl */
+            profileImageUrl: string | null;
+            status: components["schemas"]["AgentStatus"];
+            /** Tier */
+            tier: string;
+            /** Categories */
+            categories: unknown[];
+            /** Tags */
+            tags: unknown[];
+            /** Pricingsummary */
+            pricingSummary: {
+                [key: string]: unknown;
+            };
+            /** Totaljobs */
+            totalJobs: number;
+            /** Successrate */
+            successRate: string;
+            /** Avgrating */
+            avgRating: string;
+            /** Actions */
+            actions?: components["schemas"]["AgentPublicActionRead"][];
         };
         /** AgentRange */
         AgentRange: {
@@ -5939,6 +6078,14 @@ export interface components {
              */
             kind: "error";
             data: components["schemas"]["ErrorData"];
+        };
+        /** EscrowCreateRequest */
+        EscrowCreateRequest: {
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
         };
         /**
          * ExternalSessionRead
@@ -7136,8 +7283,6 @@ export interface components {
              * @default false
              */
             demo: boolean;
-            /** Baseurl */
-            baseUrl: string;
             /** Principalcap */
             principalCap?: string | null;
             /** Actions */
@@ -10068,7 +10213,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentRead"];
+                    "application/json": components["schemas"]["AgentRead"] | components["schemas"]["AgentPublicRead"];
                 };
             };
             /** @description Validation Error */
@@ -13744,6 +13889,102 @@ export interface operations {
             };
         };
     };
+    platform_setup_status_api_admin_setup_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    create_platform_wallets_api_admin_wallets_platform__chain__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Step-Up"?: string | null;
+            };
+            path: {
+                chain: components["schemas"]["Chain"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_escrow_wallets_api_admin_wallets_escrow__chain__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Step-Up"?: string | null;
+            };
+            path: {
+                chain: components["schemas"]["Chain"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscrowCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_chains_api_chains_get: {
         parameters: {
             query?: never;
@@ -16746,6 +16987,8 @@ export interface operations {
         parameters: {
             query?: {
                 task?: string | null;
+                /** @description Exact task name */
+                name?: string | null;
                 status?: ("RUNNING" | "SUCCESS" | "FAILED") | null;
                 trigger?: ("BEAT" | "MANUAL" | "EVENT") | null;
                 from?: string | null;

@@ -124,6 +124,24 @@ def required_filled(schema: dict[str, Any], values: dict[str, Any]) -> bool:
     return all(values.get(r) not in (None, "", []) for r in schema.get("required") or [])
 
 
+def prefill_reasons(schema: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """Why a prefilled form waits for the user: secret fields only they type, required
+    fields still empty, and values that don't fit the form (field -> message)."""
+    props = schema.get("properties") or {}
+    secret = [k for k in props if is_secret(schema, k)]
+    missing = [
+        r
+        for r in schema.get("required") or []
+        if values.get(r) in (None, "", []) and not is_secret(schema, r)
+    ]
+    errors: dict[str, str] = {}
+    try:
+        validate_values({**schema, "required": []}, values)
+    except InvalidInputError as exc:
+        errors = exc.fields
+    return {"secret_fields": secret, "missing": missing, "errors": errors}
+
+
 def drop_secrets(schema: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
     """The values without secret fields or unknown keys (what the user agent may set)."""
     props = schema.get("properties") or {}
@@ -204,9 +222,13 @@ class InputService:
             return await self._answer(request, merged, InputAnsweredBy.AGENT)
         request.prefill = merged
         await self.db.flush()
-        # The feed's form card shows the prefill (the user checks and completes it)
+        # The feed's form card shows the prefill (the user checks and completes it); the
+        # reasons let the user agent tell the user what's left.
         await self.out.to_user(
-            session_id, "INPUT_PREFILLED", {"request_id": request.request_id}, job_id=request.job_id
+            session_id,
+            "INPUT_PREFILLED",
+            {"request_id": request.request_id, **prefill_reasons(request.schema, merged)},
+            job_id=request.job_id,
         )
         return request
 

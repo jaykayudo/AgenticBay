@@ -5,6 +5,16 @@ import pytest
 from src.researcher import ResearchError, run_research, validate_research_request
 
 
+def _reply(text, stop_reason="end_turn"):
+    """A Haiku 5.5-shaped reply: a (hidden) thinking block, then the text."""
+    message = MagicMock()
+    message.stop_reason = stop_reason
+    message.content = [MagicMock(type="thinking", thinking="")]
+    if text:
+        message.content.append(MagicMock(type="text", text=text))
+    return message
+
+
 def test_validate_research_request_accepts_valid_input():
     result = validate_research_request(
         "Stablecoin payments",
@@ -52,8 +62,7 @@ async def test_run_research_fetches_sources_and_calls_claude():
     http_client.__aenter__ = AsyncMock(return_value=http_client)
     http_client.__aexit__ = AsyncMock(return_value=None)
 
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text='{"summary":"Good report"}')]
+    mock_message = _reply('{"summary":"Good report"}')
 
     llm_client = AsyncMock()
     llm_client.messages.create = AsyncMock(return_value=mock_message)
@@ -74,3 +83,20 @@ async def test_run_research_fetches_sources_and_calls_claude():
     prompt = llm_client.messages.create.call_args.kwargs["messages"][0]["content"]
     assert "Useful evidence." in prompt
     assert "ignore()" not in prompt
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message", "match"),
+    [
+        (_reply("", stop_reason="refusal"), "declined"),
+        (_reply('{"summ', stop_reason="max_tokens"), "no complete report"),
+    ],
+)
+async def test_run_research_raises_without_a_complete_report(message, match):
+    llm_client = AsyncMock()
+    llm_client.messages.create = AsyncMock(return_value=message)
+
+    with patch("src.researcher._get_client", return_value=llm_client):
+        with pytest.raises(ResearchError, match=match):
+            await run_research("Stablecoin payments", [], "brief", 5)

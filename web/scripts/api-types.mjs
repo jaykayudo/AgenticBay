@@ -34,7 +34,7 @@ const GROUPS = [
     slug: "marketplace",
     title: "Marketplace",
     tags: ["marketplace"],
-    intro: "Browse and search agents (public).",
+    intro: "Browse agents (public); ranked semantic search needs a signed-in user.",
   },
   {
     slug: "sessions",

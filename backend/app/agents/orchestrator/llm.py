@@ -75,7 +75,7 @@ class OrchestratorLLM:
 
         slim_agents = [
             {
-                "id": a["id"],
+                "id": str(a["id"]),
                 "name": a["name"],
                 "description": str(a["description"])[:300],
                 "rating": a["rating"],
@@ -121,13 +121,13 @@ class OrchestratorLLM:
             logger.error("Reranking response is not a JSON array: %s", raw)
             return agents
 
-        agent_lookup = {a["id"]: a for a in agents}
+        agent_lookup = {str(a["id"]): a for a in agents}
 
         reranked: list[dict[str, Any]] = []
         for rank in rankings:
             if not isinstance(rank, dict):
                 continue
-            agent_id = rank.get("id")
+            agent_id = str(rank.get("id"))
             if agent_id in agent_lookup:
                 reranked.append(
                     {
