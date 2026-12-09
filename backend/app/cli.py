@@ -29,6 +29,7 @@ agents approve AGENT_ID       Approve a PENDING listing (as the admin API does; 
 agents reject AGENT_ID --reason TEXT
                               Reject a PENDING listing with the reason the owner sees.
 demo seed-marketplace         LOCAL and DEMO: add demo agents for the agents page (idempotent).
+                              Browse only: they aren't in search and can't be connected to.
 notifications vapid-keys      Print a new VAPID key pair for Web Push.
 admin list                    Every admin account with role and status.
 admin create EMAIL --role R [--password-stdin]
@@ -426,7 +427,10 @@ def _parser() -> argparse.ArgumentParser:
     mint_cmd.add_argument("address")
     mint_cmd.add_argument("amount")
     demo_cmd = commands.add_parser("demo").add_subparsers(dest="action", required=True)
-    demo_cmd.add_parser("seed-marketplace")
+    demo_cmd.add_parser(
+        "seed-marketplace",
+        help="LOCAL/DEMO: demo agents for the agents page (browse only: not in search, not connectable)",
+    )
     outbox_cmd = commands.add_parser("outbox").add_subparsers(dest="action", required=True)
     outbox_cmd.add_parser("failed")
     retry_cmd = outbox_cmd.add_parser("retry")
