@@ -10,6 +10,7 @@ import { useAdminMutation, useAdminQuery } from "@/lib/admin/client";
 import { can } from "@/lib/admin/nav";
 import { useAdminSession } from "@/lib/admin/session";
 import type { Json } from "@/lib/admin/types";
+import { errorMessage } from "@/lib/api/errors";
 
 import {
   AdminPage,
@@ -322,25 +323,40 @@ export function NetworkFees() {
     (v) => `/admin/network-fees/${v.chain}/${v.token}`,
     (v) => ({ amountBase: v.amountBase, reason: v.reason, isActive: true })
   );
+  const setup = useAdminQuery<{ chains: { chain: string; token: string }[] }>(
+    "/admin/setup-status"
+  );
   const [editing, setEditing] = useState<Json | null>(null);
   const [value, setValue] = useState("");
+  const withUnset = (rows: Json[]): Json[] => {
+    const have = new Set(rows.map((f) => `${str(f, "chain")}/${str(f, "token")}`));
+    const unset = (setup.data?.chains ?? [])
+      .filter((c) => !have.has(`${c.chain}/${c.token}`))
+      .map((c) => ({ id: `unset-${c.chain}`, chain: c.chain, token: c.token, unset: true }));
+    return [...unset, ...rows];
+  };
   return (
     <AdminPage
       title="Network fees"
-      description="What each payout leg charges for gas, per chain and token (base units)."
+      description="What each payout leg charges for gas, per chain and token (base units). A chain without one takes no payments."
     >
       <Loaded query={fees}>
         {(d) => (
           <DataTable
             caption="Network fees"
-            rows={d.fees}
+            rows={withUnset(d.fees)}
             rowKey={(f) => str(f, "id")}
             empty="No network fees set."
             columns={[
               { header: "Chain", cell: (f) => `${str(f, "chain")} ${str(f, "token")}` },
               {
                 header: "Fee per leg",
-                cell: (f) => <BaseAmount base={str(f, "amountBase")} token={str(f, "token")} />,
+                cell: (f) =>
+                  f.unset ? (
+                    <span className="font-medium text-status-danger">Not set</span>
+                  ) : (
+                    <BaseAmount base={str(f, "amountBase")} token={str(f, "token")} />
+                  ),
               },
               {
                 header: "Avg gas paid, 30 days",
@@ -356,13 +372,13 @@ export function NetworkFees() {
                 cell: (f) => (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant={f.unset ? "default" : "outline"}
                     onClick={() => {
-                      setValue(str(f, "amountBase"));
+                      setValue(f.unset ? "" : str(f, "amountBase"));
                       setEditing(f);
                     }}
                   >
-                    Change…
+                    {f.unset ? "Set…" : "Change…"}
                   </Button>
                 ),
               },
@@ -427,18 +443,108 @@ export function Wallets() {
   );
 }
 
+type ChainSetup = {
+  chain: string;
+  missingPlatformWallets: string[];
+  escrowWallets: number;
+  issues: string[];
+};
+
+/** SUPERADMIN: create a chain's FEES and GAS wallets and its escrow (fresh TOTP step-up). */
+function ChainSetupPanel() {
+  const setup = useAdminQuery<{ chains: ChainSetup[] }>("/admin/setup-status");
+  const platform = useAdminMutation<string, { simulatedGasFunded: boolean }>(
+    "POST",
+    (chain) => `/admin/wallets/platform/${chain}`,
+    () => ({})
+  );
+  const escrow = useAdminMutation<{ chain: string; count: number }>(
+    "POST",
+    (v) => `/admin/wallets/escrow/${v.chain}`,
+    (v) => ({ count: v.count })
+  );
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    try {
+      await action();
+      toast.success(done);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+  return (
+    <Loaded query={setup}>
+      {(d) => (
+        <Panel title="Chain setup">
+          <DataTable
+            caption="Chain setup"
+            rows={d.chains}
+            rowKey={(c) => c.chain}
+            columns={[
+              { header: "Chain", cell: (c) => c.chain },
+              {
+                header: "Platform wallets",
+                cell: (c) =>
+                  c.missingPlatformWallets.length
+                    ? `Missing ${c.missingPlatformWallets.join(", ")}`
+                    : "FEES and GAS",
+              },
+              { header: "Escrow", cell: (c) => String(c.escrowWallets), className: "tabular" },
+              {
+                header: "",
+                cell: (c) => (
+                  <div className="flex flex-wrap gap-2">
+                    {c.missingPlatformWallets.length ? (
+                      <Button
+                        size="sm"
+                        disabled={platform.isPending}
+                        onClick={() =>
+                          run(
+                            () => platform.mutateAsync(c.chain),
+                            `${c.chain}: FEES and GAS wallets created`
+                          )
+                        }
+                      >
+                        Create FEES + GAS
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant={c.escrowWallets ? "outline" : "default"}
+                      disabled={escrow.isPending || (c.chain === "STELLAR" && c.escrowWallets > 0)}
+                      onClick={() =>
+                        run(
+                          () => escrow.mutateAsync({ chain: c.chain, count: 2 }),
+                          `${c.chain}: escrow added`
+                        )
+                      }
+                    >
+                      {c.chain === "STELLAR" ? "Create escrow account" : "Add 2 escrow addresses"}
+                    </Button>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </Panel>
+      )}
+    </Loaded>
+  );
+}
+
 function PlatformWallets() {
   const wallets = useAdminQuery<{ platform: Json[]; escrow: Json[] }>("/admin/wallets");
+  const role = useAdminSession((s) => s.admin?.role);
   return (
     <Loaded query={wallets}>
       {(w) => (
         <div className="space-y-3">
+          {can(role, "wallets.create") ? <ChainSetupPanel /> : null}
           <Panel title="Platform wallets">
             <DataTable
               caption="Platform wallets"
               rows={w.platform}
               rowKey={(r) => str(r, "id")}
-              empty="No platform wallets: run `wallets bootstrap-platform`."
+              empty="No platform wallets yet: a superadmin creates them above (or `wallets bootstrap-platform`)."
               columns={[
                 { header: "Purpose", cell: (r) => str(r, "purpose") },
                 { header: "Chain", cell: (r) => str(r, "chain") },

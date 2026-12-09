@@ -141,6 +141,7 @@ export const ACTIONS = {
   "outbox.retry": OPS,
   "money.write": MONEY,
   "treasury.write": SUPER,
+  "wallets.create": SUPER,
   "admins.write": SUPER,
 } as const satisfies Record<string, readonly AdminRole[]>;
 
