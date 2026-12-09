@@ -26,6 +26,8 @@ from app.api.routing import CommittingRoute
 from app.dashboard.invoices import invoice_detail, serialize_deposit
 from app.indexers import cursors, heartbeat
 from app.indexers.registry import build_indexers
+from app.market_data import ATTRIBUTION
+from app.market_data.suggestions import suggested_network_fees
 from app.models.admin import AdminRole
 from app.models.deposits import ChainDeposit, DepositMatchStatus, SimulatedDepositDetail
 from app.models.invoices import Invoice, InvoiceDepositTarget, InvoiceStatus
@@ -327,10 +329,18 @@ async def list_network_fees(
     admin: AdminContext = Depends(money_admin),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Every network fee, and the 30-day average gas actually paid per chain."""
+    """Every network fee, the 30-day average gas actually paid per chain, and a suggested
+    fee from that gas and current prices (Phase 20: a suggestion only, never applied)."""
     del admin
     rows = await db.scalars(select(NetworkFee).order_by(NetworkFee.chain, NetworkFee.token))
-    return {"fees": [serialize_fee(r) for r in rows], "averageGas30d": await average_gas_30d(db)}
+    suggested = await suggested_network_fees(db)
+    priced = any(s.get("priceAsOf") for s in suggested.values())
+    return {
+        "fees": [serialize_fee(r) for r in rows],
+        "averageGas30d": await average_gas_30d(db),
+        "suggested": suggested,
+        "attribution": ATTRIBUTION if priced else None,
+    }
 
 
 @router.put("/network-fees/{chain}/{token}")

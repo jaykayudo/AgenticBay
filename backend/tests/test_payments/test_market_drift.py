@@ -150,3 +150,54 @@ async def test_without_prices_the_usd_fields_are_null_not_zero(db: AsyncSession)
     assert row["last30Days"]["gasSpentUsd"] == {"SOL": None}
     assert row["last30Days"]["networkFeeUsd"] is None
     assert row["prices"] == {"USDC": None, "SOL": None} and row["attribution"] is None
+
+
+async def test_a_fee_is_suggested_from_gas_and_prices_but_never_set(db: AsyncSession) -> None:
+    from app.market_data.suggestions import suggested_network_fees  # noqa: PLC0415
+    from app.payments.network_fees import network_fee_base  # noqa: PLC0415
+
+    await _solana_books(db, collected_usdc_base=1)
+    before = await network_fee_base(db, Chain.SOLANA, "USDC")
+
+    unpriced = (await suggested_network_fees(db))["SOLANA"]
+    await _prices(SOL="60", USDC="1")
+    priced = (await suggested_network_fees(db))["SOLANA"]
+
+    assert (unpriced["amountBase"], unpriced["reason"]) == (None, "price unavailable")
+    # 0.01 SOL × $60 = $0.60, + 20 % = 0.72 USDC
+    assert priced["amountBase"] == "720000" and priced["gasToken"] == "SOL"
+    assert await network_fee_base(db, Chain.SOLANA, "USDC") == before, "a suggestion only"
+
+
+async def test_arc_suggestions_need_no_price(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.market_data.suggestions import suggested_network_fees  # noqa: PLC0415
+
+    monkeypatch.setattr(settings, "MARKET_DATA_PROVIDER", "off")
+    wallets = {w.purpose: w for w in await bootstrap_platform(db, Chain.ARC)}
+    gas = await db.get(CustodyWallet, wallets[PlatformWalletPurpose.GAS].custody_wallet_id)
+    assert gas is not None
+    payer = await account(
+        db,
+        chain=Chain.ARC,
+        token="USDC",
+        address=gas.address,
+        kind=LedgerAccountKind.CUSTODIAL,
+        custody_wallet_id=gas.id,
+    )
+    network = await account(
+        db, chain=Chain.ARC, token="USDC", address="network", kind=LedgerAccountKind.NETWORK
+    )
+    await LedgerService(db).post(
+        LedgerTxType.GAS,
+        chain=Chain.ARC,
+        token="USDC",
+        postings=[Posting(payer, -1000), Posting(network, 1000)],
+        idempotency_key="test:arc-gas",
+    )
+    await db.commit()
+
+    arc = (await suggested_network_fees(db))["ARC"]
+
+    assert arc["amountBase"] == "1200" and arc["priceAsOf"] is None
