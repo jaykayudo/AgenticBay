@@ -150,7 +150,11 @@ type = "forbidden"
 source_modules = ["app"]
 forbidden_modules = ["circle"]
 allow_indirect_imports = true
-ignore_imports = ["app.payments.providers.circle.** -> circle"]
+ignore_imports = [
+    "app.payments.providers.circle.** -> circle",
+    # Operator commands: register an entity secret and make reset ciphertexts.
+    "app.cli -> circle",
+]
 
 [[tool.importlinter.contracts]]
 name = "The Stellar SDK is imported only in app.payments.providers.stellar"
