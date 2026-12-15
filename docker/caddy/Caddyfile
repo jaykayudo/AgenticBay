@@ -1,0 +1,7 @@
+# docker-compose.prod.yml's reverse proxy: HTTPS for the API, with a certificate from
+# Let's Encrypt for API_DOMAIN (its DNS A/AAAA records must point at this server, and
+# ports 80 and 443 must be open). WebSockets are proxied as is.
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8080
+}
