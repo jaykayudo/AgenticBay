@@ -19,6 +19,17 @@ wallets bootstrap-platform --chain C
 wallets bootstrap-escrow --chain C --count N
                               Add N pooled escrow addresses (Arc, Solana) or create the
                               shared escrow account (Stellar).
+circle register-entity-secret [--env-file PATH] [--recovery-dir DIR] [--print-only]
+                              Generate a CIRCLE_ENTITY_SECRET, register it with Circle (once
+                              per account: it can't be re-registered), save the recovery file
+                              and append the secret to the env file (default .env).
+circle entity-secret-ciphertext [--secret-stdin]
+                              Print a new entity secret and its ciphertext (for a reset in the
+                              Circle Console). --secret-stdin: encrypt a saved secret instead.
+                              Each ciphertext is single-use; rerun for a fresh one.
+circle create-wallet-set [--name NAME] [--force]
+                              Create a Circle wallet set and print CIRCLE_WALLET_SET_ID. One per
+                              deployment; --force creates another when one is already set.
 stellar bootstrap-local       LOCAL with STELLAR_LOCAL_HORIZON: the test USDC issuer, then the
                               FEES, GAS and escrow accounts (funded, trusting USDC). Rerun
                               after the quickstart container restarts.
@@ -51,9 +62,13 @@ import argparse
 import asyncio
 import getpass
 import json
+import os
+import re
+import secrets
 import sys
 import uuid
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -205,6 +220,135 @@ async def wallets_bootstrap(action: str, chain: str, count: int) -> int:
             print(
                 f"{target} escrow ({pool_wallet.escrow_kind.value}): {custody.address if custody else '?'}"
             )
+    return 0
+
+
+_ENTITY_SECRET_LINE = re.compile(r"^\s*CIRCLE_ENTITY_SECRET\s*=\s*\S", re.MULTILINE)
+
+
+async def circle_register_entity_secret(
+    env_file: str, recovery_dir: str, *, print_only: bool
+) -> int:
+    """Generate an entity secret, register it with Circle and store it (see the module doc).
+
+    Registration can't be undone or repeated, so everything that could fail locally is
+    checked first, and the secret is printed if it can't be written to the env file.
+    """
+    import circle.web3.utils as circle_utils  # noqa: PLC0415
+
+    if not settings.CIRCLE_API_KEY:
+        print("error: CIRCLE_API_KEY is required; set it in the env first.", file=sys.stderr)
+        return 1
+    if settings.CIRCLE_ENTITY_SECRET:
+        print(
+            "error: CIRCLE_ENTITY_SECRET is already set; refusing to register another one.",
+            file=sys.stderr,
+        )
+        return 1
+    env_path = Path(env_file)
+    if not print_only:
+        existing = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+        if _ENTITY_SECRET_LINE.search(existing):
+            print(
+                f"error: {env_path} already has CIRCLE_ENTITY_SECRET; refusing to overwrite it.",
+                file=sys.stderr,
+            )
+            return 1
+        if not os.access(env_path if env_path.exists() else env_path.parent, os.W_OK):
+            print(f"error: {env_path} isn't writable.", file=sys.stderr)
+            return 1
+
+    recovery_path = Path(recovery_dir).resolve()
+    recovery_path.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    entity_secret = secrets.token_hex(32)
+    # The SDK swallows HTTP errors (prints them and returns None), including 409 when the
+    # account already has a registered secret.
+    result = await asyncio.to_thread(
+        circle_utils.register_entity_secret_ciphertext,
+        api_key=settings.CIRCLE_API_KEY,
+        entity_secret=entity_secret,
+        recoveryFileDownloadPath=str(recovery_path),
+        base_url=settings.CIRCLE_BASE_URL,
+    )
+    if not result:
+        print("error: Circle didn't register the entity secret (see above).", file=sys.stderr)
+        return 1
+    if "recoveryFile" not in (result.get("data") or {}):
+        print(
+            "warning: no recovery file was saved; download one from the Circle console now.",
+            file=sys.stderr,
+        )
+    else:
+        print(f"Recovery file saved in {recovery_path}: keep it offline, never in git.")
+
+    line = f"CIRCLE_ENTITY_SECRET={entity_secret}"
+    if print_only:
+        print(f"Add this to the backend env:\n{line}")
+        return 0
+    try:
+        with env_path.open("a", encoding="utf-8") as handle:
+            handle.write(f"\n{line}\n")
+    except OSError as exc:
+        print(f"error: couldn't write {env_path} ({exc}). Save this now:\n{line}", file=sys.stderr)
+        return 1
+    print(f"CIRCLE_ENTITY_SECRET added to {env_path}")
+    return 0
+
+
+async def circle_entity_secret_ciphertext(secret_from_stdin: bool) -> int:
+    """Print an entity secret and its ciphertext, encrypted with the account's public key."""
+    import circle.web3.utils as circle_utils  # noqa: PLC0415
+
+    if not settings.CIRCLE_API_KEY:
+        print("error: CIRCLE_API_KEY is required; set it in the env first.", file=sys.stderr)
+        return 1
+    if secret_from_stdin:
+        entity_secret = sys.stdin.readline().strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", entity_secret):
+            print("error: the entity secret must be 64 hex characters.", file=sys.stderr)
+            return 1
+    else:
+        entity_secret = secrets.token_hex(32)
+    try:
+        ciphertext = await asyncio.to_thread(
+            circle_utils.generate_entity_secret_ciphertext, settings.CIRCLE_API_KEY, entity_secret
+        )
+    except Exception as exc:  # noqa: BLE001 - the SDK raises bare Exception (public key fetch)
+        print(f"error: couldn't encrypt the entity secret ({exc}).", file=sys.stderr)
+        return 1
+    if not secret_from_stdin:
+        print("New secret: save it before you submit the ciphertext.")
+        print(f"CIRCLE_ENTITY_SECRET={entity_secret}")
+    print(f"Ciphertext (single-use):\n{ciphertext}")
+    return 0
+
+
+async def circle_create_wallet_set(name: str | None, *, force: bool) -> int:
+    """Create a wallet set (needs CIRCLE_API_KEY and a registered CIRCLE_ENTITY_SECRET)."""
+    from app.payments.providers.circle.client import CircleClient  # noqa: PLC0415
+
+    missing = [
+        key for key in ("CIRCLE_API_KEY", "CIRCLE_ENTITY_SECRET") if not getattr(settings, key)
+    ]
+    if missing:
+        print(f"error: {', '.join(missing)} must be set first.", file=sys.stderr)
+        return 1
+    if settings.CIRCLE_WALLET_SET_ID and not force:
+        print(
+            f"error: CIRCLE_WALLET_SET_ID is already set ({settings.CIRCLE_WALLET_SET_ID}). "
+            "Wallets are created in it; pass --force to create another set anyway.",
+            file=sys.stderr,
+        )
+        return 1
+    set_name = name or f"{settings.APP_NAME} {settings.NETWORK_MODE.value}"
+    try:
+        wallet_set_id = await CircleClient().create_wallet_set(set_name)
+    except Exception as exc:  # noqa: BLE001 - the SDK's ApiException carries Circle's reason
+        print(f"error: Circle didn't create the wallet set ({exc}).", file=sys.stderr)
+        return 1
+    print(f"Wallet set {set_name!r} created. Add this to the backend env:")
+    print(f"CIRCLE_WALLET_SET_ID={wallet_set_id}")
     return 0
 
 
@@ -468,6 +612,21 @@ def _parser() -> argparse.ArgumentParser:
     demote_cmd = admin_cmd.add_parser("demote")
     demote_cmd.add_argument("email")
     demote_cmd.add_argument("--role", required=True, choices=["OPS", "FINANCE"])
+    circle_cmd = commands.add_parser("circle").add_subparsers(dest="action", required=True)
+    register_cmd = circle_cmd.add_parser("register-entity-secret")
+    register_cmd.add_argument("--env-file", default=".env")
+    register_cmd.add_argument("--recovery-dir", default="circle-recovery")
+    register_cmd.add_argument(
+        "--print-only", action="store_true", help="print the secret instead of writing the env file"
+    )
+    circle_cmd.add_parser("entity-secret-ciphertext").add_argument(
+        "--secret-stdin",
+        action="store_true",
+        help="read an existing secret (64 hex characters) from stdin instead of generating one",
+    )
+    wallet_set_cmd = circle_cmd.add_parser("create-wallet-set")
+    wallet_set_cmd.add_argument("--name", help='default: "<APP_NAME> <NETWORK_MODE>"')
+    wallet_set_cmd.add_argument("--force", action="store_true")
     stellar_cmd = commands.add_parser("stellar").add_subparsers(dest="action", required=True)
     stellar_cmd.add_parser("bootstrap-local")
     stellar_cmd.add_parser("open-accounts")
@@ -514,6 +673,14 @@ def _command(args: argparse.Namespace) -> Coroutine[Any, Any, int]:
                 args.agent_id, approve=args.action == "approve", reason=getattr(args, "reason", "")
             )
         return agents_notify_missing_payout()
+    if args.command == "circle":
+        if args.action == "entity-secret-ciphertext":
+            return circle_entity_secret_ciphertext(args.secret_stdin)
+        if args.action == "create-wallet-set":
+            return circle_create_wallet_set(args.name, force=args.force)
+        return circle_register_entity_secret(
+            args.env_file, args.recovery_dir, print_only=args.print_only
+        )
     if args.command == "stellar":
         return stellar_command(
             args.action, getattr(args, "address", ""), getattr(args, "amount", "")

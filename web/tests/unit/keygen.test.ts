@@ -8,7 +8,14 @@ import { base58, generatePayoutKey } from "@/lib/wallets/keygen";
 describe("payout keys generated in the browser (D-36)", () => {
   it("base58-encodes like Solana", () => {
     expect(base58(new Uint8Array([0, 0, 1]))).toBe("112");
-    expect(base58(new SolanaKeypair().publicKey.toBytes())).toHaveLength(44);
+    // 32 zero bytes: the System Program address.
+    expect(base58(new Uint8Array(32))).toBe("1".repeat(32));
+    // A public key encodes to 32-44 characters (usually 44, often 43), so compare with
+    // Solana's own encoder rather than a fixed length.
+    for (let i = 0; i < 50; i++) {
+      const publicKey = new SolanaKeypair().publicKey;
+      expect(base58(publicKey.toBytes())).toBe(publicKey.toBase58());
+    }
   });
 
   it("derives each address from the secret it shows", async () => {

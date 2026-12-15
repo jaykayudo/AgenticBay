@@ -1,26 +1,31 @@
 #!/usr/bin/env bash
-# Start the whole backend in one Render web service (TESTNET all-in-one deployment).
+# Start the whole backend in one place (all-in-one deployment without Docker: a PaaS
+# such as Render, or a VPS under systemd). Build first with deploy-build.sh.
+#   bash backend/deploy-start.sh
 #
 #   1. Migrate the database (alembic upgrade head).
 #   2. Run the startup checks once (admin secret, market data, chain configs, email
 #      delivery, the database's network mode), so a misconfiguration fails here with
 #      one clear error before anything starts.
 #   3. Start the Celery worker with embedded beat, the chain indexers and the API.
-#   4. Supervise them: if any process exits, stop the rest and exit non-zero so Render
-#      restarts the instance. SIGTERM from Render is passed on to every process.
+#   4. Supervise them: if any process exits, stop the rest and exit non-zero so the
+#      platform (or systemd's Restart=) restarts everything. SIGTERM is passed on.
 #
-# Render settings: Root Directory `backend`, Build Command
-# `pip install uv && uv sync --frozen --no-dev`, Start Command `bash render-start.sh`.
 # Exactly one instance: beat runs inside the worker (-B), so two instances run two beats.
 #
-# Optional: CELERY_CONCURRENCY (default 2), the worker's child processes.
+# Optional:
+#   PORT                (default 8080) the API port; PaaS platforms set it.
+#   HOST                (default 0.0.0.0) use 127.0.0.1 behind a reverse proxy on the same host.
+#   FORWARDED_ALLOW_IPS (default *) proxies trusted for X-Forwarded-*; on a VPS whose API
+#                       port is reachable directly, set it to the proxy's address.
+#   CELERY_CONCURRENCY  (default 2) the worker's child processes.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 BIN=.venv/bin
 if [ ! -x "$BIN/python" ]; then
-  echo "[start] $PWD/$BIN is missing: the build must run 'uv sync --frozen --no-dev'." >&2
+  echo "[start] $PWD/$BIN is missing: run deploy-build.sh first." >&2
   exit 1
 fi
 
@@ -51,7 +56,7 @@ PY
 pids=()
 
 log "starting the Celery worker (queues default, settlement, notifications) with beat"
-"$BIN/celery" -A app.worker worker -B -s /tmp/celerybeat-schedule \
+"$BIN/celery" -A app.worker worker -B -s "${TMPDIR:-/tmp}/celerybeat-schedule" \
   -Q default,settlement,notifications \
   --concurrency="${CELERY_CONCURRENCY:-2}" --loglevel=INFO &
 pids+=($!)
@@ -60,9 +65,9 @@ log "starting the chain indexers"
 "$BIN/python" -m app.indexers &
 pids+=($!)
 
-log "starting the API on port ${PORT:-10000}"
-"$BIN/uvicorn" app.main:app --host 0.0.0.0 --port "${PORT:-10000}" \
-  --proxy-headers --forwarded-allow-ips='*' &
+log "starting the API on ${HOST:-0.0.0.0}:${PORT:-8080}"
+"$BIN/uvicorn" app.main:app --host "${HOST:-0.0.0.0}" --port "${PORT:-8080}" \
+  --proxy-headers --forwarded-allow-ips="${FORWARDED_ALLOW_IPS:-*}" &
 pids+=($!)
 
 # ── 4. Supervision ────────────────────────────────────────────────────────────
@@ -73,6 +78,6 @@ stop_all() {
 trap 'log "SIGTERM received: stopping every process"; stop_all; exit 0' TERM INT
 
 wait -n || true
-log "a process exited; stopping the others so Render restarts the instance"
+log "a process exited; stopping the others so the instance restarts"
 stop_all
 exit 1

@@ -75,6 +75,12 @@ class CircleTransaction:
     tx_hash: str | None
 
 
+def _unwrap(model: Any) -> Any:
+    """The concrete model inside an SDK oneOf wrapper (wallets and wallet sets are
+    developer- or end-user-controlled), or the model itself when it isn't wrapped."""
+    return getattr(model, "actual_instance", None) or model
+
+
 def _fetch_public_key() -> str:
     """Circle's RSA public key (for the entity secret), when not configured."""
     if not settings.CIRCLE_API_KEY:
@@ -114,7 +120,7 @@ class CircleClient:
             metadata=[WalletMetadata(name=name)],  # type: ignore[no-untyped-call]
         )
         result = await asyncio.to_thread(WalletsApi(self._client()).create_wallet, request)  # type: ignore[no-untyped-call]
-        wallet = result.data.wallets[0]
+        wallet = _unwrap(result.data.wallets[0])
         return CircleWallet(str(wallet.id), str(wallet.address or ""), blockchain)
 
     async def balances(self, wallet_id: str) -> list[CircleBalance]:
@@ -225,4 +231,4 @@ class CircleClient:
             WalletSetsApi(self._client()).create_wallet_set,  # type: ignore[no-untyped-call]
             request,
         )
-        return str(result.data.wallet_set.id)
+        return str(_unwrap(result.data.wallet_set).id)

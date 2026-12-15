@@ -11,6 +11,8 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
+# uv-managed Python downloaded by backend/deploy-build.sh
+backend/.python/
 *.egg-info/
 dist/
 build/
@@ -53,6 +55,8 @@ deployment_checklist.md
 .claude/
 /docs/
 TODO.md
+# Database dumps from docker-compose.prod.yml's backup service
+backups/
 # Celery beat runtime state
 celerybeat-schedule*
 

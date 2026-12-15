@@ -1,0 +1,209 @@
+# Production / staging: the whole backend on one server; the frontend stays on Netlify.
+#
+#   cp backend/.env.production.example backend/.env.production    # then fill it in
+#   docker compose -f docker-compose.prod.yml --env-file backend/.env.production up -d --build
+#
+# The one env file feeds both the containers (env_file) and this file's ${...} values.
+#
+# Start order: postgres and valkey (healthy) -> migrate (alembic upgrade head + startup
+# checks, then exits) -> api, worker, beat, indexers -> caddy. A failed migration or
+# check stops the rollout; `docker compose ... logs migrate` says why.
+#
+# Only Caddy publishes ports (80 and 443). Postgres and Valkey are reachable only inside
+# this compose network: never add `ports:` to them, since Docker's published ports bypass
+# host firewalls such as UFW.
+#
+# Backups: see the backup service below, and docker/backup/backup.sh.
+name: agentic-bay
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend: &backend
+  build:
+    context: ./backend
+    target: production
+  image: agentic-bay-backend:production
+  restart: unless-stopped
+  init: true
+  logging: *logging
+  env_file:
+    - ./backend/.env.production
+  environment:
+    # The bundled Postgres and Valkey. For external ones, replace these two URLs (and
+    # REDIS_URL) here, and drop the postgres/valkey services and depends_on entries.
+    DATABASE_URL: postgresql+asyncpg://agentic_bay:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env.production}@postgres:5432/agentic_bay
+    DATABASE_URL_SYNC: postgresql+psycopg2://agentic_bay:${POSTGRES_PASSWORD}@postgres:5432/agentic_bay
+    REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in backend/.env.production}@valkey:6379/0
+
+services:
+  # ── Data ──────────────────────────────────────────────────────────────────────
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: agentic_bay
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: agentic_bay
+    # Room for parallel pgvector (HNSW) index builds.
+    shm_size: 256mb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-768MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-128MB}
+      - -c
+      - max_connections=100
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentic_bay -d agentic_bay"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    # Celery broker and result backend, plus caches and pub/sub. noeviction: a full broker
+    # must fail loudly rather than silently drop queued tasks.
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command:
+      - sh
+      - -c
+      - >-
+        exec valkey-server --appendonly yes --maxmemory ${VALKEY_MAXMEMORY:-256mb}
+        --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ── Backend ───────────────────────────────────────────────────────────────────
+
+  migrate:
+    <<: *backend
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["api"]
+    expose:
+      - "8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    command: ["worker"]
+    # Celery's warm shutdown finishes running tasks before exiting.
+    stop_grace_period: 90s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  beat:
+    # Exactly one: a second beat would enqueue every scheduled task twice.
+    <<: *backend
+    command: ["beat"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  indexers:
+    <<: *backend
+    command: ["indexers"]
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # ── Edge ──────────────────────────────────────────────────────────────────────
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in backend/.env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+  # ── Backups ───────────────────────────────────────────────────────────────────
+
+  backup:
+    # pg_dump every BACKUP_INTERVAL_HOURS into ./backups, pruned after BACKUP_KEEP_DAYS,
+    # and copied to an S3-compatible bucket when BACKUP_S3_BUCKET is set.
+    # One now:  docker compose -f docker-compose.prod.yml --env-file backend/.env.production run --rm backup now
+    build: ./docker/backup
+    image: agentic-bay-backup:production
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: postgres
+      PGUSER: agentic_bay
+      PGDATABASE: agentic_bay
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${BACKUP_S3_PROVIDER:-Cloudflare}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  valkey_data:
+  caddy_data:
+  caddy_config:

@@ -1,12 +1,34 @@
+# Secrets: every env file (the examples aren't needed in the image either)
+.env
+.env.*
+circle-recovery
+
+# Local environments and caches
 .venv
+.python
 __pycache__
 *.pyc
 *.pyo
 .pytest_cache
 .mypy_cache
 .ruff_cache
-.env
+.hypothesis
+.import_linter_cache
 *.egg-info
 dist
 build
 .git
+
+# Runtime output
+logs
+celerybeat-schedule*
+coverage.xml
+.coverage
+htmlcov
+
+# Tests and non-Docker deploy scripts
+tests
+tests_integration
+deploy-build.sh
+deploy-start.sh
+start
