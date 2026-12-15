@@ -11,6 +11,8 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
+# uv-managed Python downloaded by backend/deploy-build.sh
+backend/.python/
 *.egg-info/
 dist/
 build/
