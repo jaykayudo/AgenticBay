@@ -55,6 +55,9 @@ deployment_checklist.md
 .claude/
 /docs/
 TODO.md
+# Research reports and their notes
+/reports/
+/research_notes/
 # Database dumps from docker-compose.prod.yml's backup service
 backups/
 # Celery beat runtime state
