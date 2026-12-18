@@ -22,7 +22,9 @@ VENV_PY=.venv/bin/python
 log() { echo "[build] $*"; }
 
 # ── 1. uv ─────────────────────────────────────────────────────────────────────
-if command -v uv >/dev/null 2>&1; then
+# Run it rather than only look it up: a PaaS can put a uv wrapper on PATH without uv
+# behind it (Render does for projects without a uv.lock).
+if uv --version >/dev/null 2>&1; then
   UV="$(command -v uv)"
   log "using $("$UV" --version) at $UV"
 else
