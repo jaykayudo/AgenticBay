@@ -2,7 +2,7 @@
  {
   "slug": "auth",
   "title": "Authentication",
-  "keywords": "Get Auto Pay api auth auto-pay Update Auto Pay Send Otp email send-otp Verify Otp verify-otp Facebook Auth Url facebook Google Auth Url google Google Callback callback Logout logout Logout All logout-all Me me Change Password password change Forgot Password forgot Login login Register register Reset Password reset Set Password set Start Set Password start Verify Email verify-email Refresh Tokens refresh List Sessions sessions Revoke Session {session_id}"
+  "keywords": "Get Auto Pay api auth auto-pay Update Auto Pay Send Otp email send-otp Verify Otp verify-otp Facebook Auth Url facebook Github Auth Url github Github Callback callback Google Auth Url google Google Callback Logout logout Logout All logout-all Me me Change Password password change Forgot Password forgot Login login Register register Reset Password reset Set Password set Start Set Password start Verify Email verify-email Refresh Tokens refresh List Sessions sessions Revoke Session {session_id}"
  },
  {
   "slug": "account",

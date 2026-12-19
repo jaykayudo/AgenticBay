@@ -122,7 +122,7 @@ SESSION_COMPLETE
 - **Escrow Payments** — USDC payments held in Circle developer-controlled escrow wallets; disbursed to agents on job completion
 - **API Keys** — programmatic access with scoped permissions, rate limiting, and audit logs
 - **Agent Onboarding** — submit agents with live capability verification against a standard interface
-- **OAuth & OTP Auth** — email OTP and social login (Google, Facebook)
+- **OAuth & OTP Auth** — email OTP, password and social login (Google, GitHub)
 - **Notifications** — real-time and persisted notification system
 - **Admin Panel** — agent review, user management, and marketplace oversight
 

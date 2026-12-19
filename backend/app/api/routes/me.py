@@ -3,7 +3,7 @@
 - `GET/PATCH /api/me`: names, display name, the private username (D-67, D-117).
 - `POST /api/me/email/change/code`, `/email/change`, `/email/verify`: changing the
   email (FE-17).
-- `GET /api/me/auth-providers`, `DELETE /api/me/auth-providers/google` (FE-18).
+- `GET /api/me/auth-providers`, `DELETE /api/me/auth-providers/{google,github}` (FE-18).
 - `GET/PATCH /api/me/limits`: spending limits and auto-pay, enforced in code by
   `pay_invoice` (D-26). Amounts are USDC decimal strings; null removes a limit. The
   auto-pay caps may not exceed the matching limits (FE-19).
@@ -240,8 +240,15 @@ async def verify_email_change(
 # ── Sign-in methods (FE-18) ───────────────────────────────────────────────────
 
 
+SocialSlug = Literal["google", "github"]
+_SOCIAL: dict[str, tuple[AuthProviderType, str]] = {
+    "google": (AuthProviderType.GOOGLE, "Google"),
+    "github": (AuthProviderType.GITHUB, "GitHub"),
+}
+
+
 class LinkedProvider(APIModel):
-    provider: Literal["google"]
+    provider: SocialSlug
     email: str | None
     linked_at: datetime = Field(alias="linkedAt")
 
@@ -252,14 +259,16 @@ class AuthProvidersRead(APIModel):
     email_code: bool = Field(alias="emailCode")
 
 
-async def _google(db: AsyncSession, user: User) -> UserAuthProvider | None:
-    row: UserAuthProvider | None = await db.scalar(
+async def _social(db: AsyncSession, user: User) -> dict[str, UserAuthProvider]:
+    """The user's linked sign-in providers (Google, GitHub), by slug."""
+    rows = await db.scalars(
         select(UserAuthProvider).where(
             UserAuthProvider.user_id == user.id,
-            UserAuthProvider.provider == AuthProviderType.GOOGLE,
+            UserAuthProvider.provider.in_([kind for kind, _ in _SOCIAL.values()]),
         )
     )
-    return row
+    by_kind = {row.provider: row for row in rows}
+    return {slug: by_kind[kind] for slug, (kind, _) in _SOCIAL.items() if kind in by_kind}
 
 
 @router.get("/auth-providers", response_model=AuthProvidersRead)
@@ -267,14 +276,12 @@ async def list_auth_providers(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_session)
 ) -> AuthProvidersRead:
     """How this account can sign in. Email codes work for any verified address."""
-    google = await _google(db, user)
-    providers = (
-        [LinkedProvider(provider="google", email=google.provider_email, linkedAt=google.created_at)]
-        if google is not None
-        else []
-    )
+    linked = await _social(db, user)
     return AuthProvidersRead(
-        providers=providers,
+        providers=[
+            LinkedProvider(provider=slug, email=row.provider_email, linkedAt=row.created_at)  # type: ignore[arg-type]
+            for slug, row in linked.items()
+        ],
         hasPassword=await _has_password(db, user),
         emailCode=user.email_verified,
     )
@@ -282,23 +289,25 @@ async def list_auth_providers(
 
 @router.delete("/auth-providers/{provider}", status_code=204, response_class=Response)
 async def unlink_auth_provider(
-    provider: Literal["google"],
+    provider: SocialSlug,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Disconnect Google, unless it's the only way left to sign in."""
-    google = await _google(db, user)
-    if google is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Google isn't connected.")
-    if not user.email_verified and not await _has_password(db, user):
+    """Disconnect Google or GitHub, unless it's the only way left to sign in."""
+    label = _SOCIAL[provider][1]
+    linked = await _social(db, user)
+    row = linked.pop(provider, None)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{label} isn't connected.")
+    if not user.email_verified and not linked and not await _has_password(db, user):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             detail={
                 "code": "LAST_SIGN_IN_METHOD",
-                "message": "Add a password or verify your email before disconnecting Google.",
+                "message": f"Add a password or verify your email before disconnecting {label}.",
             },
         )
-    await db.delete(google)
+    await db.delete(row)
     await db.commit()
     return Response(status_code=204)
 

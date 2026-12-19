@@ -26,12 +26,12 @@ import {
   useSetPassword,
   useStartEmailChange,
   useStartSetPassword,
-  useUnlinkGoogle,
+  useUnlinkProvider,
   useUpdateMe,
   useVerifyEmailChange,
 } from "@/lib/api/queries";
 import type { Me, ProfileUpdate } from "@/lib/api/types";
-import { startGoogle } from "@/lib/auth/flows";
+import { SOCIAL_LABELS, type SocialProvider, startSocial } from "@/lib/auth/flows";
 
 export function ProfileView() {
   const me = useMe();
@@ -56,7 +56,7 @@ export function ProfileView() {
         <div>
           <p className="font-display text-xl font-semibold">{name}</p>
           <p className="text-sm text-muted-foreground">
-            {user.avatarUrl ? "Picture from your Google account" : "Initials from your name"}
+            {user.avatarUrl ? "Picture from your connected account" : "Initials from your name"}
           </p>
         </div>
       </div>
@@ -82,7 +82,8 @@ export function ProfileView() {
           <PasswordRow me={user} />
         </Section>
         <Section title="Connected accounts" description="Sign in with these as well as your email.">
-          <GoogleRow me={user} />
+          <ProviderRow me={user} provider="google" />
+          <ProviderRow me={user} provider="github" />
         </Section>
       </div>
     </div>
@@ -337,7 +338,7 @@ function PasswordRow({ me }: { me: Me }) {
         hint={
           me.hasPassword
             ? undefined
-            : "You sign in with an email code or Google. Add a password to sign in with it too."
+            : "You sign in with an email code, Google or GitHub. Add a password to sign in with it too."
         }
         action={
           <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
@@ -500,32 +501,34 @@ function SetPasswordModal({ email, onClose }: { email: string; onClose: () => vo
   );
 }
 
-function GoogleRow({ me }: { me: Me }) {
+function ProviderRow({ me, provider }: { me: Me; provider: SocialProvider }) {
   const providers = useAuthProviders();
-  const unlink = useUnlinkGoogle();
+  const unlink = useUnlinkProvider(provider);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const google = providers.data?.providers.find((p) => p.provider === "google");
+  const label = SOCIAL_LABELS[provider];
+  const linked = providers.data?.providers.find((p) => p.provider === provider);
+  const otherLinked = providers.data?.providers.some((p) => p.provider !== provider) ?? false;
 
   if (providers.isPending) return <Skeleton className="m-4 h-10" />;
   return (
     <>
       <Row
-        label="Google"
+        label={label}
         value={
-          google ? (
-            (google.email ?? "Connected")
+          linked ? (
+            (linked.email ?? "Connected")
           ) : (
             <span className="font-normal text-muted-foreground">Not connected</span>
           )
         }
         hint={
-          google
-            ? `Connected ${new Date(google.linkedAt).toLocaleDateString()}`
+          linked
+            ? `Connected ${new Date(linked.linkedAt).toLocaleDateString()}`
             : "Sign in with one click."
         }
         action={
-          google ? (
+          linked ? (
             <Button variant="outline" size="sm" onClick={() => setConfirm(true)}>
               Disconnect
             </Button>
@@ -537,7 +540,7 @@ function GoogleRow({ me }: { me: Me }) {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await startGoogle("link", "/profile");
+                  await startSocial(provider, "link", "/profile");
                 } catch (err) {
                   toast.error(errorMessage(err));
                   setBusy(false);
@@ -552,18 +555,20 @@ function GoogleRow({ me }: { me: Me }) {
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
-        title="Disconnect Google?"
+        title={`Disconnect ${label}?`}
         description={
           me.hasPassword || me.emailVerified
             ? "You can still sign in with your email."
-            : "Google is your only way to sign in. Set a password first."
+            : otherLinked
+              ? `You can still sign in with ${SOCIAL_LABELS[provider === "google" ? "github" : "google"]}.`
+              : `${label} is your only way to sign in. Set a password first.`
         }
         confirmLabel="Disconnect"
         destructive
         onConfirm={async () => {
           try {
             await unlink.mutateAsync();
-            toast.success("Google disconnected");
+            toast.success(`${label} disconnected`);
           } catch (err) {
             toast.error(errorMessage(err));
           }

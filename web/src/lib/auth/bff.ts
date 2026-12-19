@@ -25,7 +25,8 @@ export type SignInPath =
   | "password/login"
   | "password/verify-email"
   | "email/verify-otp"
-  | "google/callback";
+  | "google/callback"
+  | "github/callback";
 
 async function call(path: string, body?: unknown, headers?: HeadersInit): Promise<Response> {
   return fetch(`/bff/auth/${path}`, {

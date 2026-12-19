@@ -8,7 +8,8 @@ import { REFRESH_COOKIE, SERVER_API_URL } from "@/lib/config";
  * refresh token in an httpOnly cookie, and hand the browser only the short-lived
  * access token.
  *
- *   POST /bff/auth/{password/login, password/verify-email, email/verify-otp, google/callback}
+ *   POST /bff/auth/{password/login, password/verify-email, email/verify-otp, google/callback,
+ *                   github/callback}
  *   POST /bff/auth/refresh   → a new access token from the cookie (rotates it)
  *   POST /bff/auth/logout    → ends the backend session, clears the cookie
  */
@@ -18,6 +19,7 @@ const SIGN_IN = new Set([
   "password/verify-email",
   "email/verify-otp",
   "google/callback",
+  "github/callback",
 ]);
 const REFRESH_DAYS = Number(process.env.REFRESH_TOKEN_EXPIRE_DAYS ?? 30);
 
