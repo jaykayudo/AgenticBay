@@ -1,10 +1,12 @@
-"""Google sign-in and linking (D-68, FE-18); Facebook is kept but not offered.
+"""Google and GitHub sign-in and linking (D-68, FE-18); Facebook is kept but not offered.
 
-- `GET /api/auth/google?intent=signin|link&next=/path` → `{authUrl}`. Linking needs
-  the signed-in user's bearer token.
-- `POST /api/auth/google/callback {code, state}` (from the frontend's
-  `/auth/callback`): sign-in answers like the other sign-in routes (tokens + user);
-  linking answers `{linked: true}`.
+For each provider (`google`, `github`):
+
+- `GET /api/auth/{provider}?intent=signin|link&next=/path` → `{authUrl}`. Linking
+  needs the signed-in user's bearer token.
+- `POST /api/auth/{provider}/callback {code, state}` (from the frontend's callback
+  page): sign-in answers like the other sign-in routes (tokens + user); linking
+  answers `{linked: true}`.
 """
 
 from __future__ import annotations
@@ -19,7 +21,9 @@ from app.api.dependencies.auth import get_optional_user
 from app.api.deps import get_session
 from app.api.routes.auth.email import _request_metadata
 from app.api.routing import CommittingRoute
-from app.auth.providers.google import GoogleAuthError, GoogleAuthService
+from app.auth.providers.github import GitHubAuthService
+from app.auth.providers.google import GoogleAuthService
+from app.auth.providers.social import SocialAuthError, SocialAuthService
 from app.core.config import settings
 from app.core.redis import get_redis
 from app.models.users import User
@@ -52,33 +56,30 @@ async def get_google_auth(db: AsyncSession = Depends(get_session)) -> GoogleAuth
     return GoogleAuthService(db, await get_redis())
 
 
-def _http(exc: GoogleAuthError) -> HTTPException:
+async def get_github_auth(db: AsyncSession = Depends(get_session)) -> GitHubAuthService:
+    return GitHubAuthService(db, await get_redis())
+
+
+def _http(exc: SocialAuthError) -> HTTPException:
     return HTTPException(status_code=exc.status, detail={"code": exc.code, "message": str(exc)})
 
 
-@router.get("/google", response_model=OAuthAuthorizationURLResponse)
-async def google_auth_url(
-    intent: Literal["signin", "link"] = Query(default="signin"),
-    next_path: str | None = Query(default=None, alias="next", max_length=500),
-    user: User | None = Depends(get_optional_user),
-    service: GoogleAuthService = Depends(get_google_auth),
+async def _auth_url(
+    service: SocialAuthService, intent: str, next_path: str | None, user: User | None
 ) -> OAuthAuthorizationURLResponse:
-    """Google's authorization URL for this sign-in (or link) attempt."""
     try:
         url = await service.start(intent=intent, next_path=next_path, user=user)
-    except GoogleAuthError as exc:
+    except SocialAuthError as exc:
         raise _http(exc) from exc
     return OAuthAuthorizationURLResponse(auth_url=url)
 
 
-@router.post("/google/callback", response_model=GoogleCallbackResponse)
-async def google_callback(
+async def _callback(
+    service: SocialAuthService,
     payload: GoogleCallbackRequest,
     request: Request,
-    user: User | None = Depends(get_optional_user),
-    service: GoogleAuthService = Depends(get_google_auth),
+    user: User | None,
 ) -> GoogleCallbackResponse:
-    """Finish Google sign-in or linking with the code Google returned."""
     device_info, ip_address = _request_metadata(request)
     try:
         result = await service.finish(
@@ -88,7 +89,7 @@ async def google_callback(
             device_info=device_info,
             ip_address=ip_address,
         )
-    except GoogleAuthError as exc:
+    except SocialAuthError as exc:
         raise _http(exc) from exc
     if result.intent == "link" or result.tokens is None:
         return GoogleCallbackResponse(intent="link", next=result.next, linked=True)
@@ -109,6 +110,50 @@ async def google_callback(
             is_new_user=result.is_new_user,
         ),
     )
+
+
+@router.get("/google", response_model=OAuthAuthorizationURLResponse)
+async def google_auth_url(
+    intent: Literal["signin", "link"] = Query(default="signin"),
+    next_path: str | None = Query(default=None, alias="next", max_length=500),
+    user: User | None = Depends(get_optional_user),
+    service: GoogleAuthService = Depends(get_google_auth),
+) -> OAuthAuthorizationURLResponse:
+    """Google's authorization URL for this sign-in (or link) attempt."""
+    return await _auth_url(service, intent, next_path, user)
+
+
+@router.post("/google/callback", response_model=GoogleCallbackResponse)
+async def google_callback(
+    payload: GoogleCallbackRequest,
+    request: Request,
+    user: User | None = Depends(get_optional_user),
+    service: GoogleAuthService = Depends(get_google_auth),
+) -> GoogleCallbackResponse:
+    """Finish Google sign-in or linking with the code Google returned."""
+    return await _callback(service, payload, request, user)
+
+
+@router.get("/github", response_model=OAuthAuthorizationURLResponse)
+async def github_auth_url(
+    intent: Literal["signin", "link"] = Query(default="signin"),
+    next_path: str | None = Query(default=None, alias="next", max_length=500),
+    user: User | None = Depends(get_optional_user),
+    service: GitHubAuthService = Depends(get_github_auth),
+) -> OAuthAuthorizationURLResponse:
+    """GitHub's authorization URL for this sign-in (or link) attempt."""
+    return await _auth_url(service, intent, next_path, user)
+
+
+@router.post("/github/callback", response_model=GoogleCallbackResponse)
+async def github_callback(
+    payload: GoogleCallbackRequest,
+    request: Request,
+    user: User | None = Depends(get_optional_user),
+    service: GitHubAuthService = Depends(get_github_auth),
+) -> GoogleCallbackResponse:
+    """Finish GitHub sign-in or linking with the code GitHub returned."""
+    return await _callback(service, payload, request, user)
 
 
 @router.get("/facebook", response_model=OAuthAuthorizationURLResponse)

@@ -223,6 +223,123 @@
     }
    },
    {
+    "id": "github_auth_url_api_auth_github_get",
+    "method": "GET",
+    "path": "/api/auth/github",
+    "summary": "Github Auth Url",
+    "description": "GitHub's authorization URL for this sign-in (or link) attempt.",
+    "auth": true,
+    "params": [
+     {
+      "name": "intent",
+      "in": "query",
+      "required": false,
+      "type": "\"signin\" | \"link\"",
+      "description": ""
+     },
+     {
+      "name": "next",
+      "in": "query",
+      "required": false,
+      "type": "string | null",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "status": 200,
+    "response": {
+     "type": "OAuthAuthorizationURLResponse",
+     "fields": [
+      {
+       "name": "auth_url",
+       "type": "string",
+       "required": true,
+       "description": "Auth Url"
+      }
+     ]
+    }
+   },
+   {
+    "id": "github_callback_api_auth_github_callback_post",
+    "method": "POST",
+    "path": "/api/auth/github/callback",
+    "summary": "Github Callback",
+    "description": "Finish GitHub sign-in or linking with the code GitHub returned.",
+    "auth": true,
+    "params": [],
+    "body": {
+     "type": "GoogleCallbackRequest",
+     "fields": [
+      {
+       "name": "code",
+       "type": "string",
+       "required": true,
+       "description": "Code"
+      },
+      {
+       "name": "state",
+       "type": "string",
+       "required": true,
+       "description": "State"
+      }
+     ]
+    },
+    "status": 200,
+    "response": {
+     "type": "GoogleCallbackResponse",
+     "fields": [
+      {
+       "name": "intent",
+       "type": "\"signin\" | \"link\"",
+       "required": true,
+       "description": "Intent"
+      },
+      {
+       "name": "next",
+       "type": "string | null",
+       "required": false,
+       "description": "Next"
+      },
+      {
+       "name": "linked",
+       "type": "boolean",
+       "required": false,
+       "description": "Linked"
+      },
+      {
+       "name": "access_token",
+       "type": "string | null",
+       "required": false,
+       "description": "Access Token"
+      },
+      {
+       "name": "refresh_token",
+       "type": "string | null",
+       "required": false,
+       "description": "Refresh Token"
+      },
+      {
+       "name": "token_type",
+       "type": "string | null",
+       "required": false,
+       "description": "Token Type"
+      },
+      {
+       "name": "expires_in",
+       "type": "integer | null",
+       "required": false,
+       "description": "Expires In"
+      },
+      {
+       "name": "user",
+       "type": "AuthenticatedUserRead | null",
+       "required": false,
+       "description": ""
+      }
+     ]
+    }
+   },
+   {
     "id": "google_auth_url_api_auth_google_get",
     "method": "GET",
     "path": "/api/auth/google",
@@ -1174,14 +1291,14 @@
     "method": "DELETE",
     "path": "/api/me/auth-providers/{provider}",
     "summary": "Unlink Auth Provider",
-    "description": "Disconnect Google, unless it's the only way left to sign in.",
+    "description": "Disconnect Google or GitHub, unless it's the only way left to sign in.",
     "auth": true,
     "params": [
      {
       "name": "provider",
       "in": "path",
       "required": true,
-      "type": "string",
+      "type": "\"google\" | \"github\"",
       "description": ""
      }
     ],

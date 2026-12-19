@@ -53,13 +53,13 @@ export function useAuthProviders() {
   });
 }
 
-export function useUnlinkGoogle() {
+export function useUnlinkProvider(provider: "google" | "github") {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () =>
       unwrap(
         api.DELETE("/api/me/auth-providers/{provider}", {
-          params: { path: { provider: "google" } },
+          params: { path: { provider } },
         })
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.authProviders }),

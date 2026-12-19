@@ -90,6 +90,11 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = ""
+    # GitHub sign-in: an OAuth App whose authorization callback URL is GITHUB_REDIRECT_URI
+    # (default {FRONTEND_URL}/auth/callback/github)
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
+    GITHUB_REDIRECT_URI: str = ""
     FACEBOOK_AUTH_URL: str | None = None
 
     # Beat schedule (D-27): how often each periodic task runs, in seconds

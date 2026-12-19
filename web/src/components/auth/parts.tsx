@@ -1,5 +1,6 @@
 "use client";
 
+import { SiGithub } from "@icons-pack/react-simple-icons";
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 
@@ -7,13 +8,29 @@ import { CodeInput, useResendTimer } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
-import { PASSWORD_MIN, passwordStrength, startGoogle } from "@/lib/auth/flows";
+import {
+  PASSWORD_MIN,
+  SOCIAL_LABELS,
+  type SocialProvider,
+  passwordStrength,
+  startSocial,
+} from "@/lib/auth/flows";
 import { cn } from "@/lib/utils";
 
-export function GoogleButton({
+export function GoogleButton({ next, label }: { next?: string | null; label?: string }) {
+  return <SocialButton provider="google" next={next} label={label} />;
+}
+
+export function GitHubButton({ next, label }: { next?: string | null; label?: string }) {
+  return <SocialButton provider="github" next={next} label={label} />;
+}
+
+function SocialButton({
+  provider,
   next,
-  label = "Continue with Google",
+  label = `Continue with ${SOCIAL_LABELS[provider]}`,
 }: {
+  provider: SocialProvider;
   next?: string | null;
   label?: string;
 }) {
@@ -30,14 +47,14 @@ export function GoogleButton({
           setBusy(true);
           setError(null);
           try {
-            await startGoogle("signin", next);
+            await startSocial(provider, "signin", next);
           } catch (err) {
             setError(errorMessage(err));
             setBusy(false);
           }
         }}
       >
-        <GoogleIcon />
+        {provider === "github" ? <SiGithub aria-hidden className="size-4" /> : <GoogleIcon />}
         {label}
       </Button>
       {error ? <p className="text-sm text-status-danger">{error}</p> : null}

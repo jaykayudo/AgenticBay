@@ -142,6 +142,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Github Auth Url
+         * @description GitHub's authorization URL for this sign-in (or link) attempt.
+         */
+        get: operations["github_auth_url_api_auth_github_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/github/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Github Callback
+         * @description Finish GitHub sign-in or linking with the code GitHub returned.
+         */
+        post: operations["github_callback_api_auth_github_callback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/facebook": {
         parameters: {
             query?: never;
@@ -3519,7 +3559,7 @@ export interface paths {
         post?: never;
         /**
          * Unlink Auth Provider
-         * @description Disconnect Google, unless it's the only way left to sign in.
+         * @description Disconnect Google or GitHub, unless it's the only way left to sign in.
          */
         delete: operations["unlink_auth_provider_api_me_auth_providers__provider__delete"];
         options?: never;
@@ -7153,9 +7193,9 @@ export interface components {
         LinkedProvider: {
             /**
              * Provider
-             * @constant
+             * @enum {string}
              */
-            provider: "google";
+            provider: "google" | "github";
             /** Email */
             email: string | null;
             /**
@@ -9673,6 +9713,71 @@ export interface operations {
         };
     };
     google_callback_api_auth_google_callback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCallbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCallbackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    github_auth_url_api_auth_github_get: {
+        parameters: {
+            query?: {
+                intent?: "signin" | "link";
+                next?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizationURLResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    github_callback_api_auth_github_callback_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -15522,7 +15627,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "google";
+                provider: "google" | "github";
             };
             cookie?: never;
         };

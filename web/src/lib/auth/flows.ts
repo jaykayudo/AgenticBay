@@ -42,12 +42,30 @@ export function resetPassword(token: string, newPassword: string) {
   );
 }
 
-/** Go to Google; it returns to /auth/callback (sign-in, or linking when signed in). */
-export async function startGoogle(intent: "signin" | "link", next?: string | null): Promise<void> {
+export type SocialProvider = "google" | "github";
+
+export const SOCIAL_LABELS: Record<SocialProvider, string> = { google: "Google", github: "GitHub" };
+
+/**
+ * Go to Google or GitHub; they return to /auth/callback (Google) or
+ * /auth/callback/github (sign-in, or linking when signed in).
+ */
+export async function startSocial(
+  provider: SocialProvider,
+  intent: "signin" | "link",
+  next?: string | null
+): Promise<void> {
+  const params = { query: { intent, next: next ?? undefined } };
   const { auth_url } = await unwrap(
-    api.GET("/api/auth/google", { params: { query: { intent, next: next ?? undefined } } })
+    provider === "github"
+      ? api.GET("/api/auth/github", { params })
+      : api.GET("/api/auth/google", { params })
   );
   window.location.assign(auth_url);
+}
+
+export function startGoogle(intent: "signin" | "link", next?: string | null): Promise<void> {
+  return startSocial("google", intent, next);
 }
 
 export const PASSWORD_MIN = 10;

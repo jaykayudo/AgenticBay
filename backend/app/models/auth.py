@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 class AuthProviderType(enum.StrEnum):
     GOOGLE = "GOOGLE"
+    GITHUB = "GITHUB"
     FACEBOOK = "FACEBOOK"
     EMAIL = "EMAIL"
     PASSWORD = "PASSWORD"
@@ -42,7 +43,7 @@ class UserAuthProvider(BaseModel):
         nullable=False,
     )
 
-    # Provider-issued user identifier (sub for Google, id for Facebook, email for EMAIL)
+    # Provider-issued user identifier (sub for Google, id for GitHub and Facebook, email for EMAIL)
     provider_user_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
 
     # Email as returned by the provider (may differ from User.email)
