@@ -60,9 +60,14 @@ export async function ensureSession(): Promise<void> {
   await refreshAccessToken();
 }
 
-/** Sign out here and in every other tab. */
+/**
+ * Sign out here and in every other tab, then load the login page. This is a full page
+ * load on purpose: while signed in, the router may have prefetched /login and cached the
+ * proxy's redirect to the dashboard, and router.replace("/login") would follow it.
+ */
 export async function signOut(): Promise<void> {
   await bffLogout().catch(() => undefined);
   useSession.getState().clear();
   channel?.postMessage("signed-out");
+  window.location.replace("/login");
 }

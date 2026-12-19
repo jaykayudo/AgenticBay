@@ -1,7 +1,6 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { useQueryClient } from "@tanstack/react-query";
 import { LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -16,7 +15,6 @@ const ITEM =
 export function UserMenu({ showDashboard = false }: { showDashboard?: boolean }) {
   const { data: me } = useMe();
   const router = useRouter();
-  const client = useQueryClient();
   const name = me?.displayName || me?.firstName || me?.email || "Account";
 
   return (
@@ -49,14 +47,7 @@ export function UserMenu({ showDashboard = false }: { showDashboard?: boolean })
               <Settings className="size-4" /> Settings
             </Menu.Item>
             <div className="my-1 h-px bg-border" />
-            <Menu.Item
-              className={ITEM}
-              onClick={async () => {
-                await signOut();
-                client.clear();
-                router.replace("/login");
-              }}
-            >
+            <Menu.Item className={ITEM} onClick={() => void signOut()}>
               <LogOut className="size-4" /> Log out
             </Menu.Item>
           </Menu.Popup>

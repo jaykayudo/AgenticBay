@@ -1,7 +1,6 @@
 "use client";
 
 import { Laptop } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ConfirmDialog, ErrorState, Skeleton, timeAgo, toast } from "@/components/kit";
@@ -52,7 +51,6 @@ function Devices() {
   const devices = useDevices();
   const revoke = useRevokeDevice();
   const logoutAll = useLogoutAll();
-  const router = useRouter();
   const [confirmAll, setConfirmAll] = useState(false);
 
   return (
@@ -119,7 +117,6 @@ function Devices() {
         onConfirm={async () => {
           await logoutAll.mutateAsync().catch(() => undefined);
           await signOut();
-          router.replace("/login");
         }}
       />
     </section>
