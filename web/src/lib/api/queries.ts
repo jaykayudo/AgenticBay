@@ -17,6 +17,7 @@ import type { components, paths } from "./schema";
 import type {
   ApiKeyCreate,
   LimitsUpdate,
+  Meta,
   NotificationList,
   Preferences,
   ProfileUpdate,
@@ -271,6 +272,11 @@ export function useMeta() {
     queryFn: () => unwrap(api.GET("/api/meta")),
     staleTime: 10 * 60_000,
   });
+}
+
+/** The social sign-ins the backend has credentials for; none until it answers. */
+export function useSignInProviders(): Meta["signInProviders"] {
+  return useMeta().data?.signInProviders ?? [];
 }
 
 // ── Newsletter (public) ─────────────────────────────────────────────────────

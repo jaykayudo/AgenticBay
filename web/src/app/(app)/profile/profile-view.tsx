@@ -24,6 +24,7 @@ import {
   useMe,
   useSendEmailChangeCode,
   useSetPassword,
+  useSignInProviders,
   useStartEmailChange,
   useStartSetPassword,
   useUnlinkProvider,
@@ -81,10 +82,7 @@ export function ProfileView() {
         <Section title="Password">
           <PasswordRow me={user} />
         </Section>
-        <Section title="Connected accounts" description="Sign in with these as well as your email.">
-          <ProviderRow me={user} provider="google" />
-          <ProviderRow me={user} provider="github" />
-        </Section>
+        <ConnectedAccounts me={user} />
       </div>
     </div>
   );
@@ -338,7 +336,7 @@ function PasswordRow({ me }: { me: Me }) {
         hint={
           me.hasPassword
             ? undefined
-            : "You sign in with an email code, Google or GitHub. Add a password to sign in with it too."
+            : "You sign in with an email code or a connected account. Add a password to sign in with it too."
         }
         action={
           <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
@@ -498,6 +496,23 @@ function SetPasswordModal({ email, onClose }: { email: string; onClose: () => vo
         </form>
       )}
     </Modal>
+  );
+}
+
+/** Providers that can be connected here, plus any already connected (to disconnect them). */
+function ConnectedAccounts({ me }: { me: Me }) {
+  const available = useSignInProviders();
+  const linked = useAuthProviders().data?.providers.map((p) => p.provider) ?? [];
+  const shown = (["google", "github"] as const).filter(
+    (p) => available.includes(p) || linked.includes(p)
+  );
+  if (shown.length === 0) return null;
+  return (
+    <Section title="Connected accounts" description="Sign in with these as well as your email.">
+      {shown.map((provider) => (
+        <ProviderRow key={provider} me={me} provider={provider} />
+      ))}
+    </Section>
   );
 }
 

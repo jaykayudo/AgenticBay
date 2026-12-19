@@ -11409,7 +11409,7 @@
     "method": "GET",
     "path": "/api/meta",
     "summary": "Get Meta",
-    "description": "The deployment's network mode and version.",
+    "description": "The deployment's network mode, version and configured social sign-ins.",
     "auth": false,
     "params": [],
     "body": null,
@@ -11428,6 +11428,12 @@
        "type": "string",
        "required": true,
        "description": "Version"
+      },
+      {
+       "name": "signInProviders",
+       "type": "\"google\" | \"github\"[]",
+       "required": true,
+       "description": "Signinproviders"
       }
      ]
     }

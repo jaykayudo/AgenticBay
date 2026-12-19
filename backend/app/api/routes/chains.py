@@ -1,24 +1,28 @@
 """The chains users can pay on in this deployment (D-03, D-61), and runtime info (FE-12).
 
 - `GET /api/chains`: enabled chains with tokens, provider, display and wallet data.
-- `GET /api/meta`: the network mode (the UI shows the demo tools in LOCAL and DEMO)
-  and the backend version.
+- `GET /api/meta`: the network mode (the UI shows the demo tools in LOCAL and DEMO),
+  the backend version, and the social sign-ins with credentials (the UI hides the rest).
 """
 
 from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.routing import CommittingRoute
+from app.auth.providers import github, google
 from app.core.config import settings
 from app.payments.core.enums import Chain
 from app.payments.core.tokens import TokenRef
 from app.payments.registry import chain_config, enabled_chains
 
 router = APIRouter(route_class=CommittingRoute, tags=["chains"])
+
+SignInProvider = Literal["google", "github"]
 
 
 class APIModel(BaseModel):
@@ -50,6 +54,7 @@ class ChainRead(APIModel):
 class MetaRead(APIModel):
     network_mode: str = Field(alias="networkMode")
     version: str
+    sign_in_providers: list[SignInProvider] = Field(alias="signInProviders")
 
 
 def _token(token: TokenRef) -> TokenRead:
@@ -102,7 +107,21 @@ def _version() -> str:
         return "0.0.0"
 
 
+def _sign_in_providers() -> list[SignInProvider]:
+    """The social sign-ins whose client id and secret are both set."""
+    out: list[SignInProvider] = []
+    if google.configured():
+        out.append("google")
+    if github.configured():
+        out.append("github")
+    return out
+
+
 @router.get("/meta", response_model=MetaRead)
 async def get_meta() -> MetaRead:
-    """The deployment's network mode and version."""
-    return MetaRead(networkMode=settings.NETWORK_MODE.value, version=_version())
+    """The deployment's network mode, version and configured social sign-ins."""
+    return MetaRead(
+        networkMode=settings.NETWORK_MODE.value,
+        version=_version(),
+        signInProviders=_sign_in_providers(),
+    )

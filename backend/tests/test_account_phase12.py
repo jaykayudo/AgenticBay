@@ -571,6 +571,30 @@ async def test_chains_and_meta(client: httpx.AsyncClient) -> None:
     assert meta["networkMode"] == settings.NETWORK_MODE.value and meta["version"]
 
 
+@pytest.mark.parametrize(
+    ("google_keys", "github_keys", "expected"),
+    [
+        (("id", "secret"), ("id", "secret"), ["google", "github"]),
+        (("", ""), ("id", "secret"), ["github"]),
+        (("id", ""), ("", "secret"), []),
+    ],
+)
+async def test_meta_lists_only_configured_sign_ins(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    google_keys: tuple[str, str],
+    github_keys: tuple[str, str],
+    expected: list[str],
+) -> None:
+    for name, (client_id, secret) in (("GOOGLE", google_keys), ("GITHUB", github_keys)):
+        monkeypatch.setattr(settings, f"{name}_CLIENT_ID", client_id)
+        monkeypatch.setattr(settings, f"{name}_CLIENT_SECRET", secret)
+
+    meta = (await client.get("/api/meta")).json()
+
+    assert meta["signInProviders"] == expected
+
+
 # ── Typed routes (FE-30) ──────────────────────────────────────────────────────
 
 FRONTEND_PREFIXES = (

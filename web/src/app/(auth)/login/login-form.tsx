@@ -4,14 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import {
-  CodeStep,
-  FormError,
-  GitHubButton,
-  GoogleButton,
-  OrDivider,
-  PasswordInput,
-} from "@/components/auth/parts";
+import { CodeStep, FormError, PasswordInput, SocialSignIn } from "@/components/auth/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,11 +50,7 @@ export function LoginForm() {
           </Link>
         </p>
       </div>
-      <div className="space-y-2">
-        <GoogleButton next={next} />
-        <GitHubButton next={next} />
-      </div>
-      <OrDivider />
+      <SocialSignIn next={next} />
       <form
         className="space-y-4"
         onSubmit={async (e) => {
