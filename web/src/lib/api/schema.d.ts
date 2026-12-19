@@ -2720,7 +2720,7 @@ export interface paths {
         };
         /**
          * Get Meta
-         * @description The deployment's network mode and version.
+         * @description The deployment's network mode, version and configured social sign-ins.
          */
         get: operations["get_meta_api_meta_get"];
         put?: never;
@@ -7541,6 +7541,8 @@ export interface components {
             networkMode: string;
             /** Version */
             version: string;
+            /** Signinproviders */
+            signInProviders: ("google" | "github")[];
         };
         /** MfaPendingResponse */
         MfaPendingResponse: {

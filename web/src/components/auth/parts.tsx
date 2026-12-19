@@ -8,6 +8,7 @@ import { CodeInput, useResendTimer } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
+import { useSignInProviders } from "@/lib/api/queries";
 import {
   PASSWORD_MIN,
   SOCIAL_LABELS,
@@ -17,23 +18,23 @@ import {
 } from "@/lib/auth/flows";
 import { cn } from "@/lib/utils";
 
-export function GoogleButton({ next, label }: { next?: string | null; label?: string }) {
-  return <SocialButton provider="google" next={next} label={label} />;
+/** The Google and GitHub buttons the backend has credentials for, then "or"; else nothing. */
+export function SocialSignIn({ next }: { next?: string | null }) {
+  const providers = useSignInProviders();
+  if (providers.length === 0) return null;
+  return (
+    <>
+      <div className="space-y-2">
+        {providers.map((provider) => (
+          <SocialButton key={provider} provider={provider} next={next} />
+        ))}
+      </div>
+      <OrDivider />
+    </>
+  );
 }
 
-export function GitHubButton({ next, label }: { next?: string | null; label?: string }) {
-  return <SocialButton provider="github" next={next} label={label} />;
-}
-
-function SocialButton({
-  provider,
-  next,
-  label = `Continue with ${SOCIAL_LABELS[provider]}`,
-}: {
-  provider: SocialProvider;
-  next?: string | null;
-  label?: string;
-}) {
+function SocialButton({ provider, next }: { provider: SocialProvider; next?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -55,7 +56,7 @@ function SocialButton({
         }}
       >
         {provider === "github" ? <SiGithub aria-hidden className="size-4" /> : <GoogleIcon />}
-        {label}
+        {`Continue with ${SOCIAL_LABELS[provider]}`}
       </Button>
       {error ? <p className="text-sm text-status-danger">{error}</p> : null}
     </div>
@@ -82,7 +83,7 @@ function GoogleIcon() {
   );
 }
 
-export function OrDivider() {
+function OrDivider() {
   return (
     <div className="flex items-center gap-3 text-xs text-muted-foreground">
       <span className="h-px flex-1 bg-border" />

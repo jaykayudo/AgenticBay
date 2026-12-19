@@ -7,10 +7,8 @@ import { useState } from "react";
 import {
   CodeStep,
   FormError,
-  GitHubButton,
-  GoogleButton,
-  OrDivider,
   PasswordInput,
+  SocialSignIn,
   StrengthMeter,
 } from "@/components/auth/parts";
 import { Button } from "@/components/ui/button";
@@ -69,11 +67,7 @@ export function RegisterForm() {
           </Link>
         </p>
       </div>
-      <div className="space-y-2">
-        <GoogleButton next={next} />
-        <GitHubButton next={next} />
-      </div>
-      <OrDivider />
+      <SocialSignIn next={next} />
       <form
         noValidate
         className="space-y-4"
